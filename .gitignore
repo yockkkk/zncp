@@ -38,6 +38,7 @@ logs/
 food-recommend-backend/logs/
 storage/
 .superpowers/
+.worktrees/
 
 # Local WeChat developer settings
 food-recommend-miniprogram/config.local.js
