@@ -340,6 +340,9 @@ public class RecommendServiceImpl implements RecommendService {
         }
 
         log.info("批量向量生成完成: 成功={}, 失败={}", success, fail);
+        if (success == 0 && fail > 0) {
+            throw new BusinessException("向量生成全部失败，请检查 Embedding API 配置或服务状态");
+        }
     }
 
     @Override

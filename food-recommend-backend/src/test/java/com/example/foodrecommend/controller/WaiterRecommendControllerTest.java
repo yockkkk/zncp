@@ -10,10 +10,12 @@ import com.example.foodrecommend.security.UserPrincipal;
 import com.example.foodrecommend.service.DishService;
 import com.example.foodrecommend.service.RecommendService;
 import com.example.foodrecommend.service.UserProfileService;
+import com.example.foodrecommend.service.CustomerProfileLearningService;
 import com.example.foodrecommend.service.RecommendationHistoryService;
 import com.example.foodrecommend.service.UserService;
 import com.example.foodrecommend.service.VoiceUnderstandingService;
-import com.fasterxml.jackson.databind.ObjectMapper;import jakarta.servlet.FilterChain;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +80,9 @@ class WaiterRecommendControllerTest {
     private UserProfileService userProfileService;
 
     @MockBean
+    private CustomerProfileLearningService customerProfileLearningService;
+
+    @MockBean
     private RecommendationHistoryService historyService;
 
     @MockBean
@@ -105,6 +110,24 @@ class WaiterRecommendControllerTest {
 
     @MockBean
     private com.example.foodrecommend.mapper.FeedbackIndexDlqMapper feedbackIndexDlqMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.StoreMapper storeMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.StoreTableMapper storeTableMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DiningSessionMapper diningSessionMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DiningSessionMemberMapper diningSessionMemberMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.CustomerGlobalProfileMapper customerGlobalProfileMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
 
     /**
      * Configure the JwtAuthenticationFilter mock to pass requests through the filter chain.
@@ -152,7 +175,9 @@ class WaiterRecommendControllerTest {
 
     @Test
     void submitFeedback_adoptTrue_stockSufficientDeductsStock() throws Exception {
-        when(recordMapper.selectById(100L)).thenReturn(record(100L));
+        RecommendationRecord record = record(100L);
+        record.setSessionId("sess_1");
+        when(recordMapper.selectById(100L)).thenReturn(record);
         when(feedbackMapper.selectCount(any())).thenReturn(0L);
         when(dishService.getById(10L)).thenReturn(dishWithStock(10L, 5));
         when(dishService.deductStock(10L, 2)).thenReturn(1);
@@ -172,6 +197,35 @@ class WaiterRecommendControllerTest {
                 .andExpect(status().isOk());
 
         verify(dishService).deductStock(10L, 2);
+        verify(customerProfileLearningService).learnFromAdoption(record);
+    }
+
+    @Test
+    void submitFeedback_stillLearnsCustomerProfileWhenHistoryIndexingFails() throws Exception {
+        RecommendationRecord record = record(100L);
+        record.setSessionId("sess_1");
+        when(recordMapper.selectById(100L)).thenReturn(record);
+        when(feedbackMapper.selectCount(any())).thenReturn(0L);
+        when(dishService.getById(10L)).thenReturn(dishWithStock(10L, 5));
+        when(dishService.deductStock(10L, 1)).thenReturn(1);
+        when(feedbackMapper.insert(any())).thenReturn(1);
+        when(recordMapper.updateById(any())).thenReturn(1);
+        doThrow(new RuntimeException("vector db down"))
+                .when(historyService).indexAdoption(anyLong(), any(), anyList(), anyLong());
+
+        FeedbackRequestDTO req = new FeedbackRequestDTO();
+        req.setAdopted(true);
+        req.setAdoptedDishId(10L);
+        req.setQuantity(1);
+
+        mockMvc.perform(post("/api/waiter/feedback/100")
+                        .with(securityContext(waiterSecurityContext()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk());
+
+        verify(customerProfileLearningService).learnFromAdoption(record);
     }
 
     @Test

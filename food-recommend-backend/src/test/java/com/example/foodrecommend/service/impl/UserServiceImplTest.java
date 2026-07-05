@@ -7,6 +7,7 @@ import com.example.foodrecommend.dto.LoginResultDTO;
 import com.example.foodrecommend.entity.User;
 import com.example.foodrecommend.mapper.UserMapper;
 import com.example.foodrecommend.security.JwtTokenProvider;
+import com.example.foodrecommend.security.PrivacyCryptoService;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.Mockito.when;
 
 /**
@@ -45,6 +49,9 @@ class UserServiceImplTest {
 
     @Mock
     private OkHttpClient httpClient;
+
+    @Mock
+    private PrivacyCryptoService privacyCryptoService;
 
     @InjectMocks
     private UserServiceImpl service;
@@ -114,10 +121,13 @@ class UserServiceImplTest {
         u.setPassword(encodedPwd);
         u.setRole("WAITER");
         u.setStatus(1);
-        u.setRealName("Alice Wang");
+        u.setRealName("enc:v1:name");
+        u.setPhone("enc:v1:phone");
         when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(u);
         when(passwordEncoder.matches("correct", encodedPwd)).thenReturn(true);
         when(jwtTokenProvider.generateToken(1L, "alice", "WAITER")).thenReturn("mock-jwt-token");
+        when(privacyCryptoService.decryptNullable("enc:v1:name")).thenReturn("Alice Wang");
+        when(privacyCryptoService.decryptNullable("enc:v1:phone")).thenReturn("13812345678");
 
         LoginDTO dto = new LoginDTO();
         dto.setUsername("alice");
@@ -130,5 +140,48 @@ class UserServiceImplTest {
         assertThat(result.getRole()).isEqualTo("WAITER");
         assertThat(result.getToken()).isEqualTo("mock-jwt-token");
         assertThat(result.getUserId()).isEqualTo(1L);
+        assertThat(result.getRealName()).isEqualTo("Alice Wang");
+        assertThat(result.getPhone()).isEqualTo("13812345678");
+    }
+
+    @Test
+    void createWaiter_encryptsSensitiveFieldsBeforeInsertAndReturnsPlaintext() {
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(passwordEncoder.encode("password1")).thenReturn("encoded-password");
+        when(privacyCryptoService.encryptNullable("Alice Wang")).thenReturn("enc:v1:name");
+        when(privacyCryptoService.encryptNullable("13812345678")).thenReturn("enc:v1:phone");
+        when(privacyCryptoService.decryptNullable("enc:v1:name")).thenReturn("Alice Wang");
+        when(privacyCryptoService.decryptNullable("enc:v1:phone")).thenReturn("13812345678");
+
+        User returned = service.createWaiter("alice", "password1", "Alice Wang", "13812345678");
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper).insert(userCaptor.capture());
+        assertThat(userCaptor.getValue().getRealName()).isEqualTo("enc:v1:name");
+        assertThat(userCaptor.getValue().getPhone()).isEqualTo("enc:v1:phone");
+        assertThat(returned.getRealName()).isEqualTo("Alice Wang");
+        assertThat(returned.getPhone()).isEqualTo("13812345678");
+    }
+
+    @Test
+    void updateProfile_encryptsSensitiveFieldsBeforeUpdateAndReturnsPlaintext() {
+        User existing = new User();
+        existing.setId(1L);
+        existing.setUsername("alice");
+        existing.setRealName("old");
+        existing.setPhone("old-phone");
+        when(userMapper.selectById(1L)).thenReturn(existing);
+        when(privacyCryptoService.encryptNullable("Alice Wang")).thenReturn("enc:v1:name");
+        when(privacyCryptoService.encryptNullable("13812345678")).thenReturn("enc:v1:phone");
+        when(privacyCryptoService.decryptNullable("enc:v1:name")).thenReturn("Alice Wang");
+        when(privacyCryptoService.decryptNullable("enc:v1:phone")).thenReturn("13812345678");
+
+        User returned = service.updateProfile(1L, "Alice Wang", "13812345678");
+
+        verify(userMapper).updateById(existing);
+        assertThat(existing.getRealName()).isEqualTo("enc:v1:name");
+        assertThat(existing.getPhone()).isEqualTo("enc:v1:phone");
+        assertThat(returned.getRealName()).isEqualTo("Alice Wang");
+        assertThat(returned.getPhone()).isEqualTo("13812345678");
     }
 }

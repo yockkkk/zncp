@@ -15,7 +15,7 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 1200,
-    rolldownOptions: {
+    rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {

@@ -77,10 +77,58 @@
   font-weight: 500;
 }
 
+.realtime-dot {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.realtime-dot.on {
+  color: #18c37e;
+  background-color: rgba(24, 195, 126, 0.16);
+}
+
 .logout-link {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.7);
   border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.table-event-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background-color: #ffffff;
+  border: 1px solid #d9e9ff;
+  border-left: 4px solid #409eff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 18px rgba(64, 158, 255, 0.12);
+}
+
+.event-title {
+  display: block;
+  color: #1f2d3d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.event-subtitle {
+  display: block;
+  color: #6b778c;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.event-action {
+  flex-shrink: 0;
+  color: #409eff;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 /* ===== 模式切换 Tabs ===== */

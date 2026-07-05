@@ -282,7 +282,7 @@ public class OwnerAnalyticsController {
                 .map(e -> {
                     AnalyticsDTO.WaiterStat stat = new AnalyticsDTO.WaiterStat();
                     stat.setWaiterId(e.getKey());
-                    User user = userMapper.selectById(e.getKey());
+                    User user = userService.getById(e.getKey());
                     stat.setWaiterName(user != null ? user.getRealName() : "未知员工");
                     stat.setTotalRecs(e.getValue()[0]);
                     stat.setAdoptedCount(e.getValue()[1]);

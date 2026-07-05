@@ -1,0 +1,590 @@
+package com.example.foodrecommend.service.impl;
+
+import com.example.foodrecommend.dto.CustomerRecommendTriggerRequest;
+import com.example.foodrecommend.dto.CustomerSessionCheckoutRequest;
+import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
+import com.example.foodrecommend.dto.CustomerSessionBindRequest;
+import com.example.foodrecommend.dto.CustomerSessionBindResponse;
+import com.example.foodrecommend.dto.CustomerVoiceTextRequest;
+import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
+import com.example.foodrecommend.dto.RecommendWithScriptDTO;
+import com.example.foodrecommend.dto.TagInputDTO;
+import com.example.foodrecommend.entity.CustomerGlobalProfile;
+import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.entity.DiningSession;
+import com.example.foodrecommend.entity.DiningSessionMember;
+import com.example.foodrecommend.entity.RecommendationRecord;
+import com.example.foodrecommend.entity.StoreTable;
+import com.example.foodrecommend.mapper.CustomerGlobalProfileMapper;
+import com.example.foodrecommend.mapper.DiningSessionMapper;
+import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
+import com.example.foodrecommend.mapper.RecommendationRecordMapper;
+import com.example.foodrecommend.mapper.StoreTableMapper;
+import com.example.foodrecommend.security.PrivacyCryptoService;
+import com.example.foodrecommend.service.CustomerRateLimitService;
+import com.example.foodrecommend.service.CustomerSessionLockService;
+import com.example.foodrecommend.service.RecommendService;
+import com.example.foodrecommend.service.WaiterNotificationService;
+import com.example.foodrecommend.service.VoiceUnderstandingService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+
+import java.util.List;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class CustomerDiningServiceImplTest {
+
+    @Mock private StoreTableMapper storeTableMapper;
+    @Mock private DiningSessionMapper diningSessionMapper;
+    @Mock private DiningSessionMemberMapper diningSessionMemberMapper;
+    @Mock private CustomerGlobalProfileMapper customerGlobalProfileMapper;
+    @Mock private VoiceUnderstandingService voiceUnderstandingService;
+    @Mock private RecommendService recommendService;
+    @Mock private WaiterNotificationService waiterNotificationService;
+    @Mock private RecommendationRecordMapper recommendationRecordMapper;
+    @Mock private PrivacyCryptoService privacyCryptoService;
+    @Mock private CustomerRateLimitService customerRateLimitService;
+    @Mock private CustomerSessionLockService customerSessionLockService;
+
+    @InjectMocks
+    private CustomerDiningServiceImpl service;
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(customerRateLimitService.tryConsume(any())).thenReturn(true);
+        lenient().when(customerSessionLockService.executeWithSessionLock(any(), any()))
+                .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+    }
+
+    @Test
+    void bindTable_createsActiveSessionAndCreatorMemberWhenTableHasNoSession() {
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+        table.setStatus(0);
+
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+        when(diningSessionMapper.selectOne(any())).thenReturn(null);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L);
+
+        CustomerSessionBindRequest request = new CustomerSessionBindRequest();
+        request.setStoreId(1L);
+        request.setTableId(12L);
+        request.setOpenid("openid-1");
+        request.setNickName("Alice");
+        request.setPhone("13812345678");
+        request.setPrivacyAccepted(true);
+        request.setConsentVersion("privacy-v1");
+
+        when(privacyCryptoService.encryptNullable("13812345678")).thenReturn("enc:v1:phone");
+
+        CustomerSessionBindResponse response = service.bindTable(request);
+
+        assertThat(response.getSessionId()).startsWith("sess_");
+        assertThat(response.getStoreId()).isEqualTo(1L);
+        assertThat(response.getTableId()).isEqualTo(12L);
+        assertThat(response.getTableNumber()).isEqualTo("A03");
+        assertThat(response.getNewSession()).isTrue();
+
+        ArgumentCaptor<DiningSession> sessionCaptor = ArgumentCaptor.forClass(DiningSession.class);
+        verify(diningSessionMapper).insert(sessionCaptor.capture());
+        DiningSession savedSession = sessionCaptor.getValue();
+        assertThat(savedSession.getId()).isEqualTo(response.getSessionId());
+        assertThat(savedSession.getStatus()).isEqualTo("ACTIVE");
+        assertThat(savedSession.getStoreId()).isEqualTo(1L);
+        assertThat(savedSession.getTableId()).isEqualTo(12L);
+
+        ArgumentCaptor<DiningSessionMember> memberCaptor = ArgumentCaptor.forClass(DiningSessionMember.class);
+        verify(diningSessionMemberMapper).insert(memberCaptor.capture());
+        assertThat(memberCaptor.getValue().getSessionId()).isEqualTo(response.getSessionId());
+        assertThat(memberCaptor.getValue().getOpenid()).isEqualTo("openid-1");
+        assertThat(memberCaptor.getValue().getPhone()).isEqualTo("enc:v1:phone");
+        assertThat(memberCaptor.getValue().getPhone()).doesNotContain("13812345678");
+        assertThat(memberCaptor.getValue().getRole()).isEqualTo("CREATOR");
+
+        ArgumentCaptor<StoreTable> tableCaptor = ArgumentCaptor.forClass(StoreTable.class);
+        verify(storeTableMapper).updateById(tableCaptor.capture());
+        assertThat(tableCaptor.getValue().getCurrentSessionId()).isEqualTo(response.getSessionId());
+        assertThat(tableCaptor.getValue().getStatus()).isEqualTo(1);
+    }
+
+    @Test
+    void bindTable_requiresPrivacyConsentBeforeOpeningSession() {
+        CustomerSessionBindRequest request = new CustomerSessionBindRequest();
+        request.setStoreId(1L);
+        request.setTableId(12L);
+        request.setOpenid("openid-1");
+        request.setPrivacyAccepted(false);
+
+        assertThatThrownBy(() -> service.bindTable(request))
+                .isInstanceOf(com.example.foodrecommend.common.BusinessException.class)
+                .hasMessageContaining("隐私授权");
+
+        verifyNoInteractions(storeTableMapper);
+        verifyNoInteractions(diningSessionMapper);
+        verifyNoInteractions(diningSessionMemberMapper);
+    }
+
+    @Test
+    void bindTable_recordsConsentAndEncryptedPhoneInGlobalProfile() {
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+        when(diningSessionMapper.selectOne(any())).thenReturn(null);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L);
+        when(customerGlobalProfileMapper.selectById("openid-1")).thenReturn(null);
+        when(privacyCryptoService.encryptNullable("13812345678")).thenReturn("enc:v1:phone");
+
+        CustomerSessionBindRequest request = new CustomerSessionBindRequest();
+        request.setStoreId(1L);
+        request.setTableId(12L);
+        request.setOpenid("openid-1");
+        request.setUnionid("union-1");
+        request.setPhone("13812345678");
+        request.setPrivacyAccepted(true);
+        request.setConsentVersion("privacy-v1");
+
+        service.bindTable(request);
+
+        ArgumentCaptor<CustomerGlobalProfile> profileCaptor = ArgumentCaptor.forClass(CustomerGlobalProfile.class);
+        verify(customerGlobalProfileMapper).insert(profileCaptor.capture());
+        CustomerGlobalProfile saved = profileCaptor.getValue();
+        assertThat(saved.getOpenid()).isEqualTo("openid-1");
+        assertThat(saved.getUnionid()).isEqualTo("union-1");
+        assertThat(saved.getPhone()).isEqualTo("enc:v1:phone");
+        assertThat(saved.getPrivacyAccepted()).isEqualTo(1);
+        assertThat(saved.getConsentVersion()).isEqualTo("privacy-v1");
+        assertThat(saved.getConsentTime()).isNotNull();
+    }
+
+    @Test
+    void bindTable_decryptsGlobalProfilePhoneBeforeMergingIntoSessionTags() {
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+
+        DiningSession existing = new DiningSession();
+        existing.setId("sess_existing");
+        existing.setStoreId(1L);
+        existing.setTableId(12L);
+        existing.setStatus("ACTIVE");
+        existing.setAccumulatedTagsJson("{}");
+
+        CustomerGlobalProfile profile = new CustomerGlobalProfile();
+        profile.setOpenid("openid-1");
+        profile.setPhone("enc:v1:stored-phone");
+        profile.setAvoidIngredients("[\"香菜\"]");
+
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+        when(diningSessionMapper.selectOne(any())).thenReturn(existing);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+        when(customerGlobalProfileMapper.selectById("openid-1")).thenReturn(profile);
+        when(privacyCryptoService.decryptNullable("enc:v1:stored-phone")).thenReturn("13812345678");
+
+        CustomerSessionBindRequest request = new CustomerSessionBindRequest();
+        request.setStoreId(1L);
+        request.setTableId(12L);
+        request.setOpenid("openid-1");
+        request.setPrivacyAccepted(true);
+        request.setConsentVersion("privacy-v1");
+
+        CustomerSessionBindResponse response = service.bindTable(request);
+
+        assertThat(response.getAccumulatedTags().getPhone()).isEqualTo("13812345678");
+        assertThat(response.getAccumulatedTags().getAvoidIngredients()).containsExactly("香菜");
+        verify(diningSessionMapper).updateById(existing);
+    }
+
+    @Test
+    void bindTable_reusesExistingActiveSessionAndDoesNotDuplicateMember() {
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+        table.setCurrentSessionId("sess_existing");
+        table.setStatus(1);
+
+        DiningSession existing = new DiningSession();
+        existing.setId("sess_existing");
+        existing.setStoreId(1L);
+        existing.setTableId(12L);
+        existing.setStatus("ACTIVE");
+
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+        when(diningSessionMapper.selectOne(any())).thenReturn(existing);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+
+        CustomerSessionBindRequest request = new CustomerSessionBindRequest();
+        request.setStoreId(1L);
+        request.setTableId(12L);
+        request.setOpenid("openid-1");
+        request.setPrivacyAccepted(true);
+
+        CustomerSessionBindResponse response = service.bindTable(request);
+
+        assertThat(response.getSessionId()).isEqualTo("sess_existing");
+        assertThat(response.getNewSession()).isFalse();
+        verify(diningSessionMapper, never()).insert(any());
+        verify(diningSessionMemberMapper, never()).insert(any());
+    }
+
+    @Test
+    void collectVoiceText_mergesParsedTagsIntoSessionJsonAndMarksReadyWhenEnoughSignalsExist() throws Exception {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{\"avoidIngredients\":[\"香菜\"],\"tastePreferences\":[\"酸\"]}");
+
+        TagInputDTO parsed = new TagInputDTO();
+        parsed.setPeopleCount("3-4");
+        parsed.setDiningScene("朋友聚餐");
+        parsed.setBudgetLevel("实惠");
+        parsed.setAvoidIngredients(List.of("香菜", "牛肉"));
+        parsed.setAllergens(List.of("花生"));
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(voiceUnderstandingService.parseVoiceText("我们三四个人，别放香菜和牛肉，有花生过敏，想吃实惠点"))
+                .thenReturn(parsed);
+
+        CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+        request.setVoiceText("我们三四个人，别放香菜和牛肉，有花生过敏，想吃实惠点");
+
+        CustomerVoiceTextResponse response = service.collectVoiceText(request);
+
+        assertThat(response.getRecommendationReady()).isTrue();
+        assertThat(response.getAccumulatedTags().getPeopleCount()).isEqualTo("3-4");
+        assertThat(response.getAccumulatedTags().getBudgetLevel()).isEqualTo("实惠");
+        assertThat(response.getAccumulatedTags().getAvoidIngredients()).containsExactlyInAnyOrder("香菜", "牛肉");
+        assertThat(response.getAccumulatedTags().getAllergens()).containsExactly("花生");
+
+        ArgumentCaptor<DiningSession> sessionCaptor = ArgumentCaptor.forClass(DiningSession.class);
+        verify(diningSessionMapper).updateById(sessionCaptor.capture());
+        JsonNode saved = objectMapper.readTree(sessionCaptor.getValue().getAccumulatedTagsJson());
+        assertThat(saved.path("avoidIngredients")).extracting(JsonNode::asText)
+                .containsExactlyInAnyOrder("香菜", "牛肉");
+        assertThat(sessionCaptor.getValue().getIsRecommendationReady()).isEqualTo(1);
+    }
+
+    @Test
+    void collectVoiceText_rejectsBeforeParsingWhenCustomerDailyLimitExceeded() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(customerRateLimitService.tryConsume("openid-1")).thenReturn(false);
+
+        CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+        request.setVoiceText("想吃清淡一点");
+
+        assertThatThrownBy(() -> service.collectVoiceText(request))
+                .isInstanceOf(com.example.foodrecommend.common.BusinessException.class)
+                .hasMessageContaining("今日智能点餐次数已达上限");
+
+        verifyNoInteractions(voiceUnderstandingService);
+        verify(diningSessionMapper, never()).updateById(any());
+    }
+
+    @Test
+    void collectVoiceText_returnsFallbackMessageWhenUnderstandingFails() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        doThrow(new BusinessException("上游模型超时"))
+                .when(voiceUnderstandingService).parseVoiceText("想吃清淡一点");
+
+        CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+        request.setVoiceText("想吃清淡一点");
+
+        assertThatThrownBy(() -> service.collectVoiceText(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("偏好解析暂时不可用")
+                .hasMessageContaining("文字输入");
+
+        verify(diningSessionMapper, never()).updateById(any());
+    }
+
+    @Test
+    void collectVoiceAudio_transcribesAudioThenMergesTagsIntoSession() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        TagInputDTO parsed = new TagInputDTO();
+        parsed.setPeopleCount("2");
+        parsed.setDiningScene("约会");
+        parsed.setTastePreferences(List.of("清淡"));
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "voice.mp3",
+                "audio/mpeg",
+                "fake audio".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        when(recommendService.transcribeAudio(file)).thenReturn("两个人，想吃清淡一点");
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(voiceUnderstandingService.parseVoiceText("两个人，想吃清淡一点")).thenReturn(parsed);
+
+        CustomerVoiceTextResponse response = service.collectVoiceAudio("sess_1", "openid-1", file);
+
+        assertThat(response.getParsedText()).isEqualTo("两个人，想吃清淡一点");
+        assertThat(response.getAccumulatedTags().getPeopleCount()).isEqualTo("2");
+        assertThat(response.getAccumulatedTags().getDiningScene()).isEqualTo("约会");
+        assertThat(response.getAccumulatedTags().getTastePreferences()).containsExactly("清淡");
+        verify(recommendService).transcribeAudio(file);
+        verify(voiceUnderstandingService).parseVoiceText("两个人，想吃清淡一点");
+        verify(diningSessionMapper).updateById(any());
+    }
+
+    @Test
+    void collectVoiceText_runsMergeInsideSessionLock() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        TagInputDTO parsed = new TagInputDTO();
+        parsed.setPeopleCount("2");
+        parsed.setDiningScene("朋友聚餐");
+        parsed.setTastePreferences(List.of("清淡"));
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(voiceUnderstandingService.parseVoiceText("两个人，想吃清淡一点")).thenReturn(parsed);
+
+        CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+        request.setVoiceText("两个人，想吃清淡一点");
+
+        service.collectVoiceText(request);
+
+        verify(customerSessionLockService).executeWithSessionLock(eq("sess_1"), any());
+    }
+
+    @Test
+    void collectVoiceAudio_rejectsBeforeTranscribingWhenCustomerDailyLimitExceeded() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "voice.mp3",
+                "audio/mpeg",
+                "fake audio".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(customerRateLimitService.tryConsume("openid-1")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.collectVoiceAudio("sess_1", "openid-1", file))
+                .isInstanceOf(com.example.foodrecommend.common.BusinessException.class)
+                .hasMessageContaining("今日智能点餐次数已达上限");
+
+        verifyNoInteractions(recommendService);
+        verifyNoInteractions(voiceUnderstandingService);
+        verify(diningSessionMapper, never()).updateById(any());
+    }
+
+    @Test
+    void collectVoiceAudio_returnsFallbackMessageWhenTranscriptionFails() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "voice.mp3",
+                "audio/mpeg",
+                "fake audio".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        doThrow(new BusinessException("ASR 上游失败"))
+                .when(recommendService).transcribeAudio(file);
+
+        assertThatThrownBy(() -> service.collectVoiceAudio("sess_1", "openid-1", file))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("语音识别暂时不可用")
+                .hasMessageContaining("文字输入");
+
+        verifyNoInteractions(voiceUnderstandingService);
+        verify(diningSessionMapper, never()).updateById(any());
+    }
+
+    @Test
+    void triggerRecommendation_callsExistingPipelineAndLinksRecordBackToSession() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{\"peopleCount\":\"2\",\"diningScene\":\"朋友聚餐\",\"budgetLevel\":\"中等\"}");
+
+        RecommendWithScriptDTO pipelineResult = new RecommendWithScriptDTO();
+        pipelineResult.setRecordId(99L);
+
+        RecommendationRecord record = new RecommendationRecord();
+        record.setId(99L);
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(recommendService.recommendByTags(any(), eq(null), eq(null))).thenReturn(pipelineResult);
+        when(recommendationRecordMapper.selectById(99L)).thenReturn(record);
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+
+        CustomerRecommendTriggerRequest request = new CustomerRecommendTriggerRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+
+        RecommendWithScriptDTO response = service.triggerRecommendation(request);
+
+        assertThat(response.getRecordId()).isEqualTo(99L);
+
+        ArgumentCaptor<DiningSession> sessionCaptor = ArgumentCaptor.forClass(DiningSession.class);
+        verify(diningSessionMapper).updateById(sessionCaptor.capture());
+        assertThat(sessionCaptor.getValue().getRecommendationRecordId()).isEqualTo(99L);
+        assertThat(sessionCaptor.getValue().getIsRecommendationReady()).isEqualTo(1);
+
+        ArgumentCaptor<RecommendationRecord> recordCaptor = ArgumentCaptor.forClass(RecommendationRecord.class);
+        verify(recommendationRecordMapper).updateById(recordCaptor.capture());
+        assertThat(recordCaptor.getValue().getStoreId()).isEqualTo(1L);
+        assertThat(recordCaptor.getValue().getTableId()).isEqualTo(12L);
+        assertThat(recordCaptor.getValue().getSessionId()).isEqualTo("sess_1");
+
+        verify(waiterNotificationService).publishRecommendationReady(session, table, pipelineResult);
+    }
+
+    @Test
+    void triggerRecommendation_rejectsBeforeCallingPipelineWhenCustomerDailyLimitExceeded() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{\"peopleCount\":\"2\"}");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(customerRateLimitService.tryConsume("openid-1")).thenReturn(false);
+
+        CustomerRecommendTriggerRequest request = new CustomerRecommendTriggerRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+
+        assertThatThrownBy(() -> service.triggerRecommendation(request))
+                .isInstanceOf(com.example.foodrecommend.common.BusinessException.class)
+                .hasMessageContaining("今日智能点餐次数已达上限");
+
+        verifyNoInteractions(recommendService);
+        verifyNoInteractions(waiterNotificationService);
+        verify(diningSessionMapper, never()).updateById(any());
+    }
+
+    @Test
+    void checkoutSession_marksSessionPaidAndClearsTableCurrentSession() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setTableNumber("A03");
+        table.setStatus(1);
+        table.setCurrentSessionId("sess_1");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+
+        CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("openid-1");
+
+        CustomerSessionCheckoutResponse response = service.checkoutSession(request);
+
+        assertThat(response.getSessionId()).isEqualTo("sess_1");
+        assertThat(response.getSessionStatus()).isEqualTo("PAID");
+        assertThat(response.getTableId()).isEqualTo(12L);
+        assertThat(response.getTableStatus()).isEqualTo(2);
+
+        ArgumentCaptor<DiningSession> sessionCaptor = ArgumentCaptor.forClass(DiningSession.class);
+        verify(diningSessionMapper).updateById(sessionCaptor.capture());
+        assertThat(sessionCaptor.getValue().getStatus()).isEqualTo("PAID");
+
+        @SuppressWarnings("rawtypes")
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> wrapperCaptor =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(storeTableMapper).update(eq(null), wrapperCaptor.capture());
+        assertThat(wrapperCaptor.getValue().getSqlSet()).contains("current_session_id");
+        assertThat(wrapperCaptor.getValue().getSqlSet()).contains("status");
+    }
+
+    @Test
+    void checkoutSession_rejectsWhenOpenidIsNotSessionMember() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_1");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+
+        when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L);
+
+        CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
+        request.setSessionId("sess_1");
+        request.setOpenid("stranger");
+
+        assertThatThrownBy(() -> service.checkoutSession(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("not a member");
+
+        verify(diningSessionMapper, never()).updateById(any());
+        verify(storeTableMapper, never()).update(any(), any());
+    }
+}

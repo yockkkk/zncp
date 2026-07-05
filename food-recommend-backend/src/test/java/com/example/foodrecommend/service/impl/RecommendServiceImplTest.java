@@ -151,4 +151,22 @@ class RecommendServiceImplTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("语音理解失败");
     }
+    @Test
+    void batchRebuildVectors_whenAllDishesFail_throwsBusinessException() {
+        Dish dish = new Dish();
+        dish.setId(1L);
+        dish.setName("test dish");
+
+        when(dishService.listAll()).thenReturn(List.of(dish));
+        when(dishService.buildDishEmbeddingText(dish)).thenReturn("embedding text");
+        when(embeddingService.getEmbedding("embedding text"))
+                .thenThrow(new BusinessException("Embedding API failed"));
+
+        assertThatThrownBy(() -> service.batchRebuildVectors())
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("向量生成全部失败");
+
+        verify(vectorSearchService).initCollection();
+        verify(dishService, never()).updateBatchById(anyList());
+    }
 }

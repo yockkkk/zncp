@@ -5,8 +5,17 @@
       <text class="waiter-avatar">👤</text>
       <text class="waiter-name">{{userInfo.realName || userInfo.username}}</text>
       <text class="waiter-badge">服务员</text>
+      <text class="realtime-dot {{realtimeState === 'connected' ? 'on' : ''}}">{{realtimeState === 'connected' ? '实时在线' : '连接中'}}</text>
     </view>
     <view class="logout-link" bindtap="resetAll">重置当前</view>
+  </view>
+
+  <view class="table-event-card" wx:if="{{latestTableEvent}}">
+    <view>
+      <text class="event-title">{{latestTableEvent.tableNumber || ('#' + latestTableEvent.tableId)}} 顾客菜单已就绪</text>
+      <text class="event-subtitle">推荐记录 #{{latestTableEvent.recordId}} 已同步到服务员端</text>
+    </view>
+    <text class="event-action">查看</text>
   </view>
 
   <!-- 2. 模式切换首部 -->

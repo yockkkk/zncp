@@ -1,0 +1,101 @@
+<view class="dining-page">
+  <view class="top-panel">
+    <view class="table-meta">
+      <text class="eyebrow">堂食餐桌</text>
+      <text class="table-title">{{tableNumber || ('#' + tableId)}}</text>
+      <text class="session-text">{{checkedOut ? '本次用餐已结账' : (sessionId ? memberCount + ' 人已加入本桌' : '正在绑定餐桌')}}</text>
+    </view>
+    <view class="state-pill {{checkedOut ? 'done' : (recommendationReady ? 'ready' : '')}}">
+      {{checkedOut ? '已结账' : (recommendationReady ? '菜单就绪' : '收集中')}}
+    </view>
+  </view>
+
+  <view class="privacy-panel" wx:if="{{!privacyAccepted}}">
+    <text class="panel-title">隐私授权</text>
+    <text class="panel-copy">为了生成更安全的餐饮建议，本次会话会记录你主动提供的忌口、过敏源和疾病禁忌。授权后才会开始偏好收集。</text>
+    <button class="primary-btn" bindtap="acceptPrivacy">同意并开始</button>
+  </view>
+
+  <block wx:else>
+    <view class="alert-band" wx:if="{{globalAvoids.length || globalAllergens.length || globalDiseases.length}}">
+      <text class="alert-title">已识别安全边界</text>
+      <view class="chip-row">
+        <text class="chip danger" wx:for="{{globalAllergens}}" wx:key="*this">过敏 {{item}}</text>
+        <text class="chip warning" wx:for="{{globalDiseases}}" wx:key="*this">禁忌 {{item}}</text>
+        <text class="chip" wx:for="{{globalAvoids}}" wx:key="*this">忌口 {{item}}</text>
+      </view>
+    </view>
+
+    <view class="input-panel">
+      <text class="panel-title">告诉 AI 这一桌想怎么吃</text>
+      <view class="record-box" wx:if="{{voiceSupported}}">
+        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" disabled="{{submitting || !sessionId || checkedOut}}">
+          {{listening ? '松开发送' : '按住说话'}}
+        </button>
+        <text class="record-hint">{{listening ? '正在聆听你的偏好' : '也可以直接在下方输入文字'}}</text>
+      </view>
+      <textarea class="voice-text" value="{{voiceText}}" maxlength="500" bindinput="onVoiceInput" placeholder="例如：我们三个人，不吃香菜，有花生过敏，想吃酸辣一点，预算实惠。"></textarea>
+      <view class="action-row">
+        <button class="ghost-btn" bindtap="clearVoice" disabled="{{submitting || checkedOut}}">清空</button>
+        <button class="primary-btn compact" bindtap="submitVoiceText" loading="{{submitting}}" disabled="{{!sessionId || !voiceText || checkedOut}}">提交偏好</button>
+      </view>
+    </view>
+
+    <view class="tags-panel" wx:if="{{hasTags}}">
+      <text class="panel-title">AI 已听懂</text>
+      <view class="summary-grid">
+        <view class="summary-item" wx:if="{{accumulatedTags.peopleCount}}">
+          <text class="summary-label">人数</text>
+          <text class="summary-value">{{accumulatedTags.peopleCount}}</text>
+        </view>
+        <view class="summary-item" wx:if="{{accumulatedTags.diningScene}}">
+          <text class="summary-label">场景</text>
+          <text class="summary-value">{{accumulatedTags.diningScene}}</text>
+        </view>
+        <view class="summary-item" wx:if="{{accumulatedTags.budgetLevel}}">
+          <text class="summary-label">预算</text>
+          <text class="summary-value">{{accumulatedTags.budgetLevel}}</text>
+        </view>
+      </view>
+      <view class="chip-row">
+        <text class="chip" wx:for="{{accumulatedTags.tastePreferences}}" wx:key="*this">{{item}}</text>
+        <text class="chip danger" wx:for="{{accumulatedTags.allergens}}" wx:key="*this">过敏 {{item}}</text>
+        <text class="chip warning" wx:for="{{accumulatedTags.diseases}}" wx:key="*this">禁忌 {{item}}</text>
+        <text class="chip" wx:for="{{accumulatedTags.avoidIngredients}}" wx:key="*this">不吃 {{item}}</text>
+      </view>
+    </view>
+
+    <view class="recommend-panel" wx:if="{{recommendationReady}}">
+      <view>
+        <text class="panel-title">智能定制菜单已就绪</text>
+        <text class="panel-copy">服务员端可根据这桌画像继续跟进推荐。</text>
+      </view>
+      <button class="primary-btn" bindtap="triggerRecommend" loading="{{generating}}" disabled="{{generating || checkedOut}}">生成菜单</button>
+    </view>
+
+    <view class="result-panel" wx:if="{{result}}">
+      <text class="panel-title">推荐结果</text>
+      <text class="script" wx:if="{{result.openingScript}}">{{result.openingScript}}</text>
+      <view class="dish-item" wx:for="{{result.recommendations}}" wx:key="dishId">
+        <view>
+          <text class="dish-name">{{item.name}}</text>
+          <text class="dish-reason">{{item.reason}}</text>
+        </view>
+        <text class="dish-score">{{item.score}}</text>
+      </view>
+    </view>
+
+    <view class="checkout-panel" wx:if="{{sessionId && !checkedOut}}">
+      <view>
+        <text class="panel-title">结束本次用餐</text>
+        <text class="panel-copy">结账后餐桌会进入待清理状态。</text>
+      </view>
+      <button class="danger-btn" bindtap="checkoutSession" loading="{{checkingOut}}" disabled="{{checkingOut}}">结账</button>
+    </view>
+
+    <view class="checkout-panel done" wx:if="{{checkedOut}}">
+      <text class="panel-title">已结账</text>
+      <text class="panel-copy">餐桌已释放给门店清理。</text>
+    </view>
+  </block>
+</view>

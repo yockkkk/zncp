@@ -1,0 +1,170 @@
+package com.example.foodrecommend.controller;
+
+import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
+import com.example.foodrecommend.dto.CustomerSessionBindResponse;
+import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
+import com.example.foodrecommend.security.JwtAuthenticationFilter;
+import com.example.foodrecommend.security.SecurityConfig;
+import com.example.foodrecommend.service.CustomerDiningService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = CustomerDiningController.class)
+@Import(SecurityConfig.class)
+class CustomerDiningControllerTest {
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+
+    @MockBean private CustomerDiningService customerDiningService;
+    @MockBean private JwtAuthenticationFilter jwtAuthenticationFilter;
+    @MockBean private com.example.foodrecommend.security.JwtTokenProvider jwtTokenProvider;
+
+    @MockBean private com.example.foodrecommend.mapper.UserMapper userMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishMapper dishMapper;
+    @MockBean private com.example.foodrecommend.mapper.PromptTemplateMapper promptTemplateMapper;
+    @MockBean private com.example.foodrecommend.mapper.RecommendationRecordMapper recommendationRecordMapper;
+    @MockBean private com.example.foodrecommend.mapper.RecommendationFeedbackMapper recommendationFeedbackMapper;
+    @MockBean private com.example.foodrecommend.mapper.FeedbackIndexDlqMapper feedbackIndexDlqMapper;
+    @MockBean private com.example.foodrecommend.mapper.StoreMapper storeMapper;
+    @MockBean private com.example.foodrecommend.mapper.StoreTableMapper storeTableMapper;
+    @MockBean private com.example.foodrecommend.mapper.DiningSessionMapper diningSessionMapper;
+    @MockBean private com.example.foodrecommend.mapper.DiningSessionMemberMapper diningSessionMemberMapper;
+    @MockBean private com.example.foodrecommend.mapper.CustomerGlobalProfileMapper customerGlobalProfileMapper;
+    @MockBean private com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
+
+    @BeforeEach
+    void configureFilterCallThrough() throws Exception {
+        doAnswer(invocation -> {
+            FilterChain chain = invocation.getArgument(2);
+            chain.doFilter(invocation.getArgument(0), invocation.getArgument(1));
+            return null;
+        }).when(jwtAuthenticationFilter).doFilter(
+                any(ServletRequest.class), any(ServletResponse.class), any(FilterChain.class));
+    }
+
+    @Test
+    void bindTable_isPublicAndReturnsSessionPayload() throws Exception {
+        CustomerSessionBindResponse response = new CustomerSessionBindResponse();
+        response.setSessionId("sess_1");
+        response.setStoreId(1L);
+        response.setTableId(12L);
+        response.setTableNumber("A03");
+        response.setNewSession(true);
+        when(customerDiningService.bindTable(any())).thenReturn(response);
+
+        String body = objectMapper.writeValueAsString(java.util.Map.of(
+                "storeId", 1,
+                "tableId", 12,
+                "openid", "openid-1"
+        ));
+
+        mockMvc.perform(post("/api/customer/session/bind")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.sessionId").value("sess_1"))
+                .andExpect(jsonPath("$.data.tableNumber").value("A03"));
+
+        verify(customerDiningService).bindTable(any());
+    }
+
+    @Test
+    void collectVoiceAudio_isPublicAndReturnsParsedSessionTags() throws Exception {
+        CustomerVoiceTextResponse response = new CustomerVoiceTextResponse();
+        response.setSessionId("sess_1");
+        response.setParsedText("三个人，不吃香菜");
+        response.setRecommendationReady(true);
+        when(customerDiningService.collectVoiceAudio(any(), any(), any())).thenReturn(response);
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "voice.mp3",
+                "audio/mpeg",
+                "fake audio".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/customer/session/voice")
+                        .file(file)
+                        .param("sessionId", "sess_1")
+                        .param("openid", "openid-1")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.parsedText").value("三个人，不吃香菜"))
+                .andExpect(jsonPath("$.data.recommendationReady").value(true));
+
+        verify(customerDiningService).collectVoiceAudio(any(), any(), any());
+    }
+
+    @Test
+    void collectVoiceAudio_returnsTooManyRequestsWhenRateLimited() throws Exception {
+        when(customerDiningService.collectVoiceAudio(any(), any(), any()))
+                .thenThrow(new BusinessException(429, "今日智能点餐次数已达上限，请联系服务员或稍后再试"));
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "voice.mp3",
+                "audio/mpeg",
+                "fake audio".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        mockMvc.perform(multipart("/api/customer/session/voice")
+                        .file(file)
+                        .param("sessionId", "sess_1")
+                        .param("openid", "openid-1")
+                        .with(csrf()))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value(429))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("今日智能点餐次数已达上限")));
+    }
+
+    @Test
+    void checkoutSession_isPublicAndReturnsClosedSessionStatus() throws Exception {
+        CustomerSessionCheckoutResponse response = new CustomerSessionCheckoutResponse();
+        response.setSessionId("sess_1");
+        response.setSessionStatus("PAID");
+        response.setTableId(12L);
+        response.setTableStatus(2);
+        when(customerDiningService.checkoutSession(any())).thenReturn(response);
+
+        String body = objectMapper.writeValueAsString(java.util.Map.of(
+                "sessionId", "sess_1",
+                "openid", "openid-1"
+        ));
+
+        mockMvc.perform(post("/api/customer/session/checkout")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.sessionId").value("sess_1"))
+                .andExpect(jsonPath("$.data.sessionStatus").value("PAID"))
+                .andExpect(jsonPath("$.data.tableStatus").value(2));
+
+        verify(customerDiningService).checkoutSession(any());
+    }
+}

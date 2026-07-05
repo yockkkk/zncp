@@ -15,6 +15,7 @@ import com.example.foodrecommend.mapper.RecommendationRecordMapper;
 import com.example.foodrecommend.security.UserPrincipal;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.service.DishService;
+import com.example.foodrecommend.service.CustomerProfileLearningService;
 import com.example.foodrecommend.service.RecommendService;
 import com.example.foodrecommend.service.RecommendationHistoryService;
 import com.example.foodrecommend.service.UserService;
@@ -54,6 +55,7 @@ public class WaiterRecommendController {
     private final RecommendationHistoryService historyService;
     private final VoiceUnderstandingService voiceUnderstandingService;
     private final UserService userService;
+    private final CustomerProfileLearningService customerProfileLearningService;
 
     /**
      * 查看可推荐菜品列表（只显示上架 + 有库存 + 向量已生成的）
@@ -269,6 +271,12 @@ public class WaiterRecommendController {
                         principal.getUserId());
             } catch (Exception ex) {
                 log.warn("[{}] indexAdoption invocation failed (non-blocking): {}",
+                        org.slf4j.MDC.get("traceId"), ex.getMessage());
+            }
+            try {
+                customerProfileLearningService.learnFromAdoption(record);
+            } catch (Exception ex) {
+                log.warn("[{}] customer profile learning failed (non-blocking): {}",
                         org.slf4j.MDC.get("traceId"), ex.getMessage());
             }
         }

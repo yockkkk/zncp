@@ -70,6 +70,22 @@ wx:
   appid: ${WX_APPID:}
   secret: ${WX_SECRET:}
 
+# 隐私字段加密。生产环境必须通过环境变量覆盖。
+privacy:
+  crypto:
+    secret: ${PRIVACY_CRYPTO_SECRET:change-me-privacy-secret-32bytes-min}
+
+# 客户端开放入口限流。当前为单实例内存限流，多实例部署时应替换为 Redis/网关限流。
+customer:
+  rate-limit:
+    enabled: ${CUSTOMER_RATE_LIMIT_ENABLED:true}
+    daily-ai-limit: ${CUSTOMER_DAILY_AI_LIMIT:30}
+
+# 服务员实时通知 outbox 轮询。多实例部署时每个实例从共享数据库拉取事件并广播给本机 WebSocket 客户端。
+waiter:
+  notification:
+    outbox-poll-ms: ${WAITER_NOTIFICATION_OUTBOX_POLL_MS:1000}
+
 management:
   endpoints:
     web:

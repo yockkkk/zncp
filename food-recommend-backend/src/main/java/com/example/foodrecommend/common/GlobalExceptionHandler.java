@@ -20,8 +20,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<?>> handleBusiness(BusinessException e) {
         log.warn("Business: {}", e.getMessage());
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Result.error(e.getMessage()));
+        return ResponseEntity.status(resolveBusinessStatus(e.getCode()))
+                .body(Result.error(e.getCode(), e.getMessage()));
+    }
+
+    private HttpStatus resolveBusinessStatus(int code) {
+        if (code == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            return HttpStatus.TOO_MANY_REQUESTS;
+        }
+        return HttpStatus.BAD_REQUEST;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

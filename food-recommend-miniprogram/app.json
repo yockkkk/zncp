@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/dining/dining",
     "pages/history/history",
     "pages/profile/profile",
     "pages/login/login"

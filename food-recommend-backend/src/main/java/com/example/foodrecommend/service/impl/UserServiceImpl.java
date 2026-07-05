@@ -7,6 +7,7 @@ import com.example.foodrecommend.dto.LoginResultDTO;
 import com.example.foodrecommend.entity.User;
 import com.example.foodrecommend.mapper.UserMapper;
 import com.example.foodrecommend.security.JwtTokenProvider;
+import com.example.foodrecommend.security.PrivacyCryptoService;
 import com.example.foodrecommend.service.UserService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,6 +33,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final OkHttpClient httpClient;
+    private final PrivacyCryptoService privacyCryptoService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // 微信API直连客户端（不走代理，否则IP白名单校验失败）
@@ -101,7 +103,7 @@ public class UserServiceImpl implements UserService {
                 }
             }
             user.setUsername(randomUsername);
-            user.setRealName("微信服务员");
+            user.setRealName(privacyCryptoService.encryptNullable("微信服务员"));
             user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
             user.setRole("WAITER");
             user.setStatus(1);
@@ -119,9 +121,9 @@ public class UserServiceImpl implements UserService {
         result.setToken(token);
         result.setUserId(user.getId());
         result.setUsername(user.getUsername());
-        result.setRealName(user.getRealName());
+        result.setRealName(privacyCryptoService.decryptNullable(user.getRealName()));
         result.setRole(user.getRole());
-        result.setPhone(user.getPhone());
+        result.setPhone(privacyCryptoService.decryptNullable(user.getPhone()));
         return result;
     }
 
@@ -150,9 +152,9 @@ public class UserServiceImpl implements UserService {
         result.setToken(token);
         result.setUserId(user.getId());
         result.setUsername(user.getUsername());
-        result.setRealName(user.getRealName());
+        result.setRealName(privacyCryptoService.decryptNullable(user.getRealName()));
         result.setRole(user.getRole());
-        result.setPhone(user.getPhone());
+        result.setPhone(privacyCryptoService.decryptNullable(user.getPhone()));
         return result;
     }
 
@@ -178,14 +180,14 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setUsername(username);
         user.setPassword(passwordEncoder.encode(password));
-        user.setRealName(realName != null ? realName : username);
+        user.setRealName(privacyCryptoService.encryptNullable(realName != null ? realName : username));
         user.setRole("WAITER");
-        user.setPhone(phone);
+        user.setPhone(privacyCryptoService.encryptNullable(phone));
         user.setStatus(1);
 
         userMapper.insert(user);
         log.info("创建员工账号成功: {}", username);
-        return user;
+        return decryptUserForResponse(user);
     }
 
     @Override
@@ -194,7 +196,7 @@ public class UserServiceImpl implements UserService {
                 new LambdaQueryWrapper<User>()
                         .eq(User::getRole, "WAITER")
                         .orderByDesc(User::getCreateTime)
-        );
+        ).stream().map(this::decryptUserForResponse).toList();
     }
 
     @Override
@@ -224,7 +226,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public User getById(Long id) {
-        return userMapper.selectById(id);
+        return decryptUserForResponse(userMapper.selectById(id));
     }
 
     @Override
@@ -234,12 +236,31 @@ public class UserServiceImpl implements UserService {
             throw new BusinessException("用户不存在");
         }
         if (realName != null) {
-            user.setRealName(realName);
+            user.setRealName(privacyCryptoService.encryptNullable(realName));
         }
         if (phone != null) {
-            user.setPhone(phone);
+            user.setPhone(privacyCryptoService.encryptNullable(phone));
         }
         userMapper.updateById(user);
-        return user;
+        return decryptUserForResponse(user);
+    }
+
+    private User decryptUserForResponse(User user) {
+        if (user == null) {
+            return null;
+        }
+        User copy = new User();
+        copy.setId(user.getId());
+        copy.setUsername(user.getUsername());
+        copy.setPassword(user.getPassword());
+        copy.setRealName(privacyCryptoService.decryptNullable(user.getRealName()));
+        copy.setRole(user.getRole());
+        copy.setPhone(privacyCryptoService.decryptNullable(user.getPhone()));
+        copy.setOpenid(user.getOpenid());
+        copy.setUnionid(user.getUnionid());
+        copy.setStatus(user.getStatus());
+        copy.setCreateTime(user.getCreateTime());
+        copy.setUpdateTime(user.getUpdateTime());
+        return copy;
     }
 }

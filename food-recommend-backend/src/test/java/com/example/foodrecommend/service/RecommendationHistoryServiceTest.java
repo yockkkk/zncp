@@ -25,7 +25,9 @@ import static org.mockito.Mockito.*;
         "recommend.feedback-boost.similarity-threshold=0.75",
         "recommend.feedback-boost.weight=0.15",
         "recommend.feedback-boost.boost-cap=5",
-        "recommend.feedback-boost.collection-name=recommendation_history"
+        "recommend.feedback-boost.collection-name=recommendation_history",
+        "jwt.secret=test-secret-for-jwt-provider-at-least-32-bytes",
+        "jwt.expiration=86400000"
 })
 class RecommendationHistoryServiceTest {
 
@@ -36,6 +38,7 @@ class RecommendationHistoryServiceTest {
     @MockBean okhttp3.OkHttpClient mockHttp;
     @MockBean EmbeddingService mockEmbed;
     @MockBean FeedbackIndexDlqMapper dlqMapperMock;
+    @MockBean com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
 
     private okhttp3.Response buildResp(String body) {
         return new okhttp3.Response.Builder()

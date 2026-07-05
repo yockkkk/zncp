@@ -3,6 +3,12 @@
 
 DROP TABLE IF EXISTS feedback_index_dlq;
 DROP TABLE IF EXISTS recommendation_feedback;
+DROP TABLE IF EXISTS waiter_notification_event;
+DROP TABLE IF EXISTS dining_session_member;
+DROP TABLE IF EXISTS dining_session;
+DROP TABLE IF EXISTS customer_global_profile;
+DROP TABLE IF EXISTS store_table;
+DROP TABLE IF EXISTS store;
 DROP TABLE IF EXISTS customer_profile;
 DROP TABLE IF EXISTS prompt_template;
 DROP TABLE IF EXISTS recommendation_record;
@@ -38,6 +44,9 @@ CREATE TABLE recommendation_record (
     user_id BIGINT COMMENT '用户ID，可为空',
     phone VARCHAR(20) DEFAULT NULL COMMENT '顾客手机号',
     waiter_id BIGINT COMMENT '发起推荐的服务员ID',
+    store_id BIGINT COMMENT '门店ID',
+    table_id BIGINT COMMENT '桌位ID',
+    session_id VARCHAR(50) COMMENT '就餐会话ID',
     image_url VARCHAR(500) COMMENT '用户上传图片地址',
     video_url VARCHAR(500) COMMENT '用户上传视频地址',
     scene_image_url VARCHAR(500) COMMENT '场景图片URL（可选）',
@@ -81,15 +90,76 @@ CREATE TABLE sys_user (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     username VARCHAR(50) NOT NULL UNIQUE COMMENT '登录名',
     password VARCHAR(255) NOT NULL COMMENT 'BCrypt加密密码',
-    real_name VARCHAR(50) COMMENT '真实姓名',
+    real_name VARCHAR(255) COMMENT '真实姓名',
     role VARCHAR(20) NOT NULL COMMENT '角色：WAITER/OWNER',
-    phone VARCHAR(20) COMMENT '手机号',
+    phone VARCHAR(255) COMMENT '手机号',
     openid VARCHAR(100) COMMENT '微信openid',
     unionid VARCHAR(100) COMMENT '微信unionid',
     status TINYINT DEFAULT 1 COMMENT '状态：1启用，0禁用',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='系统用户表';
+
+CREATE TABLE store (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    merchant_id BIGINT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    address VARCHAR(255),
+    phone VARCHAR(255),
+    status TINYINT DEFAULT 1,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE store_table (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    store_id BIGINT NOT NULL,
+    table_number VARCHAR(50) NOT NULL,
+    qr_code_url VARCHAR(500),
+    current_session_id VARCHAR(50),
+    status TINYINT DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE dining_session (
+    id VARCHAR(50) PRIMARY KEY,
+    store_id BIGINT NOT NULL,
+    table_id BIGINT NOT NULL,
+    status VARCHAR(20) DEFAULT 'ACTIVE',
+    accumulated_tags_json TEXT,
+    is_recommendation_ready TINYINT DEFAULT 0,
+    recommendation_record_id BIGINT,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE dining_session_member (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    session_id VARCHAR(50) NOT NULL,
+    openid VARCHAR(100) NOT NULL,
+    phone VARCHAR(255),
+    nick_name VARCHAR(100),
+    avatar_url VARCHAR(500),
+    role VARCHAR(20) DEFAULT 'MEMBER',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE customer_global_profile (
+    openid VARCHAR(100) PRIMARY KEY,
+    unionid VARCHAR(100),
+    phone VARCHAR(255),
+    real_name VARCHAR(255),
+    avoid_ingredients VARCHAR(500),
+    allergens VARCHAR(500),
+    diseases VARCHAR(500),
+    diet_lifestyles VARCHAR(500),
+    accumulated_tastes_json TEXT,
+    privacy_accepted TINYINT DEFAULT 0,
+    consent_version VARCHAR(50),
+    consent_time DATETIME,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE recommendation_feedback (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -111,4 +181,13 @@ CREATE TABLE feedback_index_dlq (
     retry_count INT DEFAULT 0,
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_record_id (record_id)
+);
+
+CREATE TABLE waiter_notification_event (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    store_id BIGINT NOT NULL,
+    event_type VARCHAR(50) NOT NULL,
+    payload_json TEXT NOT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_waiter_notification_store_time (store_id, create_time)
 );

@@ -1,6 +1,7 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const config = require('../../config')
+const waiterSocket = require('../../utils/waiterSocket')
 
 Page({
   data: {
@@ -14,6 +15,8 @@ Page({
     currentStep: 0,
     result: null,
     recordId: null,
+    realtimeState: 'closed',
+    latestTableEvent: null,
     adoptedDishes: {},
     showProfileModal: false,
     editRealName: '',
@@ -65,7 +68,16 @@ Page({
     GUEST_TASTE_OPTIONS: ['爱吃酸', '爱吃麻', '不爱甜', '喜欢嫩', '要下饭', '要清淡']
   },
 
-  onLoad() {
+  onLoad(options) {
+    const diningParams = this.resolveDiningParams(options || {})
+    if (diningParams) {
+      this._customerDiningRedirect = true
+      wx.navigateTo({
+        url: `/pages/dining/dining?storeId=${diningParams.storeId}&tableId=${diningParams.tableId}`
+      })
+      return
+    }
+
     // 初始化录音管理器
     if (wx.getRecorderManager) {
       this.recorder = wx.getRecorderManager()
@@ -87,7 +99,34 @@ Page({
     })
   },
 
+  resolveDiningParams(options) {
+    let storeId = options.storeId
+    let tableId = options.tableId
+
+    if ((!storeId || !tableId) && options.q) {
+      try {
+        const decoded = decodeURIComponent(options.q)
+        const query = decoded.indexOf('?') >= 0 ? decoded.split('?')[1] : decoded
+        query.split('&').forEach((pair) => {
+          const parts = pair.split('=')
+          if (parts[0] === 'storeId') storeId = parts[1]
+          if (parts[0] === 'tableId') tableId = parts[1]
+        })
+      } catch (e) {
+        console.warn('桌码参数解析失败:', e)
+      }
+    }
+
+    if (storeId && tableId) {
+      return { storeId: String(storeId), tableId: String(tableId) }
+    }
+    return null
+  },
+
   onShow() {
+    if (this._customerDiningRedirect) {
+      return
+    }
     const user = auth.checkSession()
     if (!user) {
       wx.reLaunch({
@@ -98,6 +137,7 @@ Page({
     this.setData({
       userInfo: user
     })
+    this.connectWaiterRealtime(user)
     this.checkProfileBinding(user)
   },
 
@@ -114,6 +154,49 @@ Page({
       try { this.recorder.stop() } catch (e) {}
       this.recorder = null
     }
+    this.closeWaiterRealtime()
+  },
+
+  connectWaiterRealtime(user) {
+    const storeId = user.storeId || user.store_id || 1
+    if (!storeId || this.waiterSocket) {
+      return
+    }
+    this.waiterSocket = waiterSocket.createWaiterSocket({
+      storeId,
+      token: auth.getToken(),
+      onStateChange: (state) => {
+        this.setData({ realtimeState: state })
+      },
+      onEvent: (event) => this.handleWaiterRealtimeEvent(event)
+    })
+    this.waiterSocket.connect()
+  },
+
+  closeWaiterRealtime() {
+    if (this.waiterSocket) {
+      this.waiterSocket.close()
+      this.waiterSocket = null
+    }
+  },
+
+  handleWaiterRealtimeEvent(event) {
+    if (!event || event.type !== 'RECOMMENDATION_READY') {
+      return
+    }
+    const title = event.tableNumber ? `${event.tableNumber} 菜单已就绪` : '顾客菜单已就绪'
+    wx.showToast({ title, icon: 'none' })
+    this.setData({
+      latestTableEvent: event,
+      result: {
+        recordId: event.recordId,
+        openingScript: event.script,
+        recommendations: event.dishes || []
+      },
+      recordId: event.recordId,
+      currentStep: 6,
+      loading: false
+    })
   },
 
   checkProfileBinding(user) {

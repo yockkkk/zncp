@@ -18,6 +18,9 @@ public class RecommendationRecord {
     private String phone;
     /** 发起推荐的服务员ID */
     private Long waiterId;
+    private Long storeId;
+    private Long tableId;
+    private String sessionId;
     /** 用户上传图片地址 */
     private String imageUrl;
     private String videoUrl;
