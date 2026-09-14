@@ -46,9 +46,7 @@ api.interceptors.response.use(
         }
         // 已经在登录页就不再跳转，否则会自我循环
         if (window.location.pathname !== '/login') {
-          const redirect = encodeURIComponent(
-            window.location.pathname + window.location.search
-          )
+          const redirect = encodeURIComponent(window.location.pathname + window.location.search)
           window.location.href = `/login?redirect=${redirect}`
         } else {
           handlingUnauthorized = false
@@ -67,7 +65,8 @@ api.interceptors.response.use(
 export default api
 
 export const getWaiterOrders = (params) => api.get('/waiter/orders', { params })
-export const updateWaiterOrderStatus = (id, status) => api.put(`/waiter/orders/${id}/status`, { status })
+export const updateWaiterOrderStatus = (id, status) =>
+  api.put(`/waiter/orders/${id}/status`, { status })
 
 export const getTables = (params) => api.get('/owner/tables', { params })
 export const getTable = (id) => api.get(`/owner/tables/${id}`)
@@ -75,17 +74,20 @@ export const createTable = (data) => api.post('/owner/tables', data)
 export const updateTable = (id, data) => api.put(`/owner/tables/${id}`, data)
 export const deleteTable = (id) => api.delete(`/owner/tables/${id}`)
 export const resetTable = (id) => api.post(`/owner/tables/${id}/reset`)
-export const initDefaultTables = (params) => api.post('/owner/tables/init-default', null, { params })
+export const initDefaultTables = (params) =>
+  api.post('/owner/tables/init-default', null, { params })
 export const getStores = () => api.get('/owner/tables/stores')
-export const getAbnormalClearLogs = (params) => api.get('/owner/tables/abnormal-clear/logs', { params })
-export const getAbnormalClearSummary = (params) => api.get('/owner/tables/abnormal-clear/summary', { params })
+export const getAbnormalClearLogs = (params) =>
+  api.get('/owner/tables/abnormal-clear/logs', { params })
+export const getAbnormalClearSummary = (params) =>
+  api.get('/owner/tables/abnormal-clear/summary', { params })
 export const abnormalClearTable = (id, data) => api.post(`/owner/tables/${id}/abnormal-clear`, data)
 
 // 推荐记录相关接口
-export const getOwnerRecommendations = (params) => api.get('/owner/analytics/recommendations', { params })
+export const getOwnerRecommendations = (params) =>
+  api.get('/owner/analytics/recommendations', { params })
 export const getOwnerRecordDetail = (id) => api.get(`/owner/analytics/recommendations/${id}`)
 
 // 菜品向量重建相关接口
 export const batchRebuildDishVectors = () => api.post('/owner/dishes/vector/batch-rebuild')
 export const rebuildDishVector = (id) => api.post(`/owner/dishes/${id}/vector/rebuild`)
-

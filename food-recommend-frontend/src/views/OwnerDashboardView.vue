@@ -10,7 +10,9 @@
         <div class="stat-sub">含正常结账与跑单等异常</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
-        <div class="stat-num green">¥{{ formatPrice(data.actualPaidRevenue || (data.totalRevenue - data.abnormalLossAmount)) }}</div>
+        <div class="stat-num green">
+          ¥{{ formatPrice(data.actualPaidRevenue || data.totalRevenue - data.abnormalLossAmount) }}
+        </div>
         <div class="stat-label">实收营业额 (已结到账)</div>
         <div class="stat-sub">顾客正常买单结算</div>
       </el-card>
@@ -53,7 +55,11 @@
         </div>
         <div class="loss-item">
           <div class="loss-label">实收营业额 (正常结账到账)</div>
-          <div class="loss-val green">¥{{ formatPrice(data.actualPaidRevenue || (data.totalRevenue - data.abnormalLossAmount)) }}</div>
+          <div class="loss-val green">
+            ¥{{
+              formatPrice(data.actualPaidRevenue || data.totalRevenue - data.abnormalLossAmount)
+            }}
+          </div>
         </div>
         <div class="loss-item">
           <div class="loss-label">异常清台总频次</div>
@@ -75,7 +81,10 @@
             >
               {{ reason }}: {{ cnt }}次
             </el-tag>
-            <span v-if="!data.abnormalReasonStats || Object.keys(data.abnormalReasonStats).length === 0" class="text-muted">
+            <span
+              v-if="!data.abnormalReasonStats || Object.keys(data.abnormalReasonStats).length === 0"
+              class="text-muted"
+            >
               暂无异常清台记录
             </span>
           </div>

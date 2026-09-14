@@ -6,12 +6,17 @@
         <span class="sub-title">实时接收各桌顾客在手机端选择并通知的菜品点单</span>
       </div>
       <div class="action-buttons">
-        <el-button :loading="loading" @click="fetchOrders" icon="Refresh">刷新点单</el-button>
+        <el-button :loading="loading" icon="Refresh" @click="fetchOrders">刷新点单</el-button>
       </div>
     </div>
 
     <!-- 状态过滤 Tab -->
-    <el-radio-group v-model="currentStatus" @change="filterOrders" class="status-filters" size="large">
+    <el-radio-group
+      v-model="currentStatus"
+      class="status-filters"
+      size="large"
+      @change="filterOrders"
+    >
       <el-radio-button label="ALL">全部 ({{ orders.length }})</el-radio-button>
       <el-radio-button label="PENDING">待备菜 ({{ pendingCount }})</el-radio-button>
       <el-radio-button label="CONFIRMED">制作中 ({{ confirmedCount }})</el-radio-button>
@@ -32,7 +37,7 @@
         <template #header>
           <div class="card-header">
             <div class="table-info">
-              <span class="table-badge">{{ order.tableNumber || ('#' + order.tableId) }} 桌</span>
+              <span class="table-badge">{{ order.tableNumber || '#' + order.tableId }} 桌</span>
               <span class="order-time">{{ formatTime(order.createTime) }}</span>
             </div>
             <el-tag :type="getStatusType(order.status)" effect="dark" round>
@@ -46,16 +51,18 @@
           <div v-for="item in order.items" :key="item.dishId" class="item-row">
             <span class="item-name">{{ item.name }}</span>
             <span class="item-meta">
-              <span class="item-price" v-if="item.price">¥{{ item.price }}</span>
+              <span v-if="item.price" class="item-price">¥{{ item.price }}</span>
               <span class="item-qty">× {{ item.quantity }}</span>
-              <span class="item-subtotal" v-if="item.price">¥{{ (item.price * item.quantity).toFixed(2) }}</span>
+              <span v-if="item.price" class="item-subtotal"
+                >¥{{ (item.price * item.quantity).toFixed(2) }}</span
+              >
             </span>
           </div>
         </div>
 
         <div class="card-footer">
           <div class="summary-line">
-            <span class="record-id" v-if="order.recordId">关联推荐菜单 #{{ order.recordId }}</span>
+            <span v-if="order.recordId" class="record-id">关联推荐菜单 #{{ order.recordId }}</span>
             <span class="total-amount">
               共 {{ order.totalQuantity || 0 }} 份 · 合计
               <strong class="price">¥{{ order.totalAmount || 0 }}</strong>
@@ -78,7 +85,9 @@
             >
               完成上菜
             </el-button>
-            <el-tag v-else-if="order.status === 'CANCELLED'" type="danger" size="large">已取消</el-tag>
+            <el-tag v-else-if="order.status === 'CANCELLED'" type="danger" size="large"
+              >已取消</el-tag
+            >
             <el-tag v-else type="info" size="large">菜品已上齐</el-tag>
 
             <el-button
@@ -86,7 +95,7 @@
               type="danger"
               plain
               size="default"
-              style="margin-left: 8px;"
+              style="margin-left: 8px"
               @click="handleCancelOrder(order.id)"
             >
               取消订单
@@ -102,7 +111,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { getWaiterOrders, updateWaiterOrderStatus } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, MagicStick } from '@element-plus/icons-vue'
 
 const loading = ref(false)
 const orders = ref([])

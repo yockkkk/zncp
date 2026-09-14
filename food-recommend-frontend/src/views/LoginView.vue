@@ -62,12 +62,7 @@
         </div>
 
         <!-- 密码登录表单 -->
-        <el-form
-          ref="pwdFormRef"
-          :model="pwdForm"
-          :rules="pwdRules"
-          size="large"
-        >
+        <el-form ref="pwdFormRef" :model="pwdForm" :rules="pwdRules" size="large">
           <el-form-item prop="username">
             <el-input
               v-model="pwdForm.username"

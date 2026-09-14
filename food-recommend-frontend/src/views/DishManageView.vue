@@ -23,7 +23,9 @@
           @confirm="handleBatchRebuildVectors"
         >
           <template #reference>
-            <el-button type="success" :icon="Cpu" :loading="batchVectorLoading">批量生成向量</el-button>
+            <el-button type="success" :icon="Cpu" :loading="batchVectorLoading"
+              >批量生成向量</el-button
+            >
           </template>
         </el-popconfirm>
         <el-button :icon="RefreshRight" @click="fetchDishes">刷新</el-button>

@@ -47,9 +47,7 @@ function loadToken() {
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(loadToken())
-  const user = ref(
-    token.value ? JSON.parse(localStorage.getItem('user') || 'null') : null
-  )
+  const user = ref(token.value ? JSON.parse(localStorage.getItem('user') || 'null') : null)
 
   // 仅 !!token 不够：token 可能已过期，守卫必须按 exp 判断
   const isLoggedIn = computed(() => !!token.value && !isTokenExpired(token.value))

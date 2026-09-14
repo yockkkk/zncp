@@ -88,7 +88,6 @@ import { ElMessageBox } from 'element-plus'
 import {
   DishDot,
   Bell,
-  MagicStick,
   Food,
   Clock,
   TrendCharts,

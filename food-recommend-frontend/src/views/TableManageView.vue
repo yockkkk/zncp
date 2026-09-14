@@ -12,17 +12,20 @@
             <el-button :icon="Refresh" :loading="loading" @click="fetchTables(false)">
               刷新
             </el-button>
-            <el-button type="primary" :icon="Plus" @click="openAdd">
-              添加桌台
-            </el-button>
+            <el-button type="primary" :icon="Plus" @click="openAdd"> 添加桌台 </el-button>
           </div>
         </div>
 
         <!-- 空状态 -->
-        <el-empty v-if="!loading && tables.length === 0" description="暂无桌台数据，可直接添加或一键生成标准桌台">
+        <el-empty
+          v-if="!loading && tables.length === 0"
+          description="暂无桌台数据，可直接添加或一键生成标准桌台"
+        >
           <el-space>
             <el-button type="primary" :icon="Plus" @click="openAdd">添加桌台</el-button>
-            <el-button type="success" plain @click="handleInitDefault">一键生成标准桌位 (A01-V01)</el-button>
+            <el-button type="success" plain @click="handleInitDefault"
+              >一键生成标准桌位 (A01-V01)</el-button
+            >
           </el-space>
         </el-empty>
 
@@ -37,15 +40,25 @@
           <el-table-column prop="storeName" label="所属门店" min-width="150" />
           <el-table-column prop="status" label="桌位状态" width="120" align="center">
             <template #default="{ row }">
-              <el-tag v-if="row.status === 0" type="success" effect="dark" size="small">空闲</el-tag>
-              <el-tag v-else-if="row.status === 1" type="primary" effect="dark" size="small">就餐中</el-tag>
-              <el-tag v-else-if="row.status === 2" type="warning" effect="dark" size="small">待清理</el-tag>
+              <el-tag v-if="row.status === 0" type="success" effect="dark" size="small"
+                >空闲</el-tag
+              >
+              <el-tag v-else-if="row.status === 1" type="primary" effect="dark" size="small"
+                >就餐中</el-tag
+              >
+              <el-tag v-else-if="row.status === 2" type="warning" effect="dark" size="small"
+                >待清理</el-tag
+              >
               <el-tag v-else type="info" size="small">未知</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="currentSessionId" label="当前就餐会话" min-width="170">
             <template #default="{ row }">
-              <el-tooltip v-if="row.currentSessionId" :content="row.currentSessionId" placement="top">
+              <el-tooltip
+                v-if="row.currentSessionId"
+                :content="row.currentSessionId"
+                placement="top"
+              >
                 <span class="session-id-tag">{{ row.currentSessionId.substring(0, 16) }}...</span>
               </el-tooltip>
               <span v-else class="text-muted">无就餐会话</span>
@@ -58,12 +71,7 @@
           </el-table-column>
           <el-table-column label="操作" min-width="280" fixed="right">
             <template #default="{ row }">
-              <el-button
-                size="small"
-                type="primary"
-                :icon="FullScreen"
-                @click="showQrModal(row)"
-              >
+              <el-button size="small" type="primary" :icon="FullScreen" @click="showQrModal(row)">
                 生成桌码
               </el-button>
 
@@ -77,9 +85,7 @@
                 一键清台
               </el-button>
 
-              <el-button size="small" text type="primary" @click="openEdit(row)">
-                编辑
-              </el-button>
+              <el-button size="small" text type="primary" @click="openEdit(row)"> 编辑 </el-button>
 
               <el-popconfirm title="确定删除该桌台？" @confirm="doDelete(row.id)">
                 <template #reference>
@@ -106,12 +112,7 @@
               style="width: 160px"
               @change="fetchAbnormalData"
             >
-              <el-option
-                v-for="s in stores"
-                :key="s.id"
-                :label="s.name"
-                :value="s.id"
-              />
+              <el-option v-for="s in stores" :key="s.id" :label="s.name" :value="s.id" />
             </el-select>
             <el-button :icon="Refresh" :loading="abnormalLoading" @click="fetchAbnormalData">
               刷新
@@ -123,11 +124,15 @@
         <div class="summary-cards-row">
           <div class="summary-card">
             <div class="summary-label">异常清台总次数</div>
-            <div class="summary-value count-val">{{ abnormalSummary.totalCount || 0 }} <span class="unit">次</span></div>
+            <div class="summary-value count-val">
+              {{ abnormalSummary.totalCount || 0 }} <span class="unit">次</span>
+            </div>
           </div>
           <div class="summary-card">
             <div class="summary-label">异常未付损失总额</div>
-            <div class="summary-value amount-val">￥{{ formatAmount(abnormalSummary.totalUnpaidAmount) }}</div>
+            <div class="summary-value amount-val">
+              ￥{{ formatAmount(abnormalSummary.totalUnpaidAmount) }}
+            </div>
           </div>
           <div class="summary-card reason-dist-card">
             <div class="summary-label">异常原因分布统计</div>
@@ -139,7 +144,13 @@
               >
                 {{ rKey }}: <strong>{{ count }}</strong> 次
               </span>
-              <span v-if="!abnormalSummary.reasonDistribution || Object.keys(abnormalSummary.reasonDistribution).length === 0" class="text-muted">
+              <span
+                v-if="
+                  !abnormalSummary.reasonDistribution ||
+                  Object.keys(abnormalSummary.reasonDistribution).length === 0
+                "
+                class="text-muted"
+              >
                 暂无异常清台原因数据
               </span>
             </div>
@@ -162,7 +173,7 @@
           </el-table-column>
           <el-table-column label="所属门店" min-width="130">
             <template #default="{ row }">
-              <span>{{ stores.find(s => s.id === row.storeId)?.name || '智味AI餐厅' }}</span>
+              <span>{{ stores.find((s) => s.id === row.storeId)?.name || '智味AI餐厅' }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="reason" label="异常原因" min-width="150">
@@ -188,13 +199,17 @@
           </el-table-column>
           <el-table-column label="损失菜品清单" min-width="190" show-overflow-tooltip>
             <template #default="{ row }">
-              <span v-if="row.orderSummary" style="font-size: 13px; color: #4b5563">{{ row.orderSummary }}</span>
+              <span v-if="row.orderSummary" style="font-size: 13px; color: #4b5563">{{
+                row.orderSummary
+              }}</span>
               <span v-else class="text-muted">无点单菜品</span>
             </template>
           </el-table-column>
           <el-table-column label="操作角色" width="120" align="center">
             <template #default="{ row }">
-              <el-tag size="small" type="info">{{ row.waiterName || row.operatorRole || '服务员' }}</el-tag>
+              <el-tag size="small" type="info">{{
+                row.waiterName || row.operatorRole || '服务员'
+              }}</el-tag>
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="说明备注" min-width="160" show-overflow-tooltip>
@@ -232,7 +247,13 @@
           <div class="guide-item">
             <span class="guide-label">页面路径：</span>
             <span class="guide-val">{{ currentTable.miniprogramPath }}</span>
-            <el-button size="small" text type="primary" @click="copyText(currentTable.miniprogramPath, '页面路径')">复制</el-button>
+            <el-button
+              size="small"
+              text
+              type="primary"
+              @click="copyText(currentTable.miniprogramPath, '页面路径')"
+              >复制</el-button
+            >
           </div>
         </div>
       </div>
@@ -256,12 +277,7 @@
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="80px">
         <el-form-item label="所属门店">
           <el-select v-model="form.storeId" placeholder="选择门店" style="width: 100%">
-            <el-option
-              v-for="s in stores"
-              :key="s.id"
-              :label="s.name"
-              :value="s.id"
-            />
+            <el-option v-for="s in stores" :key="s.id" :label="s.name" :value="s.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="桌号" prop="tableNumber">
@@ -458,17 +474,23 @@ async function showQrModal(row) {
   qrDialogVisible.value = true
   await nextTick()
   if (qrCanvasRef.value) {
-    const qrData = row.miniprogramPath || `pages/dining/dining?storeId=${row.storeId}&tableId=${row.id}`
-    QRCode.toCanvas(qrCanvasRef.value, qrData, {
-      width: 200,
-      margin: 2,
-      color: {
-        dark: '#1d1e2c',
-        light: '#ffffff'
+    const qrData =
+      row.miniprogramPath || `pages/dining/dining?storeId=${row.storeId}&tableId=${row.id}`
+    QRCode.toCanvas(
+      qrCanvasRef.value,
+      qrData,
+      {
+        width: 200,
+        margin: 2,
+        color: {
+          dark: '#1d1e2c',
+          light: '#ffffff'
+        }
+      },
+      (error) => {
+        if (error) console.error('生成二维码失败:', error)
       }
-    }, (error) => {
-      if (error) console.error('生成二维码失败:', error)
-    })
+    )
   }
 }
 
@@ -535,30 +557,6 @@ function formatAmount(val) {
   return Number(val).toFixed(2)
 }
 
-function stageTagType(stage) {
-  switch (stage) {
-    case 'ORDERING': return 'info'
-    case 'PENDING': return 'warning'
-    case 'COOKING': return 'primary'
-    case 'SERVED': return 'success'
-    case 'PAID':
-    case 'CHECKED_OUT': return 'success'
-    default: return 'info'
-  }
-}
-
-function formatStage(stage) {
-  const map = {
-    'ORDERING': '选菜中',
-    'PENDING': '待确认',
-    'COOKING': '制作中',
-    'SERVED': '已上齐',
-    'PAID': '已结账',
-    'CHECKED_OUT': '已离桌'
-  }
-  return map[stage] || stage || '-'
-}
-
 async function fetchAbnormalData() {
   abnormalLoading.value = true
   try {
@@ -571,7 +569,11 @@ async function fetchAbnormalData() {
       getAbnormalClearSummary(params)
     ])
     abnormalLogs.value = logsRes.data || []
-    abnormalSummary.value = summaryRes.data || { totalCount: 0, totalUnpaidAmount: 0.0, reasonDistribution: {} }
+    abnormalSummary.value = summaryRes.data || {
+      totalCount: 0,
+      totalUnpaidAmount: 0.0,
+      reasonDistribution: {}
+    }
   } catch (e) {
     /* handled */
   } finally {

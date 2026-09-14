@@ -1,6 +1,6 @@
 export default [
   {
-    ignores: ['node_modules/**', 'miniprogram_npm/**']
+    ignores: ['node_modules/**', 'miniprogram_npm/**', '**/*.test.cjs', 'tests/**']
   },
   {
     languageOptions: {

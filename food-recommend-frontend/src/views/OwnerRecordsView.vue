@@ -19,14 +19,25 @@
     <el-card class="filter-card" shadow="never">
       <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item v-if="activeTab === 'ALL'" label="来源类型">
-          <el-select v-model="filters.sourceType" placeholder="全部来源" clearable style="width: 210px">
+          <el-select
+            v-model="filters.sourceType"
+            placeholder="全部来源"
+            clearable
+            style="width: 210px"
+          >
             <el-option label="📖 顾客自主选菜 (主线)" value="MENU_SELF" />
             <el-option label="✨ AI智能配餐 (辅助线)" value="CUSTOMER_SELF" />
           </el-select>
         </el-form-item>
 
         <el-form-item label="桌号">
-          <el-select v-model="filters.tableId" placeholder="全部桌台" clearable filterable style="width: 130px">
+          <el-select
+            v-model="filters.tableId"
+            placeholder="全部桌台"
+            clearable
+            filterable
+            style="width: 130px"
+          >
             <el-option
               v-for="t in tables"
               :key="t.id"
@@ -66,7 +77,9 @@
         </el-form-item>
 
         <el-form-item>
-          <el-button type="primary" :icon="Search" :loading="loading" @click="handleQuery">查询</el-button>
+          <el-button type="primary" :icon="Search" :loading="loading" @click="handleQuery"
+            >查询</el-button
+          >
           <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
@@ -85,12 +98,7 @@
       <el-table-column prop="id" label="ID" width="70" align="center" />
       <el-table-column label="来源类型" width="180">
         <template #default="{ row }">
-          <el-tag
-            v-if="row.sourceType === 'MENU_SELF'"
-            type="success"
-            effect="dark"
-            size="small"
-          >
+          <el-tag v-if="row.sourceType === 'MENU_SELF'" type="success" effect="dark" size="small">
             📖 顾客自主选菜 (主线)
           </el-tag>
           <el-tag
@@ -101,14 +109,7 @@
           >
             ✨ AI智能配餐 (辅助)
           </el-tag>
-          <el-tag
-            v-else
-            type="info"
-            effect="plain"
-            size="small"
-          >
-            历史记录
-          </el-tag>
+          <el-tag v-else type="info" effect="plain" size="small"> 历史记录 </el-tag>
         </template>
       </el-table-column>
       <el-table-column label="就餐顾客" min-width="150">
@@ -170,7 +171,9 @@
       <el-table-column label="服务员/接单人" width="120">
         <template #default="{ row }">
           <span v-if="row.waiterId">{{ waiterName(row.waiterId) }}</span>
-          <el-tag v-else-if="row.sourceType === 'CUSTOMER_SELF'" type="warning" size="small">待接单</el-tag>
+          <el-tag v-else-if="row.sourceType === 'CUSTOMER_SELF'" type="warning" size="small"
+            >待接单</el-tag
+          >
           <span v-else class="text-muted">-</span>
         </template>
       </el-table-column>
@@ -198,20 +201,30 @@
           <div class="meta-item">
             <span class="meta-label">来源类型：</span>
             <el-tag
-              :type="detail.sourceType === 'MENU_SELF' ? 'success' : (detail.sourceType === 'CUSTOMER_SELF' ? 'primary' : 'info')"
+              :type="
+                detail.sourceType === 'MENU_SELF'
+                  ? 'success'
+                  : detail.sourceType === 'CUSTOMER_SELF'
+                    ? 'primary'
+                    : 'info'
+              "
               size="small"
               effect="dark"
             >
               {{
                 detail.sourceType === 'MENU_SELF'
                   ? '📖 顾客自主选菜 (主线)'
-                  : (detail.sourceType === 'CUSTOMER_SELF' ? '✨ AI智能配餐 (辅助线)' : '历史记录')
+                  : detail.sourceType === 'CUSTOMER_SELF'
+                    ? '✨ AI智能配餐 (辅助线)'
+                    : '历史记录'
               }}
             </el-tag>
           </div>
-          <div class="meta-item" v-if="detail.customerName || detail.customerPhone">
+          <div v-if="detail.customerName || detail.customerPhone" class="meta-item">
             <span class="meta-label">就餐顾客：</span>
-            <span class="meta-val font-bold">{{ detail.customerName || '顾客' }} ({{ detail.customerPhone || '-' }})</span>
+            <span class="meta-val font-bold"
+              >{{ detail.customerName || '顾客' }} ({{ detail.customerPhone || '-' }})</span
+            >
           </div>
           <div class="meta-item">
             <span class="meta-label">桌位号：</span>
@@ -225,7 +238,13 @@
           </div>
           <div class="meta-item">
             <span class="meta-label">经手/接单人：</span>
-            <span class="meta-val">{{ detail.waiterId ? waiterName(detail.waiterId) : (detail.sourceType === 'MENU_SELF' ? '顾客自主点单' : '系统自动推荐') }}</span>
+            <span class="meta-val">{{
+              detail.waiterId
+                ? waiterName(detail.waiterId)
+                : detail.sourceType === 'MENU_SELF'
+                  ? '顾客自主点单'
+                  : '系统自动推荐'
+            }}</span>
           </div>
           <div class="meta-item">
             <span class="meta-label">生成时间：</span>
@@ -526,7 +545,7 @@ async function fetchRecords() {
   loading.value = true
   try {
     const params = {
-      sourceType: activeTab.value === 'ALL' ? (filters.sourceType || undefined) : activeTab.value,
+      sourceType: activeTab.value === 'ALL' ? filters.sourceType || undefined : activeTab.value,
       tableId: filters.tableId || undefined,
       sessionId: filters.sessionId ? filters.sessionId.trim() : undefined,
       adopted: filters.adopted !== null && filters.adopted !== '' ? filters.adopted : undefined,
