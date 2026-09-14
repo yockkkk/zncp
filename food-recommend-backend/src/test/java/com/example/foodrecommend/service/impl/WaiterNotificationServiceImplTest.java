@@ -1,5 +1,6 @@
 package com.example.foodrecommend.service.impl;
 
+import com.example.foodrecommend.dto.CustomerOrderItemDTO;
 import com.example.foodrecommend.dto.RecommendDishDTO;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
@@ -20,6 +21,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -146,6 +148,75 @@ class WaiterNotificationServiceImplTest {
 
         verify(messagingTemplate).convertAndSend(
                 org.mockito.ArgumentMatchers.eq("/topic/store/2/waiters"),
+                any(WaiterRecommendationEventDTO.class));
+    }
+
+    @Test
+    void listOrders_deserializesCustomerOrdersAndCalculatesTotals() throws Exception {
+        WaiterNotificationServiceImpl service = new WaiterNotificationServiceImpl(
+                messagingTemplate,
+                notificationEventMapper,
+                objectMapper);
+
+        WaiterNotificationEvent event = new WaiterNotificationEvent();
+        event.setId(101L);
+        event.setStoreId(1L);
+        event.setEventType("CUSTOMER_ORDER");
+        event.setStatus("PENDING");
+
+        WaiterRecommendationEventDTO payload = new WaiterRecommendationEventDTO();
+        payload.setType("CUSTOMER_ORDER");
+        payload.setTableNumber("B02");
+        payload.setTableId(2L);
+        payload.setStatus("PENDING");
+        CustomerOrderItemDTO item1 = new CustomerOrderItemDTO();
+        item1.setDishId(1L);
+        item1.setName("宫保鸡丁");
+        item1.setPrice(new BigDecimal("22.00"));
+        item1.setQuantity(2);
+        payload.setItems(List.of(item1));
+        event.setPayloadJson(objectMapper.writeValueAsString(payload));
+
+        when(notificationEventMapper.selectList(any())).thenReturn(List.of(event));
+
+        List<com.example.foodrecommend.dto.WaiterOrderDTO> result = service.listOrders(1L, "PENDING", 20);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getId()).isEqualTo(101L);
+        assertThat(result.get(0).getTableNumber()).isEqualTo("B02");
+        assertThat(result.get(0).getTotalQuantity()).isEqualTo(2);
+        assertThat(result.get(0).getTotalAmount()).isEqualByComparingTo("44.00");
+        assertThat(result.get(0).getStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void updateOrderStatus_updatesEventAndBroadcastsStatusUpdate() throws Exception {
+        WaiterNotificationServiceImpl service = new WaiterNotificationServiceImpl(
+                messagingTemplate,
+                notificationEventMapper,
+                objectMapper);
+
+        WaiterNotificationEvent event = new WaiterNotificationEvent();
+        event.setId(102L);
+        event.setStoreId(1L);
+        event.setEventType("CUSTOMER_ORDER");
+        event.setStatus("PENDING");
+
+        WaiterRecommendationEventDTO payload = new WaiterRecommendationEventDTO();
+        payload.setType("CUSTOMER_ORDER");
+        payload.setTableNumber("A01");
+        payload.setStatus("PENDING");
+        event.setPayloadJson(objectMapper.writeValueAsString(payload));
+
+        when(notificationEventMapper.selectById(102L)).thenReturn(event);
+        when(notificationEventMapper.update(any(), any())).thenReturn(1);
+
+        com.example.foodrecommend.dto.WaiterOrderDTO updated = service.updateOrderStatus(102L, "CONFIRMED", 2L);
+
+        assertThat(updated.getStatus()).isEqualTo("CONFIRMED");
+        verify(notificationEventMapper).update(eq(event), any());
+        verify(messagingTemplate).convertAndSend(
+                eq("/topic/store/1/waiters"),
                 any(WaiterRecommendationEventDTO.class));
     }
 }

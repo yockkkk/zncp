@@ -68,6 +68,8 @@ public class VisionModelServiceImpl implements VisionModelService {
             body.put("messages", List.of(Map.of("role", "user", "content", contentList)));
             body.put("max_tokens", config.getMaxTokens());
             body.put("temperature", 0.3);
+            // 与文本 Agent 一致：显式要求 JSON，避免模型输出解释性前缀。
+            body.put("response_format", Map.of("type", "json_object"));
 
             log.info("调用多模态模型分析图片, url={}", imageUrl);
 
@@ -87,15 +89,24 @@ public class VisionModelServiceImpl implements VisionModelService {
                 }
 
                 JsonNode root = objectMapper.readTree(response.body().string());
-                String content = root.path("choices").get(0).path("message").path("content").asText();
+                JsonNode choices = root.path("choices");
+                // 网关可能以 HTTP 200 返回 body 级错误（限流/额度），此时没有 choices 数组。
+                // MissingNode.get(0) 返回 null，直接 .path() 会 NPE，必须先判定。
+                if (!choices.isArray() || choices.isEmpty()) {
+                    String apiErr = root.path("error").path("message").asText("");
+                    log.error("多模态模型返回无 choices, error={}, body={}", apiErr, root.toString());
+                    throw new BusinessException("多模态模型返回异常"
+                            + (apiErr.isEmpty() ? "" : ": " + apiErr));
+                }
+                String content = choices.get(0).path("message").path("content").asText();
 
-                if ((content == null || content.isEmpty()) && !root.path("choices").get(0).path("message").path("reasoning_content").isMissingNode()) {
-                    content = root.path("choices").get(0).path("message").path("reasoning_content").asText();
+                if ((content == null || content.isEmpty()) && !choices.get(0).path("message").path("reasoning_content").isMissingNode()) {
+                    content = choices.get(0).path("message").path("reasoning_content").asText();
                     log.info("从 reasoning_content 提取内容, 长度: {}", content.length());
                 }
 
                 if (content == null || content.isEmpty()) {
-                    String finishReason = root.path("choices").get(0).path("finish_reason").asText();
+                    String finishReason = choices.get(0).path("finish_reason").asText();
                     log.error("多模态模型空内容, finish_reason={}, usage={}", finishReason, root.path("usage").toString());
                     throw new BusinessException("多模态模型返回空内容, finish_reason=" + finishReason);
                 }

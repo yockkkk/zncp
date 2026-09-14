@@ -5,18 +5,16 @@ const config = require('./config')
 
 App({
   onLaunch() {
-    // 启动时网络自检：直接 ping 后端，不依赖 wx.login
-    const probeUrl = config.BASE_URL + '/api/auth/login'
-    console.log('[probe] -> POST', probeUrl)
+    // 启动时网络自检：直接 ping 后端健康检查端点，不依赖 wx.login
+    const probeUrl = config.BASE_URL + '/actuator/health'
+    console.log('[probe] -> GET', probeUrl)
     const t0 = Date.now()
     wx.request({
       url: probeUrl,
-      method: 'POST',
-      header: { 'Content-Type': 'application/json' },
-      data: { username: '__probe__', password: '__probe__' },
+      method: 'GET',
       timeout: 8000,
       success(res) {
-        console.log('[probe] OK statusCode=' + res.statusCode + ' in ' + (Date.now() - t0) + 'ms, body=', res.data)
+        console.log('[probe] OK statusCode=' + res.statusCode + ' in ' + (Date.now() - t0) + 'ms')
       },
       fail(err) {
         console.error('[probe] FAIL in ' + (Date.now() - t0) + 'ms err=', err)

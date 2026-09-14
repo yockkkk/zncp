@@ -1,0 +1,241 @@
+"""English glosses for the seed menu, categories, tastes and constraint terms.
+
+The paper is published in English, but the deployed menu in `db/data.sql` is
+Chinese. Rather than transliterating names by hand into each table -- which
+invites drift between the text and the harness output -- every gloss lives here
+and is attached to the experiment JSON as `name_en`. Tables in the paper are
+then generated from that field.
+
+Glosses are descriptive rather than literal where a literal rendering would
+mislead an English reader about the ingredients, since ingredient content is
+exactly what the paper's safety argument turns on. Two conventions:
+
+  * A name that implies an animal it does not contain is glossed so the absence
+    is visible: 鱼香茄子 -> "Fish-Fragrant Eggplant (no fish)".
+  * A name that hides an animal it does contain is glossed so the presence is
+    visible: 叉烧饭 -> "Char Siu Pork Rice".
+"""
+
+DISH_EN = {
+    "鸡胸肉沙拉": "Chicken Breast Salad",
+    "虾仁蔬菜饭": "Shrimp and Vegetable Rice",
+    "藜麦鸡肉碗": "Quinoa Chicken Bowl",
+    "三文鱼牛油果沙拉": "Salmon Avocado Salad",
+    "西兰花鸡胸肉": "Broccoli with Chicken Breast",
+    "牛肉藜麦饭": "Beef Quinoa Rice",
+    "双蛋白质餐": "Double-Protein Plate (chicken and beef)",
+    "牛排饭": "Steak Rice",
+    "番茄炒蛋": "Stir-Fried Tomato and Egg",
+    "宫保鸡丁": "Kung Pao Chicken",
+    "红烧排骨": "Braised Pork Ribs",
+    "鱼香肉丝": "Fish-Fragrant Shredded Pork (no fish)",
+    "麻辣香锅双人套餐": "Spicy Hotpot Set for Two",
+    "水煮鱼": "Poached Fish in Chili Oil",
+    "辣子鸡": "Chongqing Chili Chicken",
+    "酸菜鱼": "Fish with Pickled Mustard Greens",
+    "剁椒鱼头": "Fish Head with Chopped Chili",
+    "白切鸡": "Poached Sliced Chicken",
+    "虾饺皇": "Shrimp Dumplings",
+    "叉烧饭": "Char Siu Pork Rice",
+    "番茄鸡蛋面": "Tomato and Egg Noodles",
+    "兰州拉面": "Lanzhou Beef Hand-Pulled Noodles",
+    "重庆小面": "Chongqing Spicy Noodles",
+    "炸酱面": "Noodles with Fried Bean Sauce",
+    "黄焖鸡米饭": "Braised Chicken Rice",
+    "黑椒牛柳饭": "Black Pepper Beef Rice",
+    "咖喱鸡肉饭": "Curry Chicken Rice",
+    "卤肉饭": "Braised Pork Rice",
+    "四人家庭套餐": "Family Set for Four",
+    "商务双人套餐": "Business Set for Two",
+    "朋友聚餐六人套": "Friends Gathering Set for Six",
+    "迷你汉堡套餐": "Mini Burger Kids Set",
+    "卡通造型饭团": "Cartoon-Shaped Rice Balls",
+    "儿童营养面": "Kids Nutrition Noodles",
+    "清炒时蔬": "Stir-Fried Seasonal Greens",
+    "素食拼盘": "Vegetarian Platter",
+    "麻婆豆腐": "Mapo Tofu",
+    "低脂鸡蛋三明治": "Low-Fat Egg Sandwich",
+    "皮蛋瘦肉粥": "Century Egg and Pork Congee",
+    "豆浆油条套餐": "Soy Milk and Fried Dough Set",
+    "全麦三明治": "Whole-Wheat Sandwich (egg)",
+    "烧烤拼盘": "Mixed Barbecue Platter",
+    "小龙虾": "Crayfish",
+    "砂锅粥": "Clay Pot Seafood Congee",
+    "鲜榨橙汁": "Fresh Orange Juice",
+    "蛋白奶昔": "Protein Shake",
+    "柠檬薄荷水": "Lemon Mint Water",
+    "酸奶水果碗": "Yogurt Fruit Bowl",
+    "红豆双皮奶": "Red Bean Double-Skin Milk",
+    "抹茶蛋糕": "Matcha Cake",
+    "紫薯鸡胸肉餐": "Purple Sweet Potato with Chicken Breast",
+    "泰式柠檬虾沙拉": "Thai Lemon Shrimp Salad",
+    "豆腐鸡胸肉饼": "Tofu and Chicken Patty",
+    "金枪鱼蔬菜卷": "Tuna Vegetable Wrap",
+    "蒸鳕鱼配芦笋": "Steamed Cod with Asparagus",
+    "黑椒鸡腿饭": "Black Pepper Chicken Leg Rice",
+    "蒜香虾仁意面": "Garlic Shrimp Pasta",
+    "照烧三文鱼饭": "Teriyaki Salmon Rice",
+    "牛肉丸意面": "Beef Meatball Pasta",
+    "烤鸡胸配红薯": "Roast Chicken Breast with Sweet Potato",
+    "铁板牛肉饭": "Sizzling Beef Rice",
+    "滑蛋牛肉饭": "Beef with Soft Scrambled Egg on Rice",
+    "金枪鱼牛油果碗": "Tuna Avocado Bowl",
+    "地三鲜": "Braised Potato, Eggplant and Pepper",
+    "回锅肉": "Twice-Cooked Pork",
+    "红烧茄子": "Braised Eggplant",
+    "蒜蓉西兰花": "Garlic Broccoli",
+    "红烧鸡块": "Braised Chicken Pieces",
+    "醋溜白菜": "Vinegar-Glazed Cabbage",
+    "土豆炖牛肉": "Beef Stewed with Potato",
+    "毛血旺": "Mao Xue Wang (duck blood and offal stew)",
+    "鱼香茄子": "Fish-Fragrant Eggplant (no fish)",
+    "口水鸡": "Mouthwatering Chicken",
+    "干锅花菜": "Dry-Pot Cauliflower",
+    "农家小炒肉": "Farmhouse Stir-Fried Pork",
+    "干炒牛河": "Beef Chow Fun",
+    "豉汁蒸排骨": "Steamed Pork Ribs in Black Bean Sauce",
+    "肠粉": "Rice Noodle Rolls (no offal)",
+    "白灼菜心": "Blanched Choy Sum",
+    "烧鹅饭": "Roast Goose Rice",
+    "煲仔饭": "Clay Pot Rice with Cured Sausage",
+    "担担面": "Dan Dan Noodles",
+    "牛肉板面": "Beef Broad Noodles",
+    "葱油拌面": "Scallion Oil Noodles",
+    "酸辣粉": "Hot and Sour Sweet Potato Noodles",
+    "岐山臊子面": "Qishan Minced Pork Noodles",
+    "三鲜炒面": "Three-Delicacy Fried Noodles (shrimp, squid)",
+    "红烧牛腩饭": "Braised Beef Brisket Rice",
+    "照烧鸡腿饭": "Teriyaki Chicken Leg Rice",
+    "糖醋里脊饭": "Sweet and Sour Pork Loin Rice",
+    "香菇滑鸡饭": "Chicken with Shiitake on Rice",
+    "回锅肉盖饭": "Twice-Cooked Pork over Rice",
+    "蒲烧鳗鱼饭": "Grilled Eel Rice",
+    "情侣浪漫双人餐": "Romantic Set for Two",
+    "三口之家套餐": "Set for a Family of Three",
+    "周末朋友小聚套餐": "Weekend Friends Set",
+    "商务宴请八人套餐": "Business Banquet Set for Eight",
+    "鸡蛋羹配米饭": "Steamed Egg Custard with Rice",
+    "鱼肉蔬菜粥": "Fish and Vegetable Congee",
+    "干煸四季豆": "Dry-Fried Green Beans",
+    "素炒合菜": "Stir-Fried Mixed Vegetables",
+    "菌菇豆腐煲": "Mushroom and Tofu Casserole",
+    "红烧素鸡": "Braised Vegetarian Chicken (wheat gluten and tofu)",
+    "清炒山药木耳": "Stir-Fried Yam and Wood Ear",
+    "杂粮煎饼": "Multigrain Pancake (egg)",
+    "红枣小米粥": "Millet Congee with Red Dates",
+    "茶叶蛋+花卷": "Tea Egg with Steamed Flower Roll",
+    "酸奶燕麦杯": "Yogurt Oat Cup",
+    "猪肉大葱包子": "Pork and Scallion Steamed Buns",
+    "烤鸡翅": "Grilled Chicken Wings",
+    "铁板鱿鱼": "Sizzling Squid",
+    "锡纸花甲粉": "Foil-Baked Clams with Vermicelli",
+    "红糖糍粑": "Brown Sugar Glutinous Rice Cake",
+    "珍珠奶茶": "Bubble Milk Tea",
+    "冰美式": "Iced Americano",
+    "西瓜汁": "Watermelon Juice",
+    "蜂蜜柚子茶": "Honey Pomelo Tea",
+    "杨枝甘露": "Mango Pomelo Sago",
+    "巧克力熔岩蛋糕": "Chocolate Lava Cake",
+    "杏仁豆腐": "Almond Tofu Pudding",
+    "芒果糯米饭": "Mango Sticky Rice",
+    "日式拉面": "Japanese Ramen",
+    "韩式拌饭": "Korean Bibimbap",
+    "寿司拼盘": "Sushi Platter",
+    "天妇罗定食": "Tempura Set Meal",
+    "石锅拌饭": "Stone Pot Bibimbap",
+    "韩式炸鸡": "Korean Fried Chicken",
+    "味噌拉面": "Miso Ramen",
+    "韩式部队锅": "Korean Army Stew",
+    "拍黄瓜": "Smashed Cucumber Salad",
+    "凉拌木耳": "Chilled Wood Ear Salad",
+    "红油耳片": "Sliced Pig Ear in Chili Oil",
+    "皮蛋豆腐": "Century Egg with Tofu",
+    "凉拌三丝": "Chilled Three-Shred Salad",
+    "紫菜蛋花汤": "Seaweed and Egg Drop Soup",
+    "冬瓜排骨汤": "Winter Melon and Pork Rib Soup",
+    "番茄牛腩汤": "Tomato Beef Brisket Soup",
+    "酸辣汤": "Hot and Sour Soup",
+    "玉米排骨汤": "Corn and Pork Rib Soup",
+    "菌菇鸡汤": "Mushroom Chicken Soup",
+    "清蒸鲈鱼": "Steamed Sea Bass",
+    "蒜蓉粉丝蒸扇贝": "Steamed Scallops with Garlic Vermicelli",
+    "椒盐皮皮虾": "Salt and Pepper Mantis Shrimp",
+    "葱姜炒蟹": "Stir-Fried Crab with Scallion and Ginger",
+    "红烧带鱼": "Braised Ribbonfish",
+    "白灼虾": "Blanched Shrimp",
+    "酸辣鱿鱼须": "Hot and Sour Squid Tentacles",
+    "炸薯条": "French Fries",
+    "鸡米花": "Popcorn Chicken",
+    "春卷": "Spring Rolls",
+    "红糖冰粉": "Brown Sugar Ice Jelly (peanut topping)",
+    "蛋挞": "Egg Tart",
+}
+
+CATEGORY_EN = {
+    "儿童餐": "Kids Meal",
+    "凉菜": "Cold Dish",
+    "减脂餐": "Low-Calorie",
+    "多人套餐": "Group Set Meal",
+    "夜宵": "Late Night",
+    "家常菜": "Home Style",
+    "小吃": "Snack",
+    "川湘菜": "Sichuan-Hunan",
+    "日韩料理": "Japanese-Korean",
+    "早餐": "Breakfast",
+    "汤品": "Soup",
+    "海鲜": "Seafood",
+    "甜品": "Dessert",
+    "米饭套餐": "Rice Set",
+    "粤菜": "Cantonese",
+    "素食餐": "Vegetarian",
+    "面食": "Noodles",
+    "饮品": "Beverage",
+    "高蛋白餐": "High Protein",
+}
+
+TASTE_EN = {
+    "香甜": "sweet-aromatic",
+    "清淡": "light",
+    "咸香": "savory",
+    "清甜": "lightly sweet",
+    "酸甜": "sweet-sour",
+    "苦": "bitter",
+    "麻辣": "numbing-spicy",
+    "微辣": "mildly spicy",
+    "咸甜": "savory-sweet",
+    "葱香": "scallion-aromatic",
+    "酸辣清爽": "hot-sour, refreshing",
+    "微辣咸香": "mildly spicy, savory",
+    "酸甜微辣": "sweet-sour, mildly spicy",
+}
+
+# Constraint vocabulary as the user-facing UI declares it.
+TERM_EN = {
+    "痛风": "gout",
+    "素食": "vegetarian",
+    "清真": "halal",
+    "海鲜": "seafood",
+    "花生": "peanut",
+    "糖尿病": "diabetes",
+    "高血压": "hypertension",
+    "辣": "spicy",
+    "中等": "medium",
+    "朋友聚餐": "friends gathering",
+}
+
+
+def dish_en(name: str) -> str:
+    """Gloss a dish name, falling back to the original if unmapped."""
+    return DISH_EN.get(name, name)
+
+
+def category_en(name: str) -> str:
+    return CATEGORY_EN.get(name, name)
+
+
+def taste_en(name: str) -> str:
+    return TASTE_EN.get(name, name)
+
+
+def term_en(name: str) -> str:
+    return TERM_EN.get(name, name)

@@ -21,5 +21,8 @@ public interface DishService extends IService<Dish> {
     /** 扣减库存（采纳时调用），返回扣减后库存 */
     int deductStock(Long id, int quantity);
 
+    /** 回补库存（取消订单时调用），返回回补后库存 */
+    int restoreStock(Long id, int quantity);
+
     String buildDishEmbeddingText(Dish dish);
 }

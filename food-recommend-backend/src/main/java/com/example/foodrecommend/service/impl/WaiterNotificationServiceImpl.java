@@ -1,38 +1,106 @@
 package com.example.foodrecommend.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.CustomerOrderItemDTO;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
+import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
 import com.example.foodrecommend.entity.DiningSession;
+import com.example.foodrecommend.entity.RecommendationRecord;
 import com.example.foodrecommend.entity.StoreTable;
 import com.example.foodrecommend.entity.WaiterNotificationEvent;
+import com.example.foodrecommend.mapper.RecommendationRecordMapper;
 import com.example.foodrecommend.mapper.WaiterNotificationEventMapper;
 import com.example.foodrecommend.service.WaiterNotificationService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.example.foodrecommend.entity.RecommendationFeedback;
+import com.example.foodrecommend.enums.OrderStatus;
+import com.example.foodrecommend.mapper.RecommendationFeedbackMapper;
+import com.example.foodrecommend.service.DishService;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class WaiterNotificationServiceImpl implements WaiterNotificationService {
 
     private static final String TYPE_RECOMMENDATION_READY = "RECOMMENDATION_READY";
+    private static final String TYPE_CUSTOMER_ORDER = "CUSTOMER_ORDER";
     private static final int BATCH_SIZE = 100;
 
     private final SimpMessagingTemplate messagingTemplate;
     private final WaiterNotificationEventMapper notificationEventMapper;
     private final ObjectMapper objectMapper;
-    private long lastDispatchedId = 0L;
+    private final RecommendationRecordMapper recommendationRecordMapper;
+    private final RecommendationFeedbackMapper recommendationFeedbackMapper;
+    private final DishService dishService;
+    private final JdbcTemplate jdbcTemplate;
+    private volatile long lastDispatchedId = 0L;
+
+    public WaiterNotificationServiceImpl(
+            SimpMessagingTemplate messagingTemplate,
+            WaiterNotificationEventMapper notificationEventMapper,
+            ObjectMapper objectMapper) {
+        this(messagingTemplate, notificationEventMapper, objectMapper, null, null, null, null);
+    }
+
+    @Autowired
+    public WaiterNotificationServiceImpl(
+            SimpMessagingTemplate messagingTemplate,
+            WaiterNotificationEventMapper notificationEventMapper,
+            ObjectMapper objectMapper,
+            @Autowired(required = false) RecommendationRecordMapper recommendationRecordMapper,
+            @Autowired(required = false) RecommendationFeedbackMapper recommendationFeedbackMapper,
+            @Autowired(required = false) DishService dishService,
+            @Autowired(required = false) JdbcTemplate jdbcTemplate) {
+        this.messagingTemplate = messagingTemplate;
+        this.notificationEventMapper = notificationEventMapper;
+        this.objectMapper = objectMapper;
+        this.recommendationRecordMapper = recommendationRecordMapper;
+        this.recommendationFeedbackMapper = recommendationFeedbackMapper;
+        this.dishService = dishService;
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     @PostConstruct
     public void initializeDispatchWatermark() {
+        if (jdbcTemplate != null) {
+            try {
+                jdbcTemplate.execute("ALTER TABLE waiter_notification_event ADD COLUMN status VARCHAR(20) DEFAULT 'PENDING'");
+                log.info("Verified status column on waiter_notification_event table");
+            } catch (Exception ignored) {
+                // Column already exists or table not ready
+            }
+            try {
+                jdbcTemplate.execute("ALTER TABLE waiter_notification_event ADD COLUMN waiter_id BIGINT DEFAULT NULL");
+                log.info("Verified waiter_id column on waiter_notification_event table");
+            } catch (Exception ignored) {
+                // Column already exists or table not ready
+            }
+            try {
+                jdbcTemplate.execute("ALTER TABLE waiter_notification_event ADD COLUMN session_id VARCHAR(50) DEFAULT NULL");
+                log.info("Verified session_id column on waiter_notification_event table");
+            } catch (Exception ignored) {
+                // Column already exists or table not ready
+            }
+        }
         try {
             List<WaiterNotificationEvent> latest = notificationEventMapper.selectList(
                     new LambdaQueryWrapper<WaiterNotificationEvent>()
@@ -61,12 +129,358 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         event.setRecordId(result.getRecordId());
         event.setScript(result.getOpeningScript());
         event.setDishes(result.getRecommendations());
+        event.setStatus("READY");
+        event.setCreateTime(LocalDateTime.now().toString());
 
+        enqueue(session.getStoreId(), TYPE_RECOMMENDATION_READY, event);
+    }
+
+    @Override
+    public void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items) {
+        if (session == null || session.getStoreId() == null) {
+            return;
+        }
+
+        WaiterRecommendationEventDTO event = new WaiterRecommendationEventDTO();
+        event.setType(TYPE_CUSTOMER_ORDER);
+        event.setStoreId(session.getStoreId());
+        event.setTableId(session.getTableId());
+        event.setTableNumber(table != null ? table.getTableNumber() : null);
+        event.setSessionId(session.getId());
+        event.setRecordId(recordId);
+        event.setItems(items);
+        event.setStatus("PENDING");
+        if (items != null) {
+            int qty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
+            BigDecimal total = items.stream()
+                    .map(i -> (i.getPrice() != null ? i.getPrice() : BigDecimal.ZERO)
+                            .multiply(BigDecimal.valueOf(i.getQuantity() != null ? i.getQuantity() : 1)))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            event.setTotalQuantity(qty);
+            event.setTotalAmount(total);
+        }
+        event.setCreateTime(LocalDateTime.now().toString());
+
+        enqueue(session.getStoreId(), TYPE_CUSTOMER_ORDER, event);
+    }
+
+    /** 写入 outbox 表，由调度器统一轮询广播（写失败在调用方事务内回滚） */
+    private void enqueue(Long storeId, String eventType, WaiterRecommendationEventDTO event) {
         WaiterNotificationEvent outboxEvent = new WaiterNotificationEvent();
-        outboxEvent.setStoreId(session.getStoreId());
-        outboxEvent.setEventType(TYPE_RECOMMENDATION_READY);
+        outboxEvent.setStoreId(storeId);
+        outboxEvent.setEventType(eventType);
+        outboxEvent.setStatus(event.getStatus() != null ? event.getStatus() : "PENDING");
+        outboxEvent.setSessionId(event.getSessionId());
         outboxEvent.setPayloadJson(writePayload(event));
         notificationEventMapper.insert(outboxEvent);
+
+        if (outboxEvent.getId() != null) {
+            event.setOrderId(outboxEvent.getId());
+            outboxEvent.setPayloadJson(writePayload(event));
+            notificationEventMapper.updateById(outboxEvent);
+        }
+    }
+
+    @Override
+    public List<WaiterOrderDTO> listOrders(Long storeId, String status, int limit) {
+        if (storeId == null) {
+            storeId = 1L;
+        }
+        LambdaQueryWrapper<WaiterNotificationEvent> query = new LambdaQueryWrapper<WaiterNotificationEvent>()
+                .eq(WaiterNotificationEvent::getStoreId, storeId)
+                .eq(WaiterNotificationEvent::getEventType, TYPE_CUSTOMER_ORDER);
+
+        if (status != null && !status.trim().isEmpty() && !status.equalsIgnoreCase("ALL")) {
+            query.eq(WaiterNotificationEvent::getStatus, status.trim().toUpperCase());
+        }
+
+        query.orderByDesc(WaiterNotificationEvent::getId)
+                .last("LIMIT " + Math.max(1, Math.min(limit, 100)));
+
+        List<WaiterNotificationEvent> events = notificationEventMapper.selectList(query);
+        if (events == null || events.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<WaiterOrderDTO> orders = new ArrayList<>();
+        for (WaiterNotificationEvent ev : events) {
+            WaiterOrderDTO dto = toOrderDTO(ev);
+            if (dto != null) {
+                orders.add(dto);
+            }
+        }
+        return orders;
+    }
+
+    @Override
+    public List<WaiterOrderDTO> listOrdersBySessionId(String sessionId) {
+        if (sessionId == null || sessionId.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String sid = sessionId.trim();
+        List<WaiterNotificationEvent> events = null;
+        try {
+            events = notificationEventMapper.selectList(
+                    new LambdaQueryWrapper<WaiterNotificationEvent>()
+                            .eq(WaiterNotificationEvent::getEventType, TYPE_CUSTOMER_ORDER)
+                            .eq(WaiterNotificationEvent::getSessionId, sid)
+                            .orderByAsc(WaiterNotificationEvent::getId));
+        } catch (Exception e) {
+            log.warn("Query by sessionId failed, falling back to payload search: {}", e.getMessage());
+        }
+
+        if (events == null || events.isEmpty()) {
+            List<WaiterNotificationEvent> allOrders = notificationEventMapper.selectList(
+                    new LambdaQueryWrapper<WaiterNotificationEvent>()
+                            .eq(WaiterNotificationEvent::getEventType, TYPE_CUSTOMER_ORDER)
+                            .orderByAsc(WaiterNotificationEvent::getId)
+                            .last("LIMIT 100"));
+            if (allOrders != null) {
+                events = new ArrayList<>();
+                for (WaiterNotificationEvent ev : allOrders) {
+                    if (ev.getPayloadJson() != null && ev.getPayloadJson().contains(sid)) {
+                        events.add(ev);
+                    }
+                }
+            }
+        }
+
+        if (events == null || events.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<WaiterOrderDTO> orders = new ArrayList<>();
+        for (WaiterNotificationEvent ev : events) {
+            WaiterOrderDTO dto = toOrderDTO(ev);
+            if (dto != null) {
+                orders.add(dto);
+            }
+        }
+        return orders;
+    }
+
+    @Override
+    @Transactional
+    public WaiterOrderDTO updateOrderStatus(Long orderId, String newStatus, Long waiterId) {
+        if (orderId == null) {
+            throw new BusinessException("订单ID不能为空");
+        }
+        if (newStatus == null || newStatus.trim().isEmpty()) {
+            throw new BusinessException("订单状态不能为空");
+        }
+        String upperStatus = newStatus.trim().toUpperCase();
+
+        WaiterNotificationEvent event = notificationEventMapper.selectById(orderId);
+        if (event == null) {
+            throw new BusinessException("点单记录不存在");
+        }
+
+        String currentStatus = event.getStatus();
+        if (currentStatus == null || currentStatus.trim().isEmpty()) {
+            currentStatus = "PENDING";
+        }
+        currentStatus = currentStatus.trim().toUpperCase();
+
+        // 1. 严格状态机校验
+        OrderStatus.validateTransition(currentStatus, upperStatus);
+
+        // 反序列化负载
+        WaiterRecommendationEventDTO payload = null;
+        try {
+            if (event.getPayloadJson() != null) {
+                payload = objectMapper.readValue(event.getPayloadJson(), WaiterRecommendationEventDTO.class);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to deserialize payload for order id={}", orderId);
+        }
+
+        // 2. 状态与接单人更新
+        event.setStatus(upperStatus);
+        if (waiterId != null) {
+            event.setWaiterId(waiterId);
+        }
+
+        // 更新 payloadJson 内的状态与 waiterId 快照
+        try {
+            JsonNode node = objectMapper.readTree(event.getPayloadJson());
+            if (node.isObject()) {
+                ((ObjectNode) node).put("status", upperStatus);
+                if (waiterId != null) {
+                    ((ObjectNode) node).put("waiterId", waiterId);
+                }
+                event.setPayloadJson(objectMapper.writeValueAsString(node));
+            }
+        } catch (Exception e) {
+            log.warn("Failed to update status in payload json for event id={}", orderId);
+        }
+
+        // 3. 并发乐观锁条件更新
+        LambdaUpdateWrapper<WaiterNotificationEvent> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(WaiterNotificationEvent::getId, orderId);
+
+        if ("CONFIRMED".equals(upperStatus)) {
+            updateWrapper.eq(WaiterNotificationEvent::getStatus, "PENDING");
+        } else if ("SERVED".equals(upperStatus)) {
+            updateWrapper.eq(WaiterNotificationEvent::getStatus, "CONFIRMED");
+        } else if ("CANCELLED".equals(upperStatus)) {
+            updateWrapper.in(WaiterNotificationEvent::getStatus, List.of("PENDING", "CONFIRMED"));
+        } else {
+            throw new BusinessException("非法目标状态: " + upperStatus);
+        }
+
+        int affected = notificationEventMapper.update(event, updateWrapper);
+        if (affected == 0) {
+            if ("CONFIRMED".equals(upperStatus)) {
+                throw new BusinessException("该订单已被其他服务员处理，请刷新");
+            } else {
+                throw new BusinessException("订单状态已变更或已被处理，请刷新");
+            }
+        }
+
+        // 4. 业务联动：CONFIRMED 阶段（扣减库存、原子回填 waiterId 到 record 与 feedback）
+        if ("CONFIRMED".equals(upperStatus)) {
+            // 扣减库存
+            if (payload != null && payload.getItems() != null && dishService != null) {
+                for (CustomerOrderItemDTO item : payload.getItems()) {
+                    if (item.getDishId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
+                        dishService.deductStock(item.getDishId(), item.getQuantity());
+                    }
+                }
+            }
+
+            Long recordId = payload != null ? payload.getRecordId() : null;
+            if (recordId != null) {
+                // 回填 recommendation_record
+                if (recommendationRecordMapper != null) {
+                    RecommendationRecord record = recommendationRecordMapper.selectById(recordId);
+                    if (record != null) {
+                        record.setAdopted(1);
+                        if (waiterId != null) {
+                            record.setWaiterId(waiterId);
+                        }
+                        recommendationRecordMapper.updateById(record);
+                    }
+                }
+                // 回填所有关联的 recommendation_feedback: waiterId, status='CONFIRMED'
+                if (recommendationFeedbackMapper != null) {
+                    LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                    fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
+                    fbWrapper.set(RecommendationFeedback::getStatus, "CONFIRMED");
+                    if (waiterId != null) {
+                        fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
+                    }
+                    recommendationFeedbackMapper.update(null, fbWrapper);
+                }
+            }
+        }
+
+        // 4.5 业务联动：SERVED 阶段（更新 feedback 状态为 SERVED）
+        if ("SERVED".equals(upperStatus)) {
+            Long recordId = payload != null ? payload.getRecordId() : null;
+            if (recordId != null && recommendationFeedbackMapper != null) {
+                LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
+                fbWrapper.set(RecommendationFeedback::getStatus, "SERVED");
+                if (waiterId != null) {
+                    fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
+                }
+                recommendationFeedbackMapper.update(null, fbWrapper);
+            }
+        }
+
+        // 5. 业务联动：CANCELLED 阶段（若前序已 CONFIRMED 则回补库存，并将 feedback 标记为 CANCELLED）
+        if ("CANCELLED".equals(upperStatus)) {
+            if ("CONFIRMED".equals(currentStatus)) {
+                // 只有已确认制作的订单取消才需要回补库存（PENDING 订单此前未扣库存）
+                if (payload != null && payload.getItems() != null && dishService != null) {
+                    for (CustomerOrderItemDTO item : payload.getItems()) {
+                        if (item.getDishId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
+                            dishService.restoreStock(item.getDishId(), item.getQuantity());
+                        }
+                    }
+                }
+            }
+
+            Long recordId = payload != null ? payload.getRecordId() : null;
+            if (recordId != null && recommendationFeedbackMapper != null) {
+                LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
+                fbWrapper.set(RecommendationFeedback::getStatus, "CANCELLED");
+                recommendationFeedbackMapper.update(null, fbWrapper);
+            }
+        }
+
+        WaiterOrderDTO result = toOrderDTO(event);
+
+        try {
+            WaiterRecommendationEventDTO updateNotice = new WaiterRecommendationEventDTO();
+            updateNotice.setType("ORDER_STATUS_UPDATE");
+            updateNotice.setOrderId(orderId);
+            updateNotice.setStoreId(event.getStoreId());
+            updateNotice.setStatus(upperStatus);
+            if (waiterId != null) {
+                updateNotice.setWaiterId(waiterId);
+            }
+            if (result != null) {
+                updateNotice.setTableNumber(result.getTableNumber());
+                updateNotice.setTableId(result.getTableId());
+            }
+            messagingTemplate.convertAndSend("/topic/store/" + event.getStoreId() + "/waiters", updateNotice);
+        } catch (Exception e) {
+            log.warn("Failed to broadcast order status update id={}: {}", orderId, e.getMessage());
+        }
+
+        return result;
+    }
+
+    private WaiterOrderDTO toOrderDTO(WaiterNotificationEvent ev) {
+        if (ev == null || ev.getPayloadJson() == null) {
+            return null;
+        }
+        try {
+            WaiterRecommendationEventDTO payload = objectMapper.readValue(
+                    ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+            WaiterOrderDTO dto = new WaiterOrderDTO();
+            dto.setId(ev.getId());
+            dto.setStoreId(ev.getStoreId());
+            dto.setTableId(payload.getTableId());
+            dto.setTableNumber(payload.getTableNumber());
+            dto.setSessionId(payload.getSessionId());
+            dto.setRecordId(payload.getRecordId());
+            dto.setItems(payload.getItems());
+            dto.setEventType(ev.getEventType());
+            dto.setCreateTime(ev.getCreateTime());
+            dto.setWaiterId(ev.getWaiterId());
+
+            String st = ev.getStatus();
+            if (st == null || st.trim().isEmpty()) {
+                st = payload.getStatus();
+            }
+            if (st == null || st.trim().isEmpty()) {
+                st = "PENDING";
+            }
+            dto.setStatus(st.toUpperCase());
+
+            List<CustomerOrderItemDTO> items = payload.getItems();
+            if (items != null) {
+                dto.setItemCount(items.size());
+                int totalQty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
+                BigDecimal totalAmount = items.stream()
+                        .map(i -> (i.getPrice() != null ? i.getPrice() : BigDecimal.ZERO)
+                                .multiply(BigDecimal.valueOf(i.getQuantity() != null ? i.getQuantity() : 1)))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                dto.setTotalQuantity(totalQty);
+                dto.setTotalAmount(totalAmount);
+            } else {
+                dto.setItemCount(0);
+                dto.setTotalQuantity(0);
+                dto.setTotalAmount(BigDecimal.ZERO);
+            }
+            return dto;
+        } catch (Exception e) {
+            log.warn("Failed to parse waiter notification event payload id={}: {}", ev.getId(), e.getMessage());
+            return null;
+        }
     }
 
     @Scheduled(fixedDelayString = "${waiter.notification.outbox-poll-ms:1000}")
@@ -86,24 +500,42 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             return;
         }
         for (WaiterNotificationEvent event : events) {
-            dispatch(event);
+            if (!dispatch(event)) {
+                log.warn("waiter notification dispatch halted at eventId={}, will retry next poll", event.getId());
+                return;
+            }
             if (event.getId() != null && event.getId() > lastDispatchedId) {
                 lastDispatchedId = event.getId();
             }
         }
     }
 
-    private void dispatch(WaiterNotificationEvent event) {
+    /** @return true 表示已成功广播（或事件无效可安全跳过），false 表示应重试 */
+    private boolean dispatch(WaiterNotificationEvent event) {
         if (event == null || event.getStoreId() == null || event.getPayloadJson() == null) {
-            return;
+            return true;
         }
+        WaiterRecommendationEventDTO payload;
         try {
-            WaiterRecommendationEventDTO payload = objectMapper.readValue(
+            payload = objectMapper.readValue(
                     event.getPayloadJson(),
                     WaiterRecommendationEventDTO.class);
+            if (payload.getOrderId() == null) {
+                payload.setOrderId(event.getId());
+            }
+            if (payload.getStatus() == null && event.getStatus() != null) {
+                payload.setStatus(event.getStatus());
+            }
+        } catch (Exception e) {
+            log.warn("waiter notification payload unreadable eventId={} reason={}", event.getId(), e.getMessage());
+            return true;
+        }
+        try {
             messagingTemplate.convertAndSend("/topic/store/" + event.getStoreId() + "/waiters", payload);
+            return true;
         } catch (Exception e) {
             log.warn("waiter notification dispatch failed eventId={} reason={}", event.getId(), e.getMessage());
+            return false;
         }
     }
 
@@ -111,7 +543,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         try {
             return objectMapper.writeValueAsString(event);
         } catch (Exception e) {
-            throw new com.example.foodrecommend.common.BusinessException("服务员通知事件序列化失败");
+            throw new BusinessException("服务员通知事件序列化失败");
         }
     }
 }

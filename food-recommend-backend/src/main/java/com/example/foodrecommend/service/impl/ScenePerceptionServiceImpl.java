@@ -57,6 +57,8 @@ public class ScenePerceptionServiceImpl implements ScenePerceptionService {
             body.put("model", config.getModel());
             body.put("messages", List.of(Map.of("role", "user", "content", contentList)));
             body.put("max_tokens", config.getMaxTokens());
+            // 与文本 Agent 一致：显式要求 JSON，避免模型输出解释性前缀。
+            body.put("response_format", Map.of("type", "json_object"));
 
             log.info("Agent1-场景感知: 分析场景图片, url={}", sceneImageUrl);
 
@@ -75,7 +77,14 @@ public class ScenePerceptionServiceImpl implements ScenePerceptionService {
                 }
 
                 JsonNode root = objectMapper.readTree(response.body().string());
-                String content = root.path("choices").get(0).path("message").path("content").asText();
+                JsonNode choices = root.path("choices");
+                // HTTP 200 + body 级错误（限流/额度）时没有 choices，get(0) 会返回 null 导致 NPE
+                if (!choices.isArray() || choices.isEmpty()) {
+                    log.warn("场景分析模型返回无 choices, error={}",
+                            root.path("error").path("message").asText(""));
+                    return null;
+                }
+                String content = choices.get(0).path("message").path("content").asText();
 
                 if (content == null || content.isEmpty()) {
                     log.warn("场景分析模型返回空内容");

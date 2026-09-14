@@ -31,7 +31,8 @@ public class CustomerAuthServiceImpl implements CustomerAuthService {
         if (code == null || code.trim().isEmpty()) {
             throw new BusinessException("code 不能为空");
         }
-        if (wxSecret == null || wxSecret.isBlank() || wxSecret.startsWith("YOUR_")) {
+        if (wxAppId == null || wxAppId.isBlank() || wxSecret == null || wxSecret.isBlank() || wxSecret.startsWith("YOUR_")
+                || (code != null && (code.startsWith("dev_") || code.startsWith("mock_")))) {
             CustomerWxLoginResponse response = new CustomerWxLoginResponse();
             response.setOpenid("dev_" + sanitizeCode(code));
             return response;

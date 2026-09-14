@@ -4,12 +4,19 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_DATABASE: food_recommend
+    # 仅绑定回环地址：backend 通过 compose 内网按服务名访问，无需对外暴露。
+    # 如需本机调试可保留 127.0.0.1，生产环境建议整段删除。
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./food-recommend-backend/src/main/resources/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./food-recommend-backend/src/main/resources/db/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
+      # store / store_table 建表：实体 Store、StoreTable 依赖，schema.sql 未包含。
+      - ./food-recommend-backend/src/main/resources/db/schema_update.sql:/docker-entrypoint-initdb.d/03-schema-update.sql:ro
+      # dish.ingredients 加列 + 打标：Dish 实体有该字段，缺列会导致所有菜品查询报错。
+      # 必须排在 data.sql 之后，UPDATE 按 name 匹配已插入的菜品。
+      - ./food-recommend-backend/src/main/resources/db/dish_ingredients.sql:/docker-entrypoint-initdb.d/04-dish-ingredients.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -18,8 +25,9 @@ services:
 
   qdrant:
     image: qdrant/qdrant:latest
+    # Qdrant 默认无鉴权，暴露到 0.0.0.0 等于开放向量库的读写删除。
     ports:
-      - "6333:6333"
+      - "127.0.0.1:6333:6333"
     volumes:
       - qdrant_data:/qdrant/storage
 
@@ -36,12 +44,14 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       QDRANT_HOST: ${QDRANT_HOST}
       QDRANT_PORT: ${QDRANT_PORT}
-      MIMO_API_KEY: ${MIMO_API_KEY}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      PRIVACY_CRYPTO_SECRET: ${PRIVACY_CRYPTO_SECRET}
       WX_APPID: ${WX_APPID}
       WX_SECRET: ${WX_SECRET}
+      OSS_ENABLED: ${OSS_ENABLED:-false}
       OSS_ENDPOINT: ${OSS_ENDPOINT}
       OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID}
       OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET}

@@ -1,24 +1,106 @@
 <view class="dining-page">
-  <view class="top-panel">
-    <view class="table-meta">
-      <text class="eyebrow">堂食餐桌</text>
-      <text class="table-title">{{tableNumber || ('#' + tableId)}}</text>
-      <text class="session-text">{{checkedOut ? '本次用餐已结账' : (sessionId ? memberCount + ' 人已加入本桌' : '正在绑定餐桌')}}</text>
+  <!-- 顶部导航与桌台信息条 -->
+  <view class="top-nav-bar">
+    <view class="nav-action" bindtap="onExitTable">
+      <text class="nav-icon">🔄</text>
+      <text class="nav-text">换桌/重扫</text>
     </view>
-    <view class="state-pill {{checkedOut ? 'done' : (recommendationReady ? 'ready' : '')}}">
-      {{checkedOut ? '已结账' : (recommendationReady ? '菜单就绪' : '收集中')}}
+    <view class="nav-center">
+      <view class="nav-title-row">
+        <text class="nav-table-title">{{tableNumber || ('#' + tableId)}}</text>
+        <view class="customer-pill" bindtap="openProfileModal">
+          <text class="pill-name">{{customerName ? (customerName + ' ' + (customerPhoneMasked || '')) : '👤 登记信息'}}</text>
+          <text class="pill-edit">✏️</text>
+        </view>
+      </view>
+      <text class="nav-table-sub">{{sessionId ? (memberCount + '人就餐 · 堂食中') : '正在绑定桌台...'}}</text>
+    </view>
+    <view class="nav-action" bindtap="goWaiterEntry">
+      <text class="nav-icon">👨‍🍳</text>
+      <text class="nav-text">店员通道</text>
     </view>
   </view>
 
-  <view class="privacy-panel" wx:if="{{!privacyAccepted}}">
-    <text class="panel-title">隐私授权</text>
-    <text class="panel-copy">为了生成更安全的餐饮建议，本次会话会记录你主动提供的忌口、过敏源和疾病禁忌。授权后才会开始偏好收集。</text>
-    <button class="primary-btn" bindtap="acceptPrivacy">同意并开始</button>
+  <!-- 三 Tab 分段选项卡 -->
+  <view class="tab-segments">
+    <view class="tab-item {{activeTab === 'menu' ? 'active' : ''}}" bindtap="switchTab" data-tab="menu">
+      <text class="tab-title">📖 自主选菜</text>
+      <view class="tab-indicator" wx:if="{{activeTab === 'menu'}}"></view>
+    </view>
+    <view class="tab-item {{activeTab === 'ai' ? 'active' : ''}}" bindtap="switchTab" data-tab="ai">
+      <text class="tab-title">✨ AI智能配餐</text>
+      <view class="tab-indicator" wx:if="{{activeTab === 'ai'}}"></view>
+    </view>
+    <view class="tab-item {{activeTab === 'order' ? 'active' : ''}}" bindtap="switchTab" data-tab="order">
+      <text class="tab-title">🧾 我的桌单</text>
+      <text class="tab-badge" wx:if="{{hasActiveOrders}}">{{grandTotalQuantity}}</text>
+      <view class="tab-indicator" wx:if="{{activeTab === 'order'}}"></view>
+    </view>
   </view>
 
-  <block wx:else>
+  <!-- ==================== Tab 1: 自主选菜 (Line 1) ==================== -->
+  <view class="tab-content menu-view" wx:if="{{activeTab === 'menu'}}">
+    <view class="menu-layout">
+      <!-- 左侧分类侧边栏 -->
+      <scroll-view scroll-y class="category-sidebar">
+        <view
+          class="cat-item {{currentCategoryIndex === index ? 'active' : ''}}"
+          wx:for="{{categories}}"
+          wx:key="category"
+          data-index="{{index}}"
+          bindtap="selectCategory"
+        >
+          <text class="cat-name">{{item.category}}</text>
+          <text class="cat-count">({{item.count}})</text>
+        </view>
+      </scroll-view>
+
+      <!-- 右侧菜品列表 -->
+      <scroll-view scroll-y class="dish-scroll-area">
+        <view class="dish-list">
+          <view class="dish-card" wx:for="{{currentDishes}}" wx:key="id">
+            <view class="dish-cover-box">
+              <image class="dish-cover" src="{{item.imageUrl}}" mode="aspectFill" wx:if="{{item.imageUrl}}" />
+              <view class="dish-placeholder" wx:else>🍲</view>
+            </view>
+            <view class="dish-info">
+              <text class="dish-title">{{item.name}}</text>
+              <text class="dish-desc" wx:if="{{item.description}}">{{item.description}}</text>
+              <view class="dish-tags-row">
+                <text class="tag-pill" wx:if="{{item.taste}}">{{item.taste}}</text>
+                <text class="tag-pill sales" wx:if="{{item.sales}}">月售 {{item.sales}}</text>
+              </view>
+              <view class="dish-bottom-row">
+                <view class="dish-price-box">
+                  <text class="currency">¥</text>
+                  <text class="price-val">{{item.price}}</text>
+                </view>
+                <!-- 步进器 -->
+                <view class="stepper-box">
+                  <view
+                    class="step-btn minus"
+                    wx:if="{{cart[item.id] && cart[item.id].quantity > 0}}"
+                    data-dish="{{item}}"
+                    bindtap="decFromCart"
+                  >-</view>
+                  <text class="step-num" wx:if="{{cart[item.id] && cart[item.id].quantity > 0}}">{{cart[item.id].quantity}}</text>
+                  <view class="step-btn plus" data-dish="{{item}}" bindtap="addToCart">+</view>
+                </view>
+              </view>
+            </view>
+          </view>
+          <!-- 底部垫高防止被购物车挡住 -->
+          <view class="bottom-padding"></view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- ==================== Tab 2: AI 智能配餐 (Line 2) ==================== -->
+  <view class="tab-content ai-view" wx:if="{{activeTab === 'ai'}}">
+    <!-- 安全边界提示 -->
     <view class="alert-band" wx:if="{{globalAvoids.length || globalAllergens.length || globalDiseases.length}}">
-      <text class="alert-title">已识别安全边界</text>
+      <text class="alert-title">🛡️ 已识别安全边界与禁忌</text>
       <view class="chip-row">
         <text class="chip danger" wx:for="{{globalAllergens}}" wx:key="*this">过敏 {{item}}</text>
         <text class="chip warning" wx:for="{{globalDiseases}}" wx:key="*this">禁忌 {{item}}</text>
@@ -26,23 +108,43 @@
       </view>
     </view>
 
-    <view class="input-panel">
-      <text class="panel-title">告诉 AI 这一桌想怎么吃</text>
-      <view class="record-box" wx:if="{{voiceSupported}}">
-        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" disabled="{{submitting || !sessionId || checkedOut}}">
-          {{listening ? '松开发送' : '按住说话'}}
-        </button>
-        <text class="record-hint">{{listening ? '正在聆听你的偏好' : '也可以直接在下方输入文字'}}</text>
-      </view>
-      <textarea class="voice-text" value="{{voiceText}}" maxlength="500" bindinput="onVoiceInput" placeholder="例如：我们三个人，不吃香菜，有花生过敏，想吃酸辣一点，预算实惠。"></textarea>
-      <view class="action-row">
-        <button class="ghost-btn" bindtap="clearVoice" disabled="{{submitting || checkedOut}}">清空</button>
-        <button class="primary-btn compact" bindtap="submitVoiceText" loading="{{submitting}}" disabled="{{!sessionId || !voiceText || checkedOut}}">提交偏好</button>
+    <!-- 生成中状态 -->
+    <view class="gen-panel" wx:if="{{generating}}">
+      <text class="gen-spinner">⏳</text>
+      <view class="gen-main">
+        <text class="panel-title">AI 正在为这桌综合搭配菜单…</text>
+        <text class="panel-copy">正在权衡大家的口味偏好、过敏禁忌与预算方案，请稍候几秒钟。</text>
       </view>
     </view>
 
-    <view class="tags-panel" wx:if="{{hasTags}}">
-      <text class="panel-title">AI 已听懂</text>
+    <!-- 偏好输入面板 -->
+    <view class="input-panel" wx:if="{{!generating}}">
+      <text class="panel-title">告诉 AI 这一桌想怎么吃</text>
+      <view class="record-box" wx:if="{{voiceSupported}}">
+        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" disabled="{{submitting || !sessionId}}">
+          {{listening ? '松开发送' : '按住说话'}}
+        </button>
+        <text class="record-hint">{{listening ? '正在聆听你的偏好...' : '可长按语音，或直接在下方输入文字'}}</text>
+      </view>
+      <textarea
+        class="voice-text"
+        value="{{voiceText}}"
+        maxlength="500"
+        bindinput="onVoiceInput"
+        placeholder="例如：我们3个人，有花生过敏，想吃酸辣一点，预算实惠。"
+      ></textarea>
+      <view class="action-row">
+        <button class="ghost-btn" bindtap="clearVoice" disabled="{{submitting}}">清空</button>
+        <button class="primary-btn compact" bindtap="submitVoiceText" loading="{{submitting}}" disabled="{{!sessionId || !voiceText}}">更新偏好</button>
+      </view>
+    </view>
+
+    <!-- AI 已听懂偏好面板 -->
+    <view class="tags-panel" wx:if="{{hasTags && !generating}}">
+      <view class="panel-header-row">
+        <text class="panel-title" style="margin-bottom:0">AI 已收录的就餐需求</text>
+        <text class="reset-link" bindtap="resetPreferences">清空重录</text>
+      </view>
       <view class="summary-grid">
         <view class="summary-item" wx:if="{{accumulatedTags.peopleCount}}">
           <text class="summary-label">人数</text>
@@ -65,37 +167,312 @@
       </view>
     </view>
 
-    <view class="recommend-panel" wx:if="{{recommendationReady}}">
+    <!-- 生成/重配按钮面板 -->
+    <view class="recommend-panel" wx:if="{{sessionId && !generating}}">
       <view>
-        <text class="panel-title">智能定制菜单已就绪</text>
-        <text class="panel-copy">服务员端可根据这桌画像继续跟进推荐。</text>
+        <text class="panel-title">{{hasTags ? '随时可生成专属菜单' : '不知道吃啥？让 AI 帮您搭配'}}</text>
+        <text class="panel-copy">{{hasTags ? 'AI 将根据上述收录的偏好与红线智能组装菜单。' : '直接点击，AI 将结合本店人气口碑与招牌好菜为您搭配。'}}</text>
       </view>
-      <button class="primary-btn" bindtap="triggerRecommend" loading="{{generating}}" disabled="{{generating || checkedOut}}">生成菜单</button>
+      <view class="recommend-actions">
+        <button class="primary-btn" bindtap="triggerRecommend" loading="{{generating}}">{{hasTags ? '生成菜单' : '让 AI 推荐套餐'}}</button>
+        <button class="secondary-btn" bindtap="resetPreferences" wx:if="{{hasTags}}">清空重设</button>
+      </view>
     </view>
 
+    <!-- AI 推荐结果展示 -->
     <view class="result-panel" wx:if="{{result}}">
-      <text class="panel-title">推荐结果</text>
-      <text class="script" wx:if="{{result.openingScript}}">{{result.openingScript}}</text>
-      <view class="dish-item" wx:for="{{result.recommendations}}" wx:key="dishId">
-        <view>
-          <text class="dish-name">{{item.name}}</text>
-          <text class="dish-reason">{{item.reason}}</text>
+      <view class="panel-header-row">
+        <text class="panel-title" style="margin-bottom:0">AI 推荐的组合菜单</text>
+        <button class="mini-all-btn" size="mini" bindtap="adoptAllAiDishes">一键加入点单</button>
+      </view>
+      <text class="script" wx:if="{{result.openingScript}}">“{{result.openingScript}}”</text>
+      <view class="ai-dish-list">
+        <view class="ai-dish-card" wx:for="{{result.recommendations}}" wx:key="dishId">
+          <view class="ai-dish-main">
+            <view class="ai-dish-row">
+              <text class="ai-dish-name">{{item.name}}</text>
+              <text class="ai-dish-price">¥{{item.price}}</text>
+            </view>
+            <text class="ai-dish-reason">{{item.reason}}</text>
+            <view class="ai-dish-meta">
+              <text class="mini-badge">推荐分 {{item.score}}</text>
+              <text class="mini-badge" wx:if="{{item.calories}}">{{item.calories}} kcal</text>
+            </view>
+          </view>
+          <view class="ai-dish-action">
+            <button class="adopt-btn" size="mini" bindtap="adoptAiDish" data-dish="{{item}}">
+              + 选入
+            </button>
+          </view>
         </view>
-        <text class="dish-score">{{item.score}}</text>
       </view>
     </view>
+    <view class="bottom-padding"></view>
+  </view>
 
-    <view class="checkout-panel" wx:if="{{sessionId && !checkedOut}}">
-      <view>
-        <text class="panel-title">结束本次用餐</text>
-        <text class="panel-copy">结账后餐桌会进入待清理状态。</text>
+  <!-- ==================== Tab 3: 我的桌单 (Line 3: 实时状态追踪) ==================== -->
+  <view class="tab-content order-view" wx:if="{{activeTab === 'order'}}">
+    <!-- 空状态：尚未下单 -->
+    <view class="empty-order-panel" wx:if="{{!hasActiveOrders}}">
+      <text class="empty-icon">🍽️</text>
+      <text class="empty-title">本桌暂无提交的订单</text>
+      <text class="empty-desc">您可以前往【自主选菜】或【AI智能配餐】挑选心仪美味并提交后厨。</text>
+      <button class="primary-btn compact" bindtap="switchTab" data-tab="menu">去自主选菜</button>
+    </view>
+
+    <!-- 订单进行中：进度条与明细 -->
+    <block wx:else>
+      <!-- 上菜进度时间轴 -->
+      <view class="stage-timeline-card">
+        <view class="timeline-header">
+          <text class="stage-badge stage-{{diningStage}}">{{diningStageDesc}}</text>
+          <text class="refresh-link" bindtap="loadSessionStatus">🔄 刷新状态</text>
+        </view>
+        <view class="stepper-track">
+          <view class="stepper-step {{diningStage === 'PENDING' || diningStage === 'COOKING' || diningStage === 'SERVED' || diningStage === 'CHECKED_OUT' ? 'step-done' : ''}}">
+            <view class="step-circle">1</view>
+            <text class="step-label">已下单</text>
+          </view>
+          <view class="stepper-line {{diningStage === 'COOKING' || diningStage === 'SERVED' || diningStage === 'CHECKED_OUT' ? 'line-done' : ''}}"></view>
+          <view class="stepper-step {{diningStage === 'COOKING' || diningStage === 'SERVED' || diningStage === 'CHECKED_OUT' ? 'step-done' : ''}}">
+            <view class="step-circle">2</view>
+            <text class="step-label">制作中</text>
+          </view>
+          <view class="stepper-line {{diningStage === 'SERVED' || diningStage === 'CHECKED_OUT' ? 'line-done' : ''}}"></view>
+          <view class="stepper-step {{diningStage === 'SERVED' || diningStage === 'CHECKED_OUT' ? 'step-done' : ''}}">
+            <view class="step-circle">3</view>
+            <text class="step-label">已上齐</text>
+          </view>
+        </view>
       </view>
-      <button class="danger-btn" bindtap="checkoutSession" loading="{{checkingOut}}" disabled="{{checkingOut}}">结账</button>
-    </view>
 
-    <view class="checkout-panel done" wx:if="{{checkedOut}}">
-      <text class="panel-title">已结账</text>
-      <text class="panel-copy">餐桌已释放给门店清理。</text>
+      <!-- 桌台服务快捷操作 -->
+      <view class="order-quick-actions">
+        <button class="action-card-btn add-btn" bindtap="switchTab" data-tab="menu">
+          <text class="btn-icon">➕</text>
+          <text class="btn-text">继续加菜</text>
+        </button>
+        <button class="action-card-btn call-btn" bindtap="callWaiterService">
+          <text class="btn-icon">🔔</text>
+          <text class="btn-text">呼叫服务员</text>
+        </button>
+      </view>
+
+      <!-- 订单列表卡片 -->
+      <view class="order-card" wx:for="{{orders}}" wx:key="id">
+        <view class="order-card-header">
+          <text class="order-batch-title">点单批次 #{{index + 1}}</text>
+          <text class="order-status-pill status-{{item.status}}">
+            {{item.status === 'PENDING' ? '待接单' : (item.status === 'CONFIRMED' ? '制作中' : (item.status === 'SERVED' ? '已上菜' : item.status))}}
+          </text>
+        </view>
+        <view class="order-item-table">
+          <view class="order-item-row" wx:for="{{item.items}}" wx:for-item="dishItem" wx:key="dishId">
+            <text class="order-dish-name">{{dishItem.name}}</text>
+            <text class="order-dish-qty">× {{dishItem.quantity}}</text>
+            <text class="order-dish-price">¥{{dishItem.price}}</text>
+          </view>
+        </view>
+        <view class="order-card-footer">
+          <text class="order-time">{{item.createTime || ''}}</text>
+          <text class="order-batch-total">本单小计：¥{{item.totalAmount}}</text>
+        </view>
+      </view>
+
+      <!-- 桌单消费总计 -->
+      <view class="grand-total-card">
+        <view class="grand-total-row">
+          <text class="grand-label">本桌累计点单：</text>
+          <text class="grand-qty">{{grandTotalQuantity}} 份</text>
+        </view>
+        <view class="grand-total-row">
+          <text class="grand-label">消费总计：</text>
+          <text class="grand-amount">¥{{grandTotalAmount}}</text>
+        </view>
+        <button
+          class="checkout-btn {{diningStage === 'SERVED' ? 'checkout-btn-highlight' : (diningStage === 'CHECKED_OUT' ? 'checkout-btn-paid' : 'checkout-btn-disabled')}}"
+          bindtap="openCheckoutModal"
+          disabled="{{diningStage !== 'SERVED'}}"
+        >
+          <text class="checkout-btn-icon">{{diningStage === 'SERVED' ? '💳' : (diningStage === 'CHECKED_OUT' ? '✅' : '🍳')}}</text>
+          <text class="checkout-btn-text">{{diningStage === 'CHECKED_OUT' ? '已结账完成' : (diningStage === 'SERVED' ? '菜品已上齐 · 立即结账买单' : '菜品制作/上菜中 · 上齐后方可结账')}}</text>
+        </button>
+      </view>
+    </block>
+    <view class="bottom-padding"></view>
+  </view>
+
+  <!-- ==================== 统一悬浮购物车底栏 (Menu & AI Tab) ==================== -->
+  <view class="floating-cart-bar" wx:if="{{ (activeTab === 'menu' || activeTab === 'ai') && cartCount > 0 }}">
+    <view class="cart-summary" bindtap="toggleCartPopup">
+      <view class="cart-icon-wrapper">
+        <text class="cart-icon">🛒</text>
+        <text class="cart-count-badge">{{cartCount}}</text>
+      </view>
+      <view class="cart-amount-box">
+        <text class="cart-currency">¥</text>
+        <text class="cart-total-price">{{cartTotal}}</text>
+        <text class="cart-detail-tip">（点击明细）</text>
+      </view>
     </view>
-  </block>
+    <button class="cart-submit-btn" bindtap="submitOrder" loading="{{submitting}}">
+      去下单 ({{cartCount}})
+    </button>
+  </view>
+
+  <!-- ==================== 购物车弹窗详情 ==================== -->
+  <view class="cart-popup-mask" wx:if="{{cartPopupVisible}}" bindtap="toggleCartPopup">
+    <view class="cart-popup-content" catchtap="noop">
+      <view class="cart-popup-header">
+        <text class="popup-title">已选菜品清单</text>
+        <text class="clear-cart-btn" bindtap="clearCart">清空购物车</text>
+      </view>
+      <scroll-view scroll-y class="cart-popup-list">
+        <view class="cart-popup-item" wx:for="{{cartList}}" wx:key="dishId">
+          <text class="popup-item-name">{{item.name}}</text>
+          <text class="popup-item-price">¥{{item.price}}</text>
+          <view class="stepper-box">
+            <view class="step-btn minus" data-dish="{{item}}" bindtap="decFromCart">-</view>
+            <text class="step-num">{{item.quantity}}</text>
+            <view class="step-btn plus" data-dish="{{item}}" bindtap="addToCart">+</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="cart-popup-footer">
+        <view class="popup-total-box">
+          <text>合计：</text>
+          <text class="popup-price">¥{{cartTotal}}</text>
+        </view>
+        <button class="popup-submit-btn" bindtap="submitOrder" loading="{{submitting}}">
+          确认下单
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 结账核对与模拟支付浮层 (R3) ==================== -->
+  <view class="checkout-modal-mask" wx:if="{{checkoutModalVisible}}" bindtap="closeCheckoutModal">
+    <view class="checkout-modal-card" catchtap="noop">
+      <view class="checkout-modal-header">
+        <view class="modal-title-box">
+          <text class="modal-title">账单核对与买单</text>
+          <text class="modal-subtitle">{{tableNumber || ('#' + tableId)}} · 堂食就餐</text>
+        </view>
+        <text class="modal-close-btn" bindtap="closeCheckoutModal">✕</text>
+      </view>
+
+      <!-- 消费明细清单 -->
+      <scroll-view scroll-y class="bill-item-scroll">
+        <view class="bill-item-row header">
+          <text class="col-name">菜品名称</text>
+          <text class="col-qty">份数</text>
+          <text class="col-price">单价</text>
+          <text class="col-subtotal">小计</text>
+        </view>
+        <view class="bill-item-row" wx:for="{{billItemList}}" wx:key="dishId">
+          <text class="col-name">{{item.name}}</text>
+          <text class="col-qty">×{{item.quantity}}</text>
+          <text class="col-price">¥{{item.price}}</text>
+          <text class="col-subtotal">¥{{item.subtotal}}</text>
+        </view>
+        <view class="bill-item-empty" wx:if="{{billItemList.length === 0}}">
+          <text>暂无有效消费明细</text>
+        </view>
+      </scroll-view>
+
+      <!-- 账单金额汇总 -->
+      <view class="bill-summary-bar">
+        <text class="summary-label">共 {{grandTotalQuantity}} 份菜品，实付总计：</text>
+        <text class="summary-amount">¥{{grandTotalAmount}}</text>
+      </view>
+
+      <!-- 模拟支付方式选择 -->
+      <view class="pay-method-section">
+        <text class="pay-section-title">选择支付方式（演示模式）</text>
+        <view class="pay-options">
+          <view class="pay-option-item {{checkoutPayMethod === 'wx' ? 'selected' : ''}}" bindtap="selectPayMethod" data-method="wx">
+            <text class="pay-icon">🟢</text>
+            <view class="pay-meta">
+              <text class="pay-name">微信支付</text>
+              <text class="pay-desc">极速模拟扣款</text>
+            </view>
+            <text class="pay-check" wx:if="{{checkoutPayMethod === 'wx'}}">✓</text>
+          </view>
+          <view class="pay-option-item {{checkoutPayMethod === 'cash' ? 'selected' : ''}}" bindtap="selectPayMethod" data-method="cash">
+            <text class="pay-icon">💵</text>
+            <view class="pay-meta">
+              <text class="pay-name">前台现金 / 扫码</text>
+              <text class="pay-desc">服务员前台结账</text>
+            </view>
+            <text class="pay-check" wx:if="{{checkoutPayMethod === 'cash'}}">✓</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 底部操作按钮 -->
+      <view class="checkout-modal-actions">
+        <button class="btn-cancel-checkout" bindtap="closeCheckoutModal">再看看</button>
+        <button class="btn-confirm-checkout" bindtap="confirmCheckout" loading="{{checkoutSubmitting}}">
+          确认买单 (¥{{grandTotalAmount}})
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 顾客扫码就餐身份登记弹窗 ==================== -->
+  <view class="profile-modal-mask" wx:if="{{profileModalVisible}}" catchtouchmove="noop">
+    <view class="profile-modal-card" catchtap="noop">
+      <view class="profile-modal-header">
+        <view class="profile-badge-row">
+          <text class="profile-badge-tag">扫码就餐 · 身份登记</text>
+        </view>
+        <text class="profile-modal-title">请登记就餐联系信息</text>
+        <text class="profile-modal-sub">用于餐桌绑定、后厨出餐确认及账单消费保障</text>
+      </view>
+
+      <view class="profile-form">
+        <view class="profile-form-group">
+          <text class="profile-form-label"><text class="req-star">*</text> 就餐人姓名 / 称呼</text>
+          <input
+            class="profile-form-input"
+            type="text"
+            placeholder="例如：张先生 / 李女士"
+            value="{{inputName}}"
+            bindinput="onInputName"
+          />
+        </view>
+
+        <view class="profile-form-group">
+          <text class="profile-form-label"><text class="req-star">*</text> 联系电话（11位手机号）</text>
+          <input
+            class="profile-form-input"
+            type="number"
+            maxlength="11"
+            placeholder="请输入您的手机号"
+            value="{{inputPhone}}"
+            bindinput="onInputPhone"
+          />
+        </view>
+
+        <view class="profile-form-group">
+          <text class="profile-form-label">就餐人数</text>
+          <view class="counter-input-row">
+            <input
+              class="profile-form-input count-input"
+              type="number"
+              value="{{inputCount}}"
+              bindinput="onInputCount"
+            />
+            <text class="count-input-unit">人同行</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="profile-modal-actions">
+        <button class="confirm-profile-btn" bindtap="confirmProfile">
+          确认登记并进入点餐
+        </button>
+      </view>
+    </view>
+  </view>
 </view>

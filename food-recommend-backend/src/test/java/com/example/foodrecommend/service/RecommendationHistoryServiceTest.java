@@ -39,6 +39,7 @@ class RecommendationHistoryServiceTest {
     @MockBean EmbeddingService mockEmbed;
     @MockBean FeedbackIndexDlqMapper dlqMapperMock;
     @MockBean com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
+    @MockBean com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
 
     private okhttp3.Response buildResp(String body) {
         return new okhttp3.Response.Builder()

@@ -129,11 +129,95 @@ CREATE TABLE IF NOT EXISTS waiter_notification_event (
     store_id BIGINT NOT NULL COMMENT 'Store ID',
     event_type VARCHAR(50) NOT NULL COMMENT 'Event type',
     payload_json TEXT NOT NULL COMMENT 'Notification payload JSON',
+    status VARCHAR(20) DEFAULT 'PENDING' COMMENT 'Order status',
+    waiter_id BIGINT DEFAULT NULL COMMENT '接单服务员ID',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_waiter_notification_id (id),
     INDEX idx_waiter_notification_store_time (store_id, create_time)
 ) COMMENT='Waiter notification outbox';
 
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'waiter_notification_event' AND COLUMN_NAME = 'status') = 0,
+    'ALTER TABLE waiter_notification_event ADD COLUMN status VARCHAR(20) DEFAULT ''PENDING'' COMMENT ''Order status''',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'waiter_notification_event' AND COLUMN_NAME = 'waiter_id') = 0,
+    'ALTER TABLE waiter_notification_event ADD COLUMN waiter_id BIGINT DEFAULT NULL COMMENT ''接单服务员ID'' AFTER payload_json',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recommendation_record' AND COLUMN_NAME = 'source_type') = 0,
+    'ALTER TABLE recommendation_record ADD COLUMN source_type VARCHAR(20) DEFAULT ''WAITER_VOICE'' COMMENT ''CUSTOMER_SELF or WAITER_VOICE'' AFTER session_id',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recommendation_feedback' AND COLUMN_NAME = 'waiter_id' AND IS_NULLABLE = 'NO') > 0,
+    'ALTER TABLE recommendation_feedback MODIFY COLUMN waiter_id BIGINT NULL COMMENT ''服务员ID''',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recommendation_feedback' AND COLUMN_NAME = 'source_type') = 0,
+    'ALTER TABLE recommendation_feedback ADD COLUMN source_type VARCHAR(20) DEFAULT ''WAITER_VOICE'' COMMENT ''CUSTOMER_SELF or WAITER_VOICE'' AFTER waiter_id',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'recommendation_feedback' AND COLUMN_NAME = 'status') = 0,
+    'ALTER TABLE recommendation_feedback ADD COLUMN status VARCHAR(20) DEFAULT ''CONFIRMED'' COMMENT ''PENDING / CONFIRMED / CANCELLED'' AFTER note',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 ALTER TABLE sys_user
     MODIFY COLUMN real_name VARCHAR(255) COMMENT 'Encrypted real name (enc:v1 AES-GCM)',
     MODIFY COLUMN phone VARCHAR(255) COMMENT 'Encrypted phone (enc:v1 AES-GCM)';
+
+CREATE TABLE IF NOT EXISTS abnormal_table_clear_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '清台记录ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    table_id BIGINT NOT NULL COMMENT '桌台ID',
+    table_number VARCHAR(50) NOT NULL COMMENT '桌号',
+    session_id VARCHAR(50) DEFAULT NULL COMMENT '关联就餐会话ID',
+    customer_name VARCHAR(100) DEFAULT NULL COMMENT '就餐顾客姓名/称呼',
+    customer_phone VARCHAR(50) DEFAULT NULL COMMENT '就餐顾客手机号',
+    waiter_id BIGINT COMMENT '操作服务员ID',
+    waiter_name VARCHAR(100) COMMENT '操作服务员姓名',
+    reason VARCHAR(100) NOT NULL COMMENT '异常原因',
+    remark VARCHAR(500) COMMENT '补充备注',
+    unpaid_amount DECIMAL(10,2) DEFAULT 0.00 COMMENT '关联未结金额',
+    order_summary TEXT DEFAULT NULL COMMENT '未付点餐菜品明细摘要',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '产生时间',
+    INDEX idx_clear_log_store_time (store_id, created_at),
+    INDEX idx_clear_log_table (table_id),
+    INDEX idx_clear_log_session (session_id)
+) COMMENT='异常清台审计与损失追溯日志表';
+
+

@@ -1,5 +1,7 @@
 package com.example.foodrecommend.service;
 
+import com.example.foodrecommend.dto.CustomerOrderSubmitRequest;
+import com.example.foodrecommend.dto.CustomerOrderSubmitResponse;
 import com.example.foodrecommend.dto.CustomerRecommendTriggerRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
@@ -20,4 +22,16 @@ public interface CustomerDiningService {
     RecommendWithScriptDTO triggerRecommendation(CustomerRecommendTriggerRequest request);
 
     CustomerSessionCheckoutResponse checkoutSession(CustomerSessionCheckoutRequest request);
+
+    /** 顾客从 AI 推荐菜单勾选确认后提交，扣减库存并实时通知服务员 */
+    CustomerOrderSubmitResponse submitOrder(CustomerOrderSubmitRequest request);
+
+    /** 顾客重置当前桌台偏好与已推荐状态，支持重新录入 */
+    CustomerSessionBindResponse resetTags(com.example.foodrecommend.dto.CustomerSessionResetRequest request);
+
+    /** 查询当前桌台会话就餐与订单聚合状态（实时同步上菜进度） */
+    com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse getSessionStatus(String sessionId, String openid);
+
+    /** 顾客自主点餐：获取全店菜品分类及列表 */
+    java.util.List<com.example.foodrecommend.dto.DishCategoryGroupDTO> getStoreDishesGrouped(Long storeId, String category, String keyword);
 }

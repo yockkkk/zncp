@@ -61,6 +61,8 @@ public class ScriptGenerationServiceImpl implements ScriptGenerationService {
             body.put("model", config.getModel());
             body.put("messages", List.of(Map.of("role", "user", "content", prompt)));
             body.put("max_tokens", config.getMaxTokens());
+            // 推理模型默认先输出思考过程，纯文本前缀会让 extractJson 失效。
+            body.put("response_format", Map.of("type", "json_object"));
 
             log.info("Agent5-话术生成: 为 {} 道菜品生成话术", recommendations.size());
 
@@ -79,7 +81,14 @@ public class ScriptGenerationServiceImpl implements ScriptGenerationService {
                 }
 
                 JsonNode root = objectMapper.readTree(response.body().string());
-                String content = root.path("choices").get(0).path("message").path("content").asText();
+                JsonNode choices = root.path("choices");
+                // HTTP 200 + body 级错误（限流/额度）时没有 choices，get(0) 会返回 null 导致 NPE
+                if (!choices.isArray() || choices.isEmpty()) {
+                    log.warn("话术生成模型返回无 choices, error={}",
+                            root.path("error").path("message").asText(""));
+                    return null;
+                }
+                String content = choices.get(0).path("message").path("content").asText();
 
                 if (content == null || content.isEmpty()) {
                     log.warn("话术生成模型返回空内容");

@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.ConnectionPool;
 import okhttp3.OkHttpClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,11 +18,27 @@ import java.util.concurrent.TimeUnit;
 @Configuration
 public class HttpClientConfig {
 
-    private static final String PROXY_HOST = "127.0.0.1";
-    private static final int PROXY_PORT = 10808;
+    /**
+     * 出网代理。默认关闭：本机开发时用 HTTP_PROXY_ENABLED=true 打开即可，
+     * 生产/容器环境不应把开发机的 127.0.0.1:10808 当成默认出口。
+     */
+    @Value("${http.proxy.enabled:false}")
+    private boolean proxyEnabled;
+
+    @Value("${http.proxy.host:127.0.0.1}")
+    private String proxyHost;
+
+    @Value("${http.proxy.port:10808}")
+    private int proxyPort;
 
     @PostConstruct
     public void initGlobalProxySelector() {
+        if (!proxyEnabled) {
+            log.info("出网代理未启用，所有 HTTP 请求直连");
+            return;
+        }
+        final String host0 = proxyHost;
+        final int port0 = proxyPort;
         ProxySelector.setDefault(new ProxySelector() {
             @Override
             public List<Proxy> select(URI uri) {
@@ -38,14 +55,14 @@ public class HttpClientConfig {
 
                 boolean proxyAvailable = false;
                 try (Socket s = new Socket()) {
-                    s.connect(new InetSocketAddress(PROXY_HOST, PROXY_PORT), 150);
+                    s.connect(new InetSocketAddress(host0, port0), 150);
                     proxyAvailable = true;
                 } catch (Exception e) {
                     // 代理不可用，将直连
                 }
 
                 if (proxyAvailable) {
-                    return Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(PROXY_HOST, PROXY_PORT)));
+                    return Collections.singletonList(new Proxy(Proxy.Type.HTTP, new InetSocketAddress(host0, port0)));
                 } else {
                     return Collections.singletonList(Proxy.NO_PROXY);
                 }
@@ -53,10 +70,10 @@ public class HttpClientConfig {
 
             @Override
             public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-                // 忽略或记录
+                log.warn("代理连接失败 uri={} addr={}: {}", uri, sa, ioe.getMessage());
             }
         });
-        log.info("全局自适应代理选择器初始化成功");
+        log.info("全局自适应代理选择器初始化成功: {}:{}", host0, port0);
     }
 
     @Bean

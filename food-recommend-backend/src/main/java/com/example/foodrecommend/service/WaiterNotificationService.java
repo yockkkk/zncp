@@ -1,9 +1,24 @@
 package com.example.foodrecommend.service;
 
+import com.example.foodrecommend.dto.CustomerOrderItemDTO;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
 import com.example.foodrecommend.entity.DiningSession;
 import com.example.foodrecommend.entity.StoreTable;
 
+import java.util.List;
+
 public interface WaiterNotificationService {
     void publishRecommendationReady(DiningSession session, StoreTable table, RecommendWithScriptDTO result);
+
+    /** 顾客扫码自助点单确认后，把已采纳菜品实时推给这桌服务员 */
+    void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items);
+
+    /** 查询门店点单列表（支持按状态过滤） */
+    List<com.example.foodrecommend.dto.WaiterOrderDTO> listOrders(Long storeId, String status, int limit);
+
+    /** 按桌台会话查询点单列表 */
+    List<com.example.foodrecommend.dto.WaiterOrderDTO> listOrdersBySessionId(String sessionId);
+
+    /** 更新点单处理状态（接单、完成上菜等） */
+    com.example.foodrecommend.dto.WaiterOrderDTO updateOrderStatus(Long orderId, String newStatus, Long waiterId);
 }

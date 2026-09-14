@@ -15,6 +15,17 @@
       </div>
       <div class="toolbar-right">
         <el-button type="primary" :icon="Plus" @click="openAdd">新增菜品</el-button>
+        <el-popconfirm
+          title="确定为所有菜品批量生成/重建推荐向量？"
+          confirm-button-text="开始生成"
+          cancel-button-text="取消"
+          width="260px"
+          @confirm="handleBatchRebuildVectors"
+        >
+          <template #reference>
+            <el-button type="success" :icon="Cpu" :loading="batchVectorLoading">批量生成向量</el-button>
+          </template>
+        </el-popconfirm>
         <el-button :icon="RefreshRight" @click="fetchDishes">刷新</el-button>
       </div>
     </div>
@@ -41,7 +52,7 @@
       <el-table-column prop="taste" label="口味" width="80" />
       <el-table-column prop="sales" label="销量" width="70" />
       <el-table-column prop="stock" label="库存" width="70" />
-      <el-table-column label="向量" width="80">
+      <el-table-column label="向量" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.vectorStatus === 1 ? 'success' : 'info'" size="small">
             {{ row.vectorStatus === 1 ? '已生成' : '未生成' }}
@@ -59,9 +70,18 @@
         </template>
       </el-table-column>
       <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button
+            size="small"
+            text
+            type="warning"
+            :loading="Boolean(rowVectorLoading[row.id])"
+            @click="handleRebuildVector(row)"
+          >
+            {{ row.vectorStatus === 1 ? '重新生成向量' : '生成向量' }}
+          </el-button>
           <el-popconfirm title="确定删除该菜品？" @confirm="doDelete(row.id)">
             <template #reference>
               <el-button size="small" text type="danger">删除</el-button>
@@ -162,14 +182,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Search, Plus, RefreshRight } from '@element-plus/icons-vue'
-import api from '../api'
+import { Search, Plus, RefreshRight, Cpu } from '@element-plus/icons-vue'
+import api, { batchRebuildDishVectors, rebuildDishVector } from '../api'
 
 const dishes = ref([])
 const loadingTable = ref(false)
 const saving = ref(false)
+const batchVectorLoading = ref(false)
+const rowVectorLoading = reactive({})
 const search = ref('')
 const filterCategory = ref('')
 const dialogVisible = ref(false)
@@ -257,6 +279,31 @@ async function doDelete(id) {
     fetchDishes()
   } catch (e) {
     ElMessage.error('删除失败')
+  }
+}
+async function handleBatchRebuildVectors() {
+  batchVectorLoading.value = true
+  try {
+    await batchRebuildDishVectors()
+    ElMessage.success('批量生成菜品特征向量完成')
+    await fetchDishes()
+  } catch (e) {
+    ElMessage.error(e.message || '批量生成向量失败')
+  } finally {
+    batchVectorLoading.value = false
+  }
+}
+
+async function handleRebuildVector(row) {
+  rowVectorLoading[row.id] = true
+  try {
+    await rebuildDishVector(row.id)
+    ElMessage.success(`菜品「${row.name}」特征向量生成成功`)
+    await fetchDishes()
+  } catch (e) {
+    ElMessage.error(e.message || '生成向量失败')
+  } finally {
+    rowVectorLoading[row.id] = false
   }
 }
 

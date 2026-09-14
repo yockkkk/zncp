@@ -3,15 +3,12 @@ const auth = require('../../utils/auth')
 
 Page({
   data: {
-    records: [],
-    loading: false,
-    revenue: '0.00',
-    totalAdopted: 0,
-    adoptionRate: 0,
-    showDetailModal: false,
-    detail: null,
-    detailProfile: null,
-    detailRecommendations: []
+    orders: [],
+    orderCount: 0,
+    servedCount: 0,
+    totalOrderRevenue: '0.00',
+    totalDishesServed: 0,
+    loading: false
   },
 
   onShow() {
@@ -22,134 +19,78 @@ Page({
       })
       return
     }
-    this.fetchHistory()
+    this.fetchOrders()
   },
 
-  async fetchHistory() {
+  onPullDownRefresh() {
+    this.fetchOrders().finally(() => {
+      wx.stopPullDownRefresh()
+    })
+  },
+
+  async fetchOrders() {
     this.setData({ loading: true })
     try {
-      const records = await api.get('/waiter/history')
-      // 解析 JSON 字段，简化展示
-      const enriched = records.map(r => {
-        let tags = []
-        let dishes = []
-        try {
-          const tagObj = JSON.parse(r.tagInputJson || '{}')
-          if (tagObj.peopleCount) tags.push(tagObj.peopleCount + '人')
-          if (tagObj.diningScene) tags.push(tagObj.diningScene)
-          if (tagObj.budgetLevel) tags.push(tagObj.budgetLevel)
-          if (tagObj.mealTime) tags.push(tagObj.mealTime)
-        } catch (e) {}
+      const res = await api.get('/waiter/orders')
+      const orders = Array.isArray(res) ? res : []
+      let totalRev = 0
+      let totalDishes = 0
+      let served = 0
 
-        try {
-          const resultObj = JSON.parse(r.resultJson || '[]')
-          const recList = Array.isArray(resultObj) ? resultObj : (resultObj.recommendations || [])
-          if (Array.isArray(recList)) {
-            dishes = recList.slice(0, 5).map(d => ({ name: d.name }))
-          }
-        } catch (e) {}
+      const enriched = orders.map((o) => {
+        let formattedTime = ''
+        if (o.createTime) {
+          try {
+            const d = new Date(o.createTime)
+            if (!isNaN(d.getTime())) {
+              formattedTime = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+            }
+          } catch (e) {}
+        }
 
-        return { ...r, _tags: tags, _dishes: dishes }
+        let statusText = '待接单'
+        let statusClass = 'badge-warning'
+        if (o.status === 'CONFIRMED') {
+          statusText = '制作中'
+          statusClass = 'badge-primary'
+        } else if (o.status === 'SERVED') {
+          statusText = '已上菜'
+          statusClass = 'badge-success'
+          served++
+        } else if (o.status === 'CANCELLED') {
+          statusText = '已取消'
+          statusClass = 'badge-muted'
+        }
+
+        const amt = parseFloat(o.totalAmount || 0)
+        if (o.status !== 'CANCELLED' && !isNaN(amt)) {
+          totalRev += amt
+        }
+
+        const qty = parseInt(o.totalQuantity || (o.items ? o.items.length : 0), 10)
+        if (o.status !== 'CANCELLED' && !isNaN(qty)) {
+          totalDishes += qty
+        }
+
+        return {
+          ...o,
+          _formattedTime: formattedTime,
+          _statusText: statusText,
+          _statusClass: statusClass
+        }
       })
-
-      const totalAdopted = enriched.filter(r => r.adopted === 1).length
-      const adoptionRate = enriched.length === 0 ? 0 : Math.round((totalAdopted / enriched.length) * 100)
 
       this.setData({
-        records: enriched,
-        totalAdopted,
-        adoptionRate
+        orders: enriched,
+        orderCount: enriched.filter((x) => x.status !== 'CANCELLED').length,
+        servedCount: served,
+        totalDishesServed: totalDishes,
+        totalOrderRevenue: totalRev.toFixed(2)
       })
-
-      await this.fetchRevenue()
     } catch (e) {
-      console.error('加载记录失败:', e)
+      console.error('加载堂食点单流水失败:', e)
     } finally {
       this.setData({ loading: false })
     }
-  },
-
-  async fetchRevenue() {
-    try {
-      const res = await api.get('/waiter/revenue')
-      const rev = res.revenue !== undefined ? parseFloat(res.revenue).toFixed(2) : '0.00'
-      this.setData({ revenue: rev })
-    } catch (e) {
-      console.error('获取个人营业额失败', e)
-    }
-  },
-
-  async openDetail(e) {
-    const id = e.currentTarget.dataset.id
-    wx.showLoading({ title: '加载详情...' })
-    try {
-      const detail = await api.get(`/waiter/history/${id}`)
-
-      // 解析用户画像
-      let detailProfile = {}
-      try {
-        detailProfile = typeof detail.userProfileJson === 'string'
-          ? JSON.parse(detail.userProfileJson)
-          : (detail.userProfileJson || {})
-        
-        if (detailProfile.tastePreferences && Array.isArray(detailProfile.tastePreferences)) {
-          detailProfile.tastePreferences = detailProfile.tastePreferences.join(', ')
-        } else if (detailProfile.possiblePreferences && Array.isArray(detailProfile.possiblePreferences)) {
-          detailProfile.tastePreferences = detailProfile.possiblePreferences.join(', ')
-        }
-      } catch (ex) {}
-
-      // 解析菜品推荐列表
-      let detailRecommendations = []
-      try {
-        const resultObj = typeof detail.resultJson === 'string'
-          ? JSON.parse(detail.resultJson)
-          : (detail.resultJson || {})
-        const recs = Array.isArray(resultObj) ? resultObj : (resultObj.recommendations || [])
-        
-        const adoptedDishIds = new Set((detail.feedbacks || []).map(f => f.adoptedDishId).filter(Boolean))
-
-        detailRecommendations = recs.map(r => {
-          const isAdopted = adoptedDishIds.has(r.dishId)
-          const fb = (detail.feedbacks || []).find(f => f.adoptedDishId === r.dishId)
-          const qty = fb ? fb.quantity || 1 : 1
-          const rankEmojis = ['🥇', '🥈', '🥉']
-
-          return {
-            ...r,
-            _isAdopted: isAdopted,
-            _adoptQty: qty,
-            _rankEmoji: rankEmojis[r.rank - 1] || `#${r.rank}`
-          }
-        })
-      } catch (ex) {}
-
-      // 对 feedbacks 关联菜品名字
-      if (detail.feedbacks) {
-        detail.feedbacks = detail.feedbacks.map(fb => {
-          const found = detailRecommendations.find(x => x.dishId === fb.adoptedDishId)
-          return {
-            ...fb,
-            _dishName: found ? found.name : `菜品#${fb.adoptedDishId}`
-          }
-        })
-      }
-
-      this.setData({
-        detail,
-        detailProfile,
-        detailRecommendations,
-        showDetailModal: true
-      })
-    } catch (err) {
-      console.error('获取详情失败:', err)
-      wx.showToast({ title: '加载详情失败', icon: 'none' })
-    } finally {
-      wx.hideLoading()
-    }
-  },
-
-  closeDetailModal() {
-    this.setData({ showDetailModal: false })
   }
 })

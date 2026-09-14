@@ -1,6 +1,8 @@
 package com.example.foodrecommend.controller;
 
 import com.example.foodrecommend.common.Result;
+import com.example.foodrecommend.dto.CustomerOrderSubmitRequest;
+import com.example.foodrecommend.dto.CustomerOrderSubmitResponse;
 import com.example.foodrecommend.dto.CustomerRecommendTriggerRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
@@ -12,6 +14,7 @@ import com.example.foodrecommend.dto.RecommendWithScriptDTO;
 import com.example.foodrecommend.service.CustomerDiningService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,15 +50,45 @@ public class CustomerDiningController {
                 customerDiningService.collectVoiceAudio(sessionId, openid, file));
     }
 
+    @PostMapping("/tags/reset")
+    public Result<CustomerSessionBindResponse> resetTags(
+            @Valid @RequestBody com.example.foodrecommend.dto.CustomerSessionResetRequest request) {
+        return Result.success("偏好已清空，可重新录入", customerDiningService.resetTags(request));
+    }
+
     @PostMapping("/recommend/trigger")
     public Result<RecommendWithScriptDTO> triggerRecommendation(
             @Valid @RequestBody CustomerRecommendTriggerRequest request) {
         return Result.success("推荐生成成功", customerDiningService.triggerRecommendation(request));
     }
 
+    /** 顾客从 AI 推荐菜单勾选采纳后提交，扣库存并把点单实时推给服务员 */
+    @PostMapping("/order/submit")
+    public Result<CustomerOrderSubmitResponse> submitOrder(
+            @Valid @RequestBody CustomerOrderSubmitRequest request) {
+        return Result.success("已通知服务员", customerDiningService.submitOrder(request));
+    }
+
     @PostMapping("/checkout")
     public Result<CustomerSessionCheckoutResponse> checkoutSession(
             @Valid @RequestBody CustomerSessionCheckoutRequest request) {
         return Result.success("结账成功", customerDiningService.checkoutSession(request));
+    }
+
+    /** 查询当前就餐会话状态与实时订单进度 */
+    @GetMapping("/status")
+    public Result<com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse> getSessionStatus(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(value = "openid", required = false) String openid) {
+        return Result.success(customerDiningService.getSessionStatus(sessionId, openid));
+    }
+
+    /** 顾客自主选菜：获取全店菜品列表（按分类分组） */
+    @GetMapping("/dishes")
+    public Result<java.util.List<com.example.foodrecommend.dto.DishCategoryGroupDTO>> getStoreDishes(
+            @RequestParam(value = "storeId", required = false) Long storeId,
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        return Result.success(customerDiningService.getStoreDishesGrouped(storeId, category, keyword));
     }
 }

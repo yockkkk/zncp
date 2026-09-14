@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -91,6 +92,9 @@ class WaiterRecommendControllerTest {
     @MockBean
     private UserService userService;
 
+    @MockBean
+    private com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
+
     // SecurityConfig requires JwtAuthenticationFilter; mock it and configure call-through below.
     @MockBean
     private JwtAuthenticationFilter jwtAuthenticationFilter;
@@ -128,6 +132,9 @@ class WaiterRecommendControllerTest {
 
     @MockBean
     private com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
 
     /**
      * Configure the JwtAuthenticationFilter mock to pass requests through the filter chain.
@@ -295,5 +302,41 @@ class WaiterRecommendControllerTest {
 
         // 401 for unauthenticated OR 403 depending on configured entry point
         assertThat(result.getResponse().getStatus()).isIn(401, 403);
+    }
+
+    @Test
+    void listOrders_authenticated_returnsOrders() throws Exception {
+        com.example.foodrecommend.dto.WaiterOrderDTO order = new com.example.foodrecommend.dto.WaiterOrderDTO();
+        order.setId(10L);
+        order.setTableNumber("A01");
+        order.setStatus("PENDING");
+        when(waiterNotificationService.listOrders(anyLong(), any(), anyInt()))
+                .thenReturn(List.of(order));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/waiter/orders")
+                        .with(securityContext(waiterSecurityContext())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].id").value(10))
+                .andExpect(jsonPath("$.data[0].tableNumber").value("A01"))
+                .andExpect(jsonPath("$.data[0].status").value("PENDING"));
+    }
+
+    @Test
+    void updateOrderStatus_authenticated_returnsSuccess() throws Exception {
+        com.example.foodrecommend.dto.WaiterOrderDTO order = new com.example.foodrecommend.dto.WaiterOrderDTO();
+        order.setId(10L);
+        order.setStatus("CONFIRMED");
+        when(waiterNotificationService.updateOrderStatus(eq(10L), eq("CONFIRMED"), any()))
+                .thenReturn(order);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/waiter/orders/10/status")
+                        .with(securityContext(waiterSecurityContext()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
     }
 }

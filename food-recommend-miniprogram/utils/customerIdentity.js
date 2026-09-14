@@ -93,7 +93,45 @@ function resolveCustomerIdentity() {
   })
 }
 
+const CUSTOMER_PROFILE_KEY = 'customer_profile'
+
+function getCustomerProfile() {
+  try {
+    const profile = wx.getStorageSync(CUSTOMER_PROFILE_KEY)
+    if (profile && typeof profile === 'object') {
+      return profile
+    }
+  } catch (e) {
+    console.warn('获取顾客留资信息失败:', e)
+  }
+  return null
+}
+
+function saveCustomerProfile(profile) {
+  if (!profile) return null
+  try {
+    const current = getCustomerProfile() || {}
+    const merged = { ...current, ...profile }
+    wx.setStorageSync(CUSTOMER_PROFILE_KEY, merged)
+    return merged
+  } catch (e) {
+    console.warn('保存顾客留资信息失败:', e)
+    return profile
+  }
+}
+
+function isCustomerProfileComplete(profile) {
+  const p = profile || getCustomerProfile()
+  if (!p) return false
+  const hasName = typeof p.name === 'string' && p.name.trim().length > 0
+  const hasPhone = typeof p.phone === 'string' && /^1[3-9]\d{9}$/.test(p.phone.trim())
+  return Boolean(hasName && hasPhone)
+}
+
 module.exports = {
   resolveCustomerIdentity,
-  createGuestOpenid
+  createGuestOpenid,
+  getCustomerProfile,
+  saveCustomerProfile,
+  isCustomerProfileComplete
 }

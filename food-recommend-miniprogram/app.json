@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/index/index",
+    "pages/voice-recommend/voice-recommend",
     "pages/dining/dining",
     "pages/history/history",
     "pages/profile/profile",
@@ -20,9 +21,9 @@
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "语音推荐",
-        "iconPath": "images/mic.png",
-        "selectedIconPath": "images/mic-active.png"
+        "text": "点单中心",
+        "iconPath": "images/list.png",
+        "selectedIconPath": "images/list-active.png"
       },
       {
         "pagePath": "pages/history/history",

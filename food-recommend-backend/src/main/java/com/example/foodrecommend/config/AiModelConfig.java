@@ -13,6 +13,9 @@ public class AiModelConfig {
     private ModelProperties embedding = new ModelProperties();
     private ModelProperties rerank = new ModelProperties();
     private ModelProperties script = new ModelProperties();
+    // 语音偏好解析专用快模型：短文本结构化抽取，必须快且不输出思考过程。
+    // 未配置时回落 script/rerank。
+    private ModelProperties parse = new ModelProperties();
 
     @Data
     public static class ModelProperties {

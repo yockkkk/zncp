@@ -50,9 +50,11 @@ public class UserServiceImpl implements UserService {
     @Override
     public LoginResultDTO wxLogin(String code) {
         String openid;
-        // 开发模式：未配置 secret 时使用 code 作为 mock openid
-        if (wxSecret == null || wxSecret.isBlank() || wxSecret.startsWith("YOUR_")) {
-            openid = "dev_" + code.replaceAll("[^a-zA-Z0-9]", "").substring(0, Math.min(code.length(), 20));
+        // 开发/测试模式：未配置 appid/secret 或 code 为 mock_/dev_ 前缀时使用 mock openid
+        if (wxAppId == null || wxAppId.isBlank() || wxSecret == null || wxSecret.isBlank() || wxSecret.startsWith("YOUR_")
+                || (code != null && (code.startsWith("dev_") || code.startsWith("mock_")))) {
+            String cleaned = code.replaceAll("[^a-zA-Z0-9]", "");
+            openid = "dev_" + (cleaned.isEmpty() ? "anonymous" : cleaned.substring(0, Math.min(cleaned.length(), 20)));
             log.info("开发模式微信登录, mock openid: {}", openid);
         } else {
             try {

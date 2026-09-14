@@ -111,15 +111,15 @@ curl -X POST http://localhost:8080/api/owner/dishes/vector/batch-rebuild
 # AI 模型（配置模板见 application-template.yml）
 ai:
   vision:
-    api-key: <MiMo API Key>      # Agent 1 场景感知
-    model: mimo-v2-omni
+    api-key: <DashScope API Key> # Agent 1 场景感知（多模态）
+    model: qwen-vl-max
   embedding:
     api-key: <DashScope API Key> # Agent 3 向量检索
     model: text-embedding-v3
     dimensions: 1024
   rerank:
-    api-key: <MiMo API Key>      # Agent 0/4/5
-    model: mimo-v2.5-pro
+    api-key: <DeepSeek API Key>  # Agent 0/4/5
+    model: deepseek-v4-pro
 
 # Qdrant
 qdrant:

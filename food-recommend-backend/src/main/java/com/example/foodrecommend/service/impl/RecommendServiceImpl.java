@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -55,6 +56,14 @@ public class RecommendServiceImpl implements RecommendService {
         List<Dish> filteredDishes = dishMatchingService.matchDishes(queryText, profile, 20);
 
         RerankResultDTO rerankResult = aiRerankService.rerank(profile, filteredDishes);
+        if (rerankResult == null) {
+            rerankResult = new RerankResultDTO();
+            rerankResult.setSummary("为您优选了以下菜品");
+            rerankResult.setRecommendations(new ArrayList<>());
+        }
+        if (rerankResult.getRecommendations() == null) {
+            rerankResult.setRecommendations(new ArrayList<>());
+        }
 
         Long recordId = saveRecommendationRecord(userId, null, imageUrl, null, null,
                 profile, queryText, rerankResult.getRecommendations(), (ScriptResultDTO) null);
@@ -278,6 +287,16 @@ public class RecommendServiceImpl implements RecommendService {
         List<Dish> candidateDishes = dishMatchingService.matchDishes(queryText, profile, 10);
 
         RerankResultDTO rerankResult = recommendationRankingService.rank(profile, candidateDishes);
+        if (rerankResult == null) {
+            rerankResult = new RerankResultDTO();
+            rerankResult.setSummary("为您优选了以下菜品");
+            rerankResult.setOpeningScript("您好，为您优选了以下招牌菜品，请您过目。");
+            rerankResult.setRecommendations(new ArrayList<>());
+            rerankResult.setDishScripts(new ArrayList<>());
+        }
+        if (rerankResult.getRecommendations() == null) {
+            rerankResult.setRecommendations(new ArrayList<>());
+        }
 
         // 优化：Agent4 已合并产出话术，则跳过 Agent5（节省一次 LLM 调用 ~30s）
         ScriptResultDTO scriptResult;
@@ -318,7 +337,20 @@ public class RecommendServiceImpl implements RecommendService {
     public void batchRebuildVectors() {
         vectorSearchService.initCollection();
 
-        List<Dish> dishes = dishService.listAll();
+        List<Dish> allDishes = dishService.listAll();
+        if (allDishes == null || allDishes.isEmpty()) {
+            return;
+        }
+
+        List<Dish> dishes = allDishes.stream()
+                .filter(dish -> dish.getVectorStatus() == null || dish.getVectorStatus() != 1)
+                .collect(Collectors.toList());
+
+        if (dishes.isEmpty()) {
+            log.info("所有菜品向量已为已生成状态，无需批量重建");
+            return;
+        }
+
         int success = 0;
         int fail = 0;
         List<Dish> toUpdate = new ArrayList<>();
@@ -390,17 +422,20 @@ public class RecommendServiceImpl implements RecommendService {
             record.setUserId(userId);
             record.setPhone(phone);
             record.setWaiterId(waiterId);
+            record.setSourceType("WAITER_VOICE");
             record.setImageUrl(imageUrl);
             record.setTagInputJson(tagInputJson);
             record.setUserProfileJson(objectMapper.writeValueAsString(profile));
             record.setQueryText(queryText);
 
-            String dishIds = results.stream()
-                    .filter(r -> r.getDishId() != null)
-                    .map(r -> String.valueOf(r.getDishId()))
-                    .collect(Collectors.joining(","));
+            String dishIds = results != null
+                    ? results.stream()
+                        .filter(r -> r.getDishId() != null)
+                        .map(r -> String.valueOf(r.getDishId()))
+                        .collect(Collectors.joining(","))
+                    : "";
             record.setRecommendedDishIds(dishIds);
-            record.setResultJson(objectMapper.writeValueAsString(results));
+            record.setResultJson(objectMapper.writeValueAsString(results != null ? results : List.of()));
 
             if (scriptResult != null) {
                 record.setScriptResultJson(objectMapper.writeValueAsString(scriptResult));

@@ -19,8 +19,8 @@ flowchart LR
   end
 
   subgraph 外部依赖
-    MiMo[MiMo LLM<br/>mimo-v2-omni<br/>mimo-v2.5-pro]
-    DashScope[DashScope<br/>text-embedding-v3]
+    DeepSeek[DeepSeek LLM<br/>deepseek-v4-pro]
+    DashScope[DashScope<br/>qwen-vl-max<br/>text-embedding-v3]
     OSS[阿里云 OSS<br/>场景图片存储]
     WX[微信 jscode2session<br/>API]
   end
@@ -32,8 +32,8 @@ flowchart LR
   WX -- openid --> Spring
   Spring --- MySQL
   Spring --- Qdrant
-  Spring -- Agent1/Agent0/4/5 --> MiMo
-  Spring -- Agent3 Embedding --> DashScope
+  Spring -- Agent0/4/5 --> DeepSeek
+  Spring -- Agent1 Vision + Agent3 Embedding --> DashScope
   Spring -- 场景图片 --> OSS
 ```
 

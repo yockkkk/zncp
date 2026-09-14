@@ -49,3 +49,17 @@ projects/
 tools/
 .pptx-build-*/
 *.docx
+
+# Local temporary and agent directories
+tmp/
+.agents/
+.claude/
+.qdrant-initialized
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+

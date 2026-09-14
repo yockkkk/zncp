@@ -75,6 +75,13 @@ class DishMatchingServiceImplTest {
         return d;
     }
 
+    /** Helper: dish with curated structural ingredient tags. */
+    private Dish dish(Long id, String name, String tags, String description, String ingredients) {
+        Dish d = dish(id, name, tags, description);
+        d.setIngredients(ingredients);
+        return d;
+    }
+
     private UserProfileDTO singleProfile() {
         return new UserProfileDTO();   // no guests → single mode
     }
@@ -85,7 +92,7 @@ class DishMatchingServiceImplTest {
 
         assertThatThrownBy(() -> service.matchDishes("query", singleProfile(), 20))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("未找到相似菜品");
+                .hasMessageMatching(".*(未找到相似菜品|过滤后无可推荐菜品).*");
     }
 
     @Test
@@ -207,5 +214,133 @@ class DishMatchingServiceImplTest {
         assertThat(result).extracting(Dish::getName)
                 .contains("炒时蔬")
                 .contains("宫保鸡丁");  // safe for at least one guest (Guest A: 清真)
+    }
+
+    // ------------------------------------------------------------------
+    // Structural ingredient filtering (P0). Keyword matching over
+    // name/tags/description cannot express these cases: 叉烧饭 and 糖醋里脊饭
+    // are pork but carry no meat token (false negative — a safety failure),
+    // while 红烧素鸡 is tofu and 鸡蛋羹配米饭 is egg (false positives).
+    // ------------------------------------------------------------------
+
+    @Test
+    void structuralFilter_charSiuRiceIsPork_vegetarianExcludesIt() {
+        List<Dish> candidates = List.of(
+                dish(1L, "叉烧饭", "粤菜,饱腹,咸甜", "蜜汁叉烧搭配米饭，咸甜适中。", "added-sugar,pork"),
+                dish(2L, "清炒时蔬", "素食", "蔬菜", "")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L, 2L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        UserProfileDTO profile = singleProfile();
+        profile.setConsolidatedDietLifestyles(List.of("素食"));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName)
+                .doesNotContain("叉烧饭")   // keyword rule would have kept it
+                .contains("清炒时蔬");
+    }
+
+    @Test
+    void structuralFilter_sweetAndSourPorkRice_vegetarianExcludesIt() {
+        List<Dish> candidates = List.of(
+                dish(1L, "糖醋里脊饭", "酸甜,下饭", "糖醋里脊外酥里嫩，酸甜可口。", "added-sugar,fried,pork"),
+                dish(2L, "清炒时蔬", "素食", "蔬菜", "")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L, 2L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        UserProfileDTO profile = singleProfile();
+        profile.setConsolidatedDietLifestyles(List.of("素食"));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName).doesNotContain("糖醋里脊饭");
+    }
+
+    @Test
+    void structuralFilter_vegetarianChickenIsTofu_notExcluded() {
+        // 红烧素鸡 contains 鸡 but is a soy product — keyword rule filters it wrongly.
+        List<Dish> candidates = List.of(
+                dish(1L, "红烧素鸡", "素食,豆制品", "素鸡红烧入味，口感接近肉类。", "soy")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        UserProfileDTO profile = singleProfile();
+        profile.setConsolidatedDietLifestyles(List.of("素食"));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName).contains("红烧素鸡");
+    }
+
+    @Test
+    void structuralFilter_peanutOnlyInDescription_isDetected() {
+        List<Dish> candidates = List.of(
+                dish(1L, "红糖冰粉", "小吃,冰粉,解暑", "冰粉搭配红糖和花生碎。", "added-sugar,peanut"),
+                dish(2L, "西瓜汁", "饮品", "新鲜西瓜现榨。", "")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L, 2L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        UserProfileDTO profile = singleProfile();
+        profile.setConsolidatedAllergens(List.of("花生"));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName)
+                .doesNotContain("红糖冰粉")
+                .contains("西瓜汁");
+    }
+
+    @Test
+    void structuralFilter_unlabelledDish_fallsBackToKeywordRule() {
+        // ingredients == null → legacy keyword behaviour must still apply.
+        List<Dish> candidates = List.of(
+                dish(1L, "红烧鸡腿", "荤菜", "鸡腿"),
+                dish(2L, "炒时蔬", "素食", "蔬菜")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L, 2L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        UserProfileDTO profile = singleProfile();
+        profile.setConsolidatedDietLifestyles(List.of("素食"));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName)
+                .doesNotContain("红烧鸡腿")
+                .contains("炒时蔬");
+    }
+
+    @Test
+    void structuralFilter_halalTableWide_usesCuratedTags() {
+        List<Dish> candidates = List.of(
+                dish(1L, "叉烧饭", "粤菜", "蜜汁叉烧搭配米饭。", "added-sugar,pork"),
+                dish(2L, "宫保鸡丁", "辣", "鸡肉,花生", "chicken,peanut,chili")
+        );
+        when(vectorSearchService.searchSimilarDishes(anyString(), anyInt()))
+                .thenReturn(List.of(1L, 2L));
+        when(dishMapper.selectByIds(any())).thenReturn(candidates);
+
+        GuestProfile guestA = new GuestProfile();
+        guestA.setName("顾客A");
+        guestA.setDietLifestyles(List.of("清真"));
+
+        UserProfileDTO profile = new UserProfileDTO();
+        profile.setGuests(List.of(guestA));
+
+        List<Dish> result = service.matchDishes("query", profile, 20);
+
+        assertThat(result).extracting(Dish::getName)
+                .doesNotContain("叉烧饭")
+                .contains("宫保鸡丁");
     }
 }

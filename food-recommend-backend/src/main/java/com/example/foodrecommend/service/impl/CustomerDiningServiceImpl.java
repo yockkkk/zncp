@@ -3,30 +3,43 @@ package com.example.foodrecommend.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse;
+import com.example.foodrecommend.dto.CustomerOrderItemDTO;
+import com.example.foodrecommend.dto.CustomerOrderSubmitRequest;
+import com.example.foodrecommend.dto.CustomerOrderSubmitResponse;
 import com.example.foodrecommend.dto.CustomerRecommendTriggerRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
+import com.example.foodrecommend.dto.CustomerSessionResetRequest;
 import com.example.foodrecommend.dto.CustomerSessionBindRequest;
 import com.example.foodrecommend.dto.CustomerSessionBindResponse;
 import com.example.foodrecommend.dto.CustomerVoiceTextRequest;
 import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
+import com.example.foodrecommend.dto.DishCategoryGroupDTO;
 import com.example.foodrecommend.dto.RecommendRequestDTO;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
 import com.example.foodrecommend.dto.TagInputDTO;
+import com.example.foodrecommend.dto.WaiterOrderDTO;
+import java.util.Collections;
+import java.util.stream.Collectors;
 import com.example.foodrecommend.entity.CustomerGlobalProfile;
 import com.example.foodrecommend.entity.DiningSession;
 import com.example.foodrecommend.entity.DiningSessionMember;
+import com.example.foodrecommend.entity.Dish;
+import com.example.foodrecommend.entity.RecommendationFeedback;
 import com.example.foodrecommend.entity.RecommendationRecord;
 import com.example.foodrecommend.entity.StoreTable;
 import com.example.foodrecommend.mapper.CustomerGlobalProfileMapper;
 import com.example.foodrecommend.mapper.DiningSessionMapper;
 import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
+import com.example.foodrecommend.mapper.RecommendationFeedbackMapper;
 import com.example.foodrecommend.mapper.RecommendationRecordMapper;
 import com.example.foodrecommend.mapper.StoreTableMapper;
 import com.example.foodrecommend.security.PrivacyCryptoService;
 import com.example.foodrecommend.service.CustomerDiningService;
 import com.example.foodrecommend.service.CustomerRateLimitService;
 import com.example.foodrecommend.service.CustomerSessionLockService;
+import com.example.foodrecommend.service.DishService;
 import com.example.foodrecommend.service.RecommendService;
 import com.example.foodrecommend.service.VoiceUnderstandingService;
 import com.example.foodrecommend.service.WaiterNotificationService;
@@ -34,12 +47,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -59,9 +76,12 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
     private final RecommendService recommendService;
     private final WaiterNotificationService waiterNotificationService;
     private final RecommendationRecordMapper recommendationRecordMapper;
+    private final RecommendationFeedbackMapper recommendationFeedbackMapper;
+    private final DishService dishService;
     private final PrivacyCryptoService privacyCryptoService;
     private final CustomerRateLimitService customerRateLimitService;
     private final CustomerSessionLockService customerSessionLockService;
+    private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -92,6 +112,12 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             table.setStatus(1);
             storeTableMapper.updateById(table);
             newSession = true;
+        } else {
+            if (table.getStatus() == null || table.getStatus() != 1 || !session.getId().equals(table.getCurrentSessionId())) {
+                table.setCurrentSessionId(session.getId());
+                table.setStatus(1);
+                storeTableMapper.updateById(table);
+            }
         }
 
         upsertMember(session.getId(), request, newSession ? CREATOR : MEMBER);
@@ -119,18 +145,19 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
     }
 
     @Override
-    @Transactional
     public CustomerVoiceTextResponse collectVoiceText(CustomerVoiceTextRequest request) {
-        DiningSession session = loadActiveSession(request.getSessionId());
+        loadActiveSession(request.getSessionId());
         assertRateLimitAllowed(request.getOpenid());
+        // LLM 调用必须在事务外：单次调用最长 300s，若持有数据库连接会迅速耗尽连接池
+        TagInputDTO parsed = parseVoiceTextForCustomer(request.getVoiceText());
         return customerSessionLockService.executeWithSessionLock(request.getSessionId(),
-                () -> collectVoiceTextWithoutConsumingLimit(loadActiveSession(session.getId()), request));
+                () -> transactionTemplate.execute(status ->
+                        applyParsedTags(loadActiveSession(request.getSessionId()), request, parsed)));
     }
 
     @Override
-    @Transactional
     public CustomerVoiceTextResponse collectVoiceAudio(String sessionId, String openid, MultipartFile file) {
-        DiningSession session = loadActiveSession(sessionId);
+        loadActiveSession(sessionId);
         assertRateLimitAllowed(openid);
         if (file == null || file.isEmpty()) {
             throw new BusinessException("音频文件不能为空");
@@ -139,6 +166,11 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         try {
             text = recommendService.transcribeAudio(file);
         } catch (BusinessException e) {
+            // 空/静音录音（录太短、设备没采到声）paraformer 会报
+            // SUCCESS_WITH_NO_VALID_FRAGMENT——提示顾客重说一次即可，不是系统故障。
+            if (e.getMessage() != null && e.getMessage().contains("SUCCESS_WITH_NO_VALID_FRAGMENT")) {
+                throw new BusinessException("没有听清你说的话，请按住说话重新说一次");
+            }
             throw new BusinessException("语音识别暂时不可用，请改用文字输入或联系服务员协助");
         }
         if (isBlank(text)) {
@@ -148,39 +180,353 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         request.setSessionId(sessionId);
         request.setOpenid(openid);
         request.setVoiceText(text);
+        // 同上：ASR 与 LLM 解析都在事务外完成，事务只覆盖标签合并写入
+        TagInputDTO parsed = parseVoiceTextForCustomer(text);
         return customerSessionLockService.executeWithSessionLock(sessionId,
-                () -> collectVoiceTextWithoutConsumingLimit(loadActiveSession(session.getId()), request));
+                () -> transactionTemplate.execute(status ->
+                        applyParsedTags(loadActiveSession(sessionId), request, parsed)));
     }
 
     @Override
-    @Transactional
     public RecommendWithScriptDTO triggerRecommendation(CustomerRecommendTriggerRequest request) {
         DiningSession session = loadActiveSession(request.getSessionId());
         assertRateLimitAllowed(request.getOpenid());
-        if (isBlank(session.getAccumulatedTagsJson())) {
-            throw new BusinessException("当前餐桌还没有收集到偏好信息");
-        }
-
+        // 零描述也能生成：不强制先收集到标签，画像层会对空标签落默认值
+        // （预算=中等、偏好=营养均衡），保证空描述也能出一版合理推荐。
         RecommendRequestDTO recommendRequest = new RecommendRequestDTO();
         recommendRequest.setTagInputJson(session.getAccumulatedTagsJson());
+        // 推荐链路包含多次串行 LLM 调用，必须在事务外执行
         RecommendWithScriptDTO result = recommendService.recommendByTags(recommendRequest, null, null);
 
-        session.setRecommendationRecordId(result.getRecordId());
-        session.setIsRecommendationReady(1);
-        diningSessionMapper.updateById(session);
+        DiningSession persisted = transactionTemplate.execute(status -> {
+            DiningSession current = loadActiveSession(request.getSessionId());
+            current.setRecommendationRecordId(result.getRecordId());
+            current.setIsRecommendationReady(1);
+            diningSessionMapper.updateById(current);
 
-        if (result.getRecordId() != null) {
-            RecommendationRecord record = recommendationRecordMapper.selectById(result.getRecordId());
+            if (result.getRecordId() != null) {
+                RecommendationRecord record = recommendationRecordMapper.selectById(result.getRecordId());
+                if (record != null) {
+                    record.setStoreId(current.getStoreId());
+                    record.setTableId(current.getTableId());
+                    record.setSessionId(current.getId());
+                    record.setSourceType("CUSTOMER_SELF");
+                    recommendationRecordMapper.updateById(record);
+                }
+            }
+            return current;
+        });
+
+        StoreTable table = storeTableMapper.selectById(persisted.getTableId());
+        waiterNotificationService.publishRecommendationReady(persisted, table, result);
+        return result;
+    }
+
+    @Override
+    public CustomerOrderSubmitResponse submitOrder(CustomerOrderSubmitRequest request) {
+        DiningSession session = loadActiveSession(request.getSessionId());
+        assertSessionMember(session.getId(), request.getOpenid());
+
+        // 点单只做纯数据库校验与库存扣减，不调用 LLM；锁内事务足够快且安全
+        List<CustomerOrderItemDTO> items = customerSessionLockService.executeWithSessionLock(
+                session.getId(),
+                () -> transactionTemplate.execute(status -> persistCustomerOrder(request)));
+
+        BigDecimal total = items.stream()
+                .map(i -> i.getPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        int totalQuantity = items.stream().mapToInt(i -> i.getQuantity()).sum();
+
+        // 事务已提交后再广播给服务员（outbox 行会落库并由调度轮询推送）
+        StoreTable table = storeTableMapper.selectById(session.getTableId());
+        waiterNotificationService.publishCustomerOrder(session, table, session.getRecommendationRecordId(), items);
+
+        CustomerOrderSubmitResponse response = new CustomerOrderSubmitResponse();
+        response.setSessionId(session.getId());
+        response.setRecordId(session.getRecommendationRecordId());
+        response.setItemCount(items.size());
+        response.setTotalQuantity(totalQuantity);
+        response.setTotalAmount(total);
+        response.setItems(items);
+        return response;
+    }
+
+    @Override
+    public CustomerSessionBindResponse resetTags(CustomerSessionResetRequest request) {
+        if (request == null || isBlank(request.getSessionId())) {
+            throw new BusinessException("会话ID不能为空");
+        }
+        assertSessionMember(request.getSessionId(), request.getOpenid());
+
+        return customerSessionLockService.executeWithSessionLock(request.getSessionId(), () ->
+                transactionTemplate.execute(status -> {
+                    DiningSession session = loadActiveSession(request.getSessionId());
+                    session.setAccumulatedTagsJson("{}");
+                    session.setIsRecommendationReady(0);
+                    session.setRecommendationRecordId(null);
+                    diningSessionMapper.updateById(session);
+
+                    StoreTable table = storeTableMapper.selectById(session.getTableId());
+                    CustomerSessionBindResponse response = new CustomerSessionBindResponse();
+                    response.setSessionId(session.getId());
+                    response.setStoreId(session.getStoreId());
+                    response.setTableId(session.getTableId());
+                    response.setTableNumber(table != null ? table.getTableNumber() : null);
+                    response.setNewSession(false);
+                    response.setAccumulatedTags(new TagInputDTO());
+                    response.setMemberCount(countMembers(session.getId()).intValue());
+                    response.setGlobalAvoids(java.util.Collections.emptyList());
+                    response.setGlobalAllergens(java.util.Collections.emptyList());
+                    response.setGlobalDiseases(java.util.Collections.emptyList());
+                    return response;
+                })
+        );
+    }
+
+    /** 事务内：校验菜品、去重合并、原子扣库存、关联反馈。支持自主点餐与加菜。 */
+    private List<CustomerOrderItemDTO> persistCustomerOrder(CustomerOrderSubmitRequest request) {
+        DiningSession current = loadActiveSession(request.getSessionId());
+        Long recordId = current.getRecommendationRecordId();
+
+        if (request.getItems() == null || request.getItems().isEmpty()) {
+            throw new BusinessException("请先勾选要点的菜品");
+        }
+
+        // 相同菜品去重合并份数，防止前端重复行导致重复扣库存
+        java.util.Map<Long, Integer> aggregated = new java.util.LinkedHashMap<>();
+        for (CustomerOrderSubmitRequest.Item item : request.getItems()) {
+            if (item.getDishId() == null) continue;
+            aggregated.merge(item.getDishId(),
+                    item.getQuantity() == null ? 1 : item.getQuantity(), Integer::sum);
+        }
+        if (aggregated.isEmpty()) {
+            throw new BusinessException("请选择有效菜品");
+        }
+
+        // 若有 AI 推荐记录，获取推荐菜品列表以备写入反馈；若无则自动生成主线自主选菜记录
+        Long effectiveRecordId = recordId;
+        Set<Long> aiRecommendedDishIds = new HashSet<>();
+        if (recordId != null) {
+            RecommendationRecord record = recommendationRecordMapper.selectById(recordId);
             if (record != null) {
-                record.setStoreId(session.getStoreId());
-                record.setTableId(session.getTableId());
-                record.setSessionId(session.getId());
-                recommendationRecordMapper.updateById(record);
+                aiRecommendedDishIds = parseDishIds(record.getRecommendedDishIds());
+            }
+        } else {
+            RecommendationRecord menuRecord = new RecommendationRecord();
+            menuRecord.setStoreId(current.getStoreId());
+            menuRecord.setTableId(current.getTableId());
+            menuRecord.setSessionId(current.getId());
+            menuRecord.setSourceType("MENU_SELF");
+            menuRecord.setTagInputJson("{\"mode\":\"自主选菜(主线)\",\"remark\":\"全量菜单自主点单\"}");
+            menuRecord.setRecommendedDishIds(aggregated.keySet().stream().map(String::valueOf).collect(Collectors.joining(",")));
+            menuRecord.setAdopted(1);
+            menuRecord.setCreateTime(LocalDateTime.now());
+            recommendationRecordMapper.insert(menuRecord);
+            effectiveRecordId = menuRecord.getId();
+        }
+
+        List<CustomerOrderItemDTO> out = new ArrayList<>();
+        java.util.List<java.util.Map<String, Object>> resultDishList = new java.util.ArrayList<>();
+
+
+        for (java.util.Map.Entry<Long, Integer> entry : aggregated.entrySet()) {
+            Long dishId = entry.getKey();
+            int qty = entry.getValue();
+            if (qty <= 0) continue;
+
+            Dish dish = dishService.getById(dishId);
+            if (dish == null) {
+                throw new BusinessException("菜品不存在: " + dishId);
+            }
+            if (dish.getStatus() == null || dish.getStatus() != 1) {
+                throw new BusinessException("菜品已下架: " + dish.getName());
+            }
+            if (dish.getStock() == null || dish.getStock() < qty) {
+                throw new BusinessException("菜品【" + dish.getName() + "】库存不足，当前库存: " + (dish.getStock() == null ? 0 : dish.getStock()));
+            }
+
+            // 写入订单反馈与明细记录
+            if (effectiveRecordId != null) {
+                boolean shouldInsertFeedback = recordId == null || aiRecommendedDishIds.contains(dishId);
+                if (shouldInsertFeedback) {
+                    RecommendationFeedback feedback = new RecommendationFeedback();
+                    feedback.setRecordId(effectiveRecordId);
+                    feedback.setWaiterId(null);
+                    feedback.setSourceType(recordId != null ? "CUSTOMER_SELF" : "MENU_SELF");
+                    feedback.setAdoptedDishId(dishId);
+                    feedback.setQuantity(qty);
+                    feedback.setRating(5);
+                    feedback.setNote(recordId != null ? "顾客AI配餐选菜点单" : "顾客自主选菜下单(主线)");
+                    feedback.setStatus("PENDING");
+                    recommendationFeedbackMapper.insert(feedback);
+                }
+            }
+
+            CustomerOrderItemDTO dto = new CustomerOrderItemDTO();
+            dto.setDishId(dishId);
+            dto.setName(dish.getName());
+            dto.setPrice(dish.getPrice());
+            dto.setQuantity(qty);
+            out.add(dto);
+
+            java.util.Map<String, Object> dishItem = new java.util.HashMap<>();
+            dishItem.put("dishId", dishId);
+            dishItem.put("name", dish.getName());
+            dishItem.put("price", dish.getPrice());
+            dishItem.put("quantity", qty);
+            resultDishList.add(dishItem);
+
+        }
+
+        if (recordId == null && effectiveRecordId != null) {
+            try {
+                RecommendationRecord updateMenuRecord = new RecommendationRecord();
+                updateMenuRecord.setId(effectiveRecordId);
+                updateMenuRecord.setResultJson(objectMapper.writeValueAsString(resultDishList));
+                recommendationRecordMapper.updateById(updateMenuRecord);
+            } catch (Exception ignored) {}
+        }
+
+        return out;
+    }
+
+
+    @Override
+    public CustomerDiningSessionStatusResponse getSessionStatus(String sessionId, String openid) {
+        if (isBlank(sessionId)) {
+            throw new BusinessException("会话ID不能为空");
+        }
+        DiningSession session = diningSessionMapper.selectById(sessionId.trim());
+        if (session == null) {
+            throw new BusinessException("就餐会话不存在或已结束");
+        }
+        if (!isBlank(openid)) {
+            assertSessionMember(session.getId(), openid.trim());
+        }
+
+        StoreTable table = storeTableMapper.selectById(session.getTableId());
+        CustomerDiningSessionStatusResponse resp = new CustomerDiningSessionStatusResponse();
+        resp.setSessionId(session.getId());
+        resp.setStoreId(session.getStoreId());
+        resp.setTableId(session.getTableId());
+        resp.setTableNumber(table != null ? table.getTableNumber() : "");
+        resp.setSessionStatus(session.getStatus());
+        resp.setMemberCount(countMembers(session.getId()).intValue());
+
+        TagInputDTO tags = readTags(session.getAccumulatedTagsJson());
+        resp.setAccumulatedTags(tags);
+        resp.setIsRecommendationReady(session.getIsRecommendationReady() != null && session.getIsRecommendationReady() == 1);
+        resp.setRecommendationRecordId(session.getRecommendationRecordId());
+
+        CustomerGlobalProfile globalProfile = !isBlank(openid) ? customerGlobalProfileMapper.selectById(openid.trim()) : null;
+        resp.setGlobalAvoids(splitTags(globalProfile != null ? globalProfile.getAvoidIngredients() : null));
+        resp.setGlobalAllergens(splitTags(globalProfile != null ? globalProfile.getAllergens() : null));
+        resp.setGlobalDiseases(splitTags(globalProfile != null ? globalProfile.getDiseases() : null));
+
+        // 查询该桌的所有点单记录
+        List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(session.getId());
+        resp.setOrders(orders != null ? orders : Collections.emptyList());
+        List<WaiterOrderDTO> activeOrders = (orders != null)
+                ? orders.stream()
+                        .filter(o -> o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus()))
+                        .collect(Collectors.toList())
+                : Collections.emptyList();
+
+        resp.setHasActiveOrders(!activeOrders.isEmpty());
+
+        // 计算消费总额和总份数，以及聚合当前就餐阶段
+        int grandQty = 0;
+        BigDecimal grandTotal = BigDecimal.ZERO;
+        String stage = "ORDERING";
+        String stageDesc = "选菜中";
+
+        for (WaiterOrderDTO o : activeOrders) {
+            if (o.getTotalQuantity() != null) grandQty += o.getTotalQuantity();
+            if (o.getTotalAmount() != null) grandTotal = grandTotal.add(o.getTotalAmount());
+        }
+
+        if ("PAID".equalsIgnoreCase(session.getStatus()) || "COMPLETED".equalsIgnoreCase(session.getStatus())) {
+            stage = "CHECKED_OUT";
+            stageDesc = "已买单";
+        } else if (activeOrders.isEmpty()) {
+            stage = "ORDERING";
+            stageDesc = "选菜中";
+        } else {
+            boolean allServed = activeOrders.stream()
+                    .allMatch(o -> "SERVED".equalsIgnoreCase(o.getStatus()));
+            boolean allPending = activeOrders.stream()
+                    .allMatch(o -> o.getStatus() == null || "PENDING".equalsIgnoreCase(o.getStatus()));
+
+            if (allServed) {
+                stage = "SERVED";
+                stageDesc = "菜品已上齐，请慢用";
+            } else if (allPending) {
+                stage = "PENDING";
+                stageDesc = "已下单·待接单";
+            } else {
+                stage = "COOKING";
+                stageDesc = "就餐中·制作/加菜中";
             }
         }
-        StoreTable table = storeTableMapper.selectById(session.getTableId());
-        waiterNotificationService.publishRecommendationReady(session, table, result);
+
+        resp.setCurrentDiningStage(stage);
+        resp.setCurrentDiningStageDesc(stageDesc);
+        resp.setGrandTotalQuantity(grandQty);
+        resp.setGrandTotalAmount(grandTotal);
+
+        return resp;
+    }
+
+    @Override
+    public List<DishCategoryGroupDTO> getStoreDishesGrouped(Long storeId, String category, String keyword) {
+        LambdaQueryWrapper<Dish> query = new LambdaQueryWrapper<Dish>()
+                .eq(Dish::getStatus, 1)
+                .gt(Dish::getStock, 0);
+
+        if (category != null && !category.trim().isEmpty() && !"全部".equals(category.trim())) {
+            query.eq(Dish::getCategory, category.trim());
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            query.and(q -> q.like(Dish::getName, keyword.trim())
+                    .or().like(Dish::getDescription, keyword.trim())
+                    .or().like(Dish::getTags, keyword.trim()));
+        }
+
+        query.orderByDesc(Dish::getSales).orderByAsc(Dish::getId);
+        List<Dish> allDishes = dishService.list(query);
+        if (allDishes == null || allDishes.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // 按分类分组保持稳定顺序
+        java.util.Map<String, List<Dish>> grouped = new java.util.LinkedHashMap<>();
+        for (Dish d : allDishes) {
+            String cat = d.getCategory() != null && !d.getCategory().trim().isEmpty() ? d.getCategory().trim() : "特色其他";
+            grouped.computeIfAbsent(cat, k -> new ArrayList<>()).add(d);
+        }
+
+        List<DishCategoryGroupDTO> result = new ArrayList<>();
+        // 第一个分类为“全部”
+        result.add(new DishCategoryGroupDTO("全部", allDishes.size(), allDishes));
+        for (java.util.Map.Entry<String, List<Dish>> entry : grouped.entrySet()) {
+            result.add(new DishCategoryGroupDTO(entry.getKey(), entry.getValue().size(), entry.getValue()));
+        }
         return result;
+    }
+
+    private Set<Long> parseDishIds(String csv) {
+        Set<Long> ids = new HashSet<>();
+        if (isBlank(csv)) {
+            return ids;
+        }
+        for (String part : csv.split(",")) {
+            try {
+                ids.add(Long.parseLong(part.trim()));
+            } catch (NumberFormatException ignored) {
+                // 非法 id 忽略
+            }
+        }
+        return ids;
     }
 
     @Override
@@ -194,8 +540,33 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             throw new BusinessException("table not found for session");
         }
 
-        session.setStatus(PAID);
-        diningSessionMapper.updateById(session);
+        // 校验菜品是否全部上齐：必须等所有有效批次的菜品全部上齐（SERVED）后才允许结账，保证金额、营业额与实收统一对账
+        if (waiterNotificationService != null) {
+            List<WaiterOrderDTO> sessionOrders = waiterNotificationService.listOrdersBySessionId(session.getId());
+            if (sessionOrders != null && !sessionOrders.isEmpty()) {
+                List<WaiterOrderDTO> activeOrders = sessionOrders.stream()
+                        .filter(o -> o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus()))
+                        .toList();
+                if (!activeOrders.isEmpty()) {
+                    boolean hasUnserved = activeOrders.stream()
+                            .anyMatch(o -> !"SERVED".equalsIgnoreCase(o.getStatus()));
+                    if (hasUnserved) {
+                        throw new BusinessException("尚有后厨制作中或待接单的菜品，请等待全部上齐后再发起结账，以便核对最终账目！");
+                    }
+                }
+            }
+        }
+
+        // 带状态断言的更新：并发重复结账时只有一方能把 ACTIVE 改成 PAID，
+
+        // 另一方影响 0 行并收到明确提示，避免两次都返回"结账成功"。
+        int updated = diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
+                .eq("id", session.getId())
+                .eq("status", ACTIVE)
+                .set("status", PAID));
+        if (updated != 1) {
+            throw new BusinessException("该餐桌已结账");
+        }
 
         storeTableMapper.update(null, new UpdateWrapper<StoreTable>()
                 .eq("id", table.getId())
@@ -211,10 +582,14 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         return response;
     }
 
-    private CustomerVoiceTextResponse collectVoiceTextWithoutConsumingLimit(
+    /**
+     * 将已解析好的标签合并进会话。
+     * 调用方负责在事务外完成 LLM 解析，这里只做纯数据库读改写。
+     */
+    private CustomerVoiceTextResponse applyParsedTags(
             DiningSession session,
-            CustomerVoiceTextRequest request) {
-        TagInputDTO parsed = parseVoiceTextForCustomer(request.getVoiceText());
+            CustomerVoiceTextRequest request,
+            TagInputDTO parsed) {
         if (parsed == null) {
             throw new BusinessException("语音偏好解析失败，请重试或手动选择标签");
         }
@@ -276,6 +651,21 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                 .eq(DiningSessionMember::getSessionId, sessionId)
                 .eq(DiningSessionMember::getOpenid, request.getOpenid()));
         if (count != null && count > 0) {
+            if (!isBlank(request.getPhone()) || !isBlank(request.getNickName()) || !isBlank(request.getAvatarUrl())) {
+                DiningSessionMember updateEntity = new DiningSessionMember();
+                if (!isBlank(request.getPhone())) {
+                    updateEntity.setPhone(privacyCryptoService.encryptNullable(request.getPhone()));
+                }
+                if (!isBlank(request.getNickName())) {
+                    updateEntity.setNickName(request.getNickName());
+                }
+                if (!isBlank(request.getAvatarUrl())) {
+                    updateEntity.setAvatarUrl(request.getAvatarUrl());
+                }
+                diningSessionMemberMapper.update(updateEntity, new LambdaQueryWrapper<DiningSessionMember>()
+                        .eq(DiningSessionMember::getSessionId, sessionId)
+                        .eq(DiningSessionMember::getOpenid, request.getOpenid()));
+            }
             return;
         }
         DiningSessionMember member = new DiningSessionMember();

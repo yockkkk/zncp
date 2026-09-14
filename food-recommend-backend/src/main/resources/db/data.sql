@@ -256,3 +256,27 @@ JSON 输出：', 'voice', 1);
 INSERT INTO sys_user (username, password, real_name, role, status) VALUES
 ('admin', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '系统管理员', 'OWNER', 1),
 ('waiter', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员阿强', 'WAITER', 1);
+
+-- 初始门店
+INSERT INTO store (id, merchant_id, name, address, phone, status) VALUES
+(1, 1, '智味AI餐厅（总店）', '科技园区智味大厦A座1楼', '010-88888888', 1);
+
+-- 初始桌位
+INSERT INTO store_table (id, store_id, table_number, qr_code_url, status) VALUES
+(1, 1, 'A01', '', 0),
+(2, 1, 'A02', '', 0),
+(3, 1, 'A03', '', 0),
+(4, 1, 'A04', '', 0),
+(5, 1, 'A05', '', 0),
+(6, 1, 'A06', '', 0),
+(7, 1, 'V01', '', 0);
+
+-- 初始化所有基础菜品向量状态为已就绪
+UPDATE dish SET vector_status = 1;
+
+-- 初始异常清台演示日志
+INSERT INTO abnormal_table_clear_log (id, store_id, table_id, table_number, waiter_id, waiter_name, reason, remark, unpaid_amount, created_at) VALUES
+(1, 1, 2, 'A02', 2, '服务员阿强', '顾客跑单/漏买单', '顾客同行人员趁高峰期分批离座未结账', 128.00, '2026-09-12 20:15:00'),
+(2, 1, 4, 'A04', 2, '服务员阿强', '系统测试/误占用', '测试桌码绑定与点单流程，手动释放占用', 0.00, '2026-09-13 10:30:00');
+
+

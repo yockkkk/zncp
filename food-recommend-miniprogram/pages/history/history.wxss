@@ -374,3 +374,136 @@
   line-height: 1.4;
   margin: 0;
 }
+
+/* ===== 顶部业务线切换 Tab ===== */
+.tab-header {
+  display: flex;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 8px rgba(160, 175, 195, 0.1);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.tab-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  transition: all 0.2s ease;
+}
+
+.tab-btn.active {
+  background: #409eff;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(64, 158, 255, 0.25);
+}
+
+.tab-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+}
+
+.tab-btn:not(.active) .tab-badge {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.tab-badge.secondary {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* ===== 堂食点单服务卡片 ===== */
+.order-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(160, 175, 195, 0.08);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.order-table {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-right: 8px;
+}
+
+.order-time {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.order-dishes {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.order-dish-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.dish-name {
+  color: #334155;
+  font-weight: 500;
+  flex: 1;
+}
+
+.dish-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dish-price {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.dish-qty {
+  font-weight: 700;
+  color: #409eff;
+  min-width: 32px;
+  text-align: right;
+}
+
+.order-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.order-total-highlight {
+  font-size: 14px;
+  font-weight: 700;
+  color: #dd6b20;
+}
+

@@ -15,9 +15,9 @@
         text-color="#a0a4b8"
         active-text-color="#fff"
       >
-        <el-menu-item index="/waiter/recommend">
-          <el-icon><MagicStick /></el-icon>
-          <span>智能推荐</span>
+        <el-menu-item index="/waiter/orders">
+          <el-icon><Bell /></el-icon>
+          <span>点单中心</span>
         </el-menu-item>
         <el-menu-item index="/waiter/history">
           <el-icon><Clock /></el-icon>
@@ -44,11 +44,15 @@
         </el-menu-item>
         <el-menu-item index="/owner/records">
           <el-icon><Document /></el-icon>
-          <span>推荐记录</span>
+          <span>点单与推荐记录</span>
         </el-menu-item>
         <el-menu-item index="/owner/staff">
           <el-icon><User /></el-icon>
           <span>员工管理</span>
+        </el-menu-item>
+        <el-menu-item index="/owner/tables">
+          <el-icon><Grid /></el-icon>
+          <span>桌台与桌码</span>
         </el-menu-item>
       </el-menu>
 
@@ -83,12 +87,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import {
   DishDot,
+  Bell,
   MagicStick,
   Food,
   Clock,
   TrendCharts,
   Document,
-  User
+  User,
+  Grid
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { ROLE_LABELS } from '../utils/roles'

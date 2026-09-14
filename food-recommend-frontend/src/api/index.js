@@ -21,6 +21,9 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+// 401 去重：并发请求同时过期时只提示一次、只跳转一次
+let handlingUnauthorized = false
+
 // 响应拦截器
 api.interceptors.response.use(
   (res) => {
@@ -32,16 +35,25 @@ api.interceptors.response.use(
   },
   (err) => {
     if (err.response?.status === 401) {
-      ElMessage.error('登录已过期，请重新登录')
-      try {
-        const auth = useAuthStore()
-        auth.logout()
-      } catch (e) {
-        /* ignore */
+      if (!handlingUnauthorized) {
+        handlingUnauthorized = true
+        ElMessage.error('登录已过期，请重新登录')
+        try {
+          const auth = useAuthStore()
+          auth.logout()
+        } catch (e) {
+          /* ignore */
+        }
+        // 已经在登录页就不再跳转，否则会自我循环
+        if (window.location.pathname !== '/login') {
+          const redirect = encodeURIComponent(
+            window.location.pathname + window.location.search
+          )
+          window.location.href = `/login?redirect=${redirect}`
+        } else {
+          handlingUnauthorized = false
+        }
       }
-      setTimeout(() => {
-        window.location.href = '/login'
-      }, 1000)
     } else if (err.response?.status === 403) {
       ElMessage.error('权限不足，无法访问该资源')
     } else {
@@ -53,3 +65,27 @@ api.interceptors.response.use(
 )
 
 export default api
+
+export const getWaiterOrders = (params) => api.get('/waiter/orders', { params })
+export const updateWaiterOrderStatus = (id, status) => api.put(`/waiter/orders/${id}/status`, { status })
+
+export const getTables = (params) => api.get('/owner/tables', { params })
+export const getTable = (id) => api.get(`/owner/tables/${id}`)
+export const createTable = (data) => api.post('/owner/tables', data)
+export const updateTable = (id, data) => api.put(`/owner/tables/${id}`, data)
+export const deleteTable = (id) => api.delete(`/owner/tables/${id}`)
+export const resetTable = (id) => api.post(`/owner/tables/${id}/reset`)
+export const initDefaultTables = (params) => api.post('/owner/tables/init-default', null, { params })
+export const getStores = () => api.get('/owner/tables/stores')
+export const getAbnormalClearLogs = (params) => api.get('/owner/tables/abnormal-clear/logs', { params })
+export const getAbnormalClearSummary = (params) => api.get('/owner/tables/abnormal-clear/summary', { params })
+export const abnormalClearTable = (id, data) => api.post(`/owner/tables/${id}/abnormal-clear`, data)
+
+// 推荐记录相关接口
+export const getOwnerRecommendations = (params) => api.get('/owner/analytics/recommendations', { params })
+export const getOwnerRecordDetail = (id) => api.get(`/owner/analytics/recommendations/${id}`)
+
+// 菜品向量重建相关接口
+export const batchRebuildDishVectors = () => api.post('/owner/dishes/vector/batch-rebuild')
+export const rebuildDishVector = (id) => api.post(`/owner/dishes/${id}/vector/rebuild`)
+

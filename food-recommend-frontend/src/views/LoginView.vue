@@ -61,23 +61,8 @@
           <p class="form-subtitle">登录您的账号以继续</p>
         </div>
 
-        <!-- 登录方式切换 -->
-        <div class="login-tabs">
-          <div
-            class="tab-item"
-            :class="{ active: loginMode === 'password' }"
-            @click="switchMode('password')"
-          >
-            密码登录
-          </div>
-          <div class="tab-item" :class="{ active: loginMode === 'sms' }" @click="switchMode('sms')">
-            验证码登录
-          </div>
-        </div>
-
         <!-- 密码登录表单 -->
         <el-form
-          v-if="loginMode === 'password'"
           ref="pwdFormRef"
           :model="pwdForm"
           :rules="pwdRules"
@@ -119,59 +104,7 @@
           </el-form-item>
         </el-form>
 
-        <!-- 验证码登录表单 -->
-        <el-form
-          v-if="loginMode === 'sms'"
-          ref="smsFormRef"
-          :model="smsForm"
-          :rules="smsRules"
-          size="large"
-        >
-          <el-form-item prop="phone">
-            <el-input
-              v-model="smsForm.phone"
-              placeholder="请输入手机号"
-              :prefix-icon="Phone"
-              clearable
-            />
-          </el-form-item>
-          <el-form-item prop="code">
-            <div class="sms-row">
-              <el-input
-                v-model="smsForm.code"
-                placeholder="请输入验证码"
-                :prefix-icon="Message"
-                class="sms-input"
-              />
-              <el-button
-                type="primary"
-                :disabled="codeCountdown > 0"
-                class="sms-btn"
-                plain
-                @click="sendCode"
-              >
-                {{ codeCountdown > 0 ? codeCountdown + 's' : '获取验证码' }}
-              </el-button>
-            </div>
-          </el-form-item>
-          <el-form-item>
-            <SmartCaptcha ref="captchaRef2" @verify="onCaptchaVerify" />
-          </el-form-item>
-          <el-form-item>
-            <el-button
-              type="primary"
-              :loading="loading"
-              :disabled="!captchaOk"
-              class="submit-btn"
-              @click="handleSmsLogin"
-              >登 录</el-button
-            >
-          </el-form-item>
-        </el-form>
-
-        <div class="form-footer">
-          <span>测试账号：admin / admin123</span>
-        </div>
+        <div class="form-footer"></div>
       </div>
     </div>
   </div>
@@ -179,21 +112,20 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Phone, Message } from '@element-plus/icons-vue'
+import { User, Lock } from '@element-plus/icons-vue'
 import SmartCaptcha from '../components/SmartCaptcha.vue'
 import api from '../api'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
 const loading = ref(false)
-const loginMode = ref('password')
 const captchaOk = ref(false)
 const captchaRef = ref(null)
-const captchaRef2 = ref(null)
 
 // 密码登录表单
 const pwdForm = reactive({ username: '', password: '' })
@@ -202,40 +134,8 @@ const pwdRules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
-// 短信登录表单
-const smsForm = reactive({ phone: '', code: '' })
-const smsRules = {
-  phone: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }
-  ],
-  code: [{ required: true, message: '请输入验证码', trigger: 'blur' }]
-}
-const codeCountdown = ref(0)
-
-function switchMode(mode) {
-  loginMode.value = mode
-  captchaOk.value = false
-  if (captchaRef.value) captchaRef.value.reset()
-  if (captchaRef2.value) captchaRef2.value.reset()
-}
-
 function onCaptchaVerify(passed) {
   captchaOk.value = passed
-}
-
-function sendCode() {
-  if (!smsForm.phone || !/^1[3-9]\d{9}$/.test(smsForm.phone)) {
-    ElMessage.warning('请先输入正确的手机号')
-    return
-  }
-  // 模拟发送验证码
-  ElMessage.success('验证码已发送（演示模式，请输入 888888）')
-  codeCountdown.value = 60
-  const timer = setInterval(() => {
-    codeCountdown.value--
-    if (codeCountdown.value <= 0) clearInterval(timer)
-  }, 1000)
 }
 
 async function handlePwdLogin() {
@@ -250,38 +150,31 @@ async function handlePwdLogin() {
   await doLogin(pwdForm.username, pwdForm.password)
 }
 
-async function handleSmsLogin() {
-  if (!smsForm.phone || !smsForm.code) {
-    ElMessage.warning('请输入手机号和验证码')
-    return
-  }
-  if (!captchaOk.value) {
-    ElMessage.warning('请先完成滑块验证')
-    return
-  }
-  if (smsForm.code !== '888888') {
-    ElMessage.error('验证码错误（演示模式请输入 888888）')
-    return
-  }
-  // 短信登录：用固定测试账号
-  await doLogin('admin', 'admin123')
-}
-
 async function doLogin(username, password) {
   loading.value = true
   try {
     const res = await api.post('/auth/login', { username, password })
     auth.setAuth(res.data.token, res.data)
     ElMessage.success('登录成功，欢迎回来！')
-    router.push(auth.getDefaultPath())
+    router.push(resolveRedirect())
   } catch (e) {
     // 登录失败：重置验证码
     captchaOk.value = false
     if (captchaRef.value) captchaRef.value.reset()
-    if (captchaRef2.value) captchaRef2.value.reset()
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * 只接受站内绝对路径，拒绝 //evil.com、http(s):// 等开放重定向。
+ */
+function resolveRedirect() {
+  const target = route.query.redirect
+  if (typeof target === 'string' && /^\/[^/\\]/.test(target) && target !== '/login') {
+    return target
+  }
+  return auth.getDefaultPath()
 }
 </script>
 
@@ -392,37 +285,6 @@ async function doLogin(username, password) {
   margin: 0;
 }
 
-/* 登录方式切换 */
-.login-tabs {
-  display: flex;
-  border-bottom: 2px solid #eceff4;
-  margin-bottom: 28px;
-}
-.tab-item {
-  flex: 1;
-  text-align: center;
-  padding: 12px 0;
-  font-size: 14px;
-  color: #909399;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.3s;
-}
-.tab-item.active {
-  color: #409eff;
-  font-weight: 600;
-}
-.tab-item.active::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 20%;
-  right: 20%;
-  height: 2px;
-  background: #409eff;
-  border-radius: 1px;
-}
-
 /* 表单 */
 .submit-btn {
   width: 100%;
@@ -430,19 +292,6 @@ async function doLogin(username, password) {
   font-size: 16px;
   letter-spacing: 4px;
   border-radius: 8px;
-}
-
-.sms-row {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-.sms-input {
-  flex: 1;
-}
-.sms-btn {
-  width: 110px;
-  flex-shrink: 0;
 }
 
 .form-footer {

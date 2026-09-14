@@ -2,11 +2,77 @@
   <div class="records-page">
     <div class="toolbar">
       <div class="toolbar-left">
-        <h2 class="page-title">全部推荐记录</h2>
-        <span class="hint">点击行查看推荐溯源详情</span>
+        <h2 class="page-title">全渠道点单与推荐溯源中心</h2>
+        <span class="hint">以顾客扫码自主选菜为主线，AI智能配餐为辅助推荐线</span>
       </div>
-      <el-button :loading="loading" @click="fetchRecords">刷新</el-button>
+      <el-button :icon="Refresh" :loading="loading" @click="fetchRecords">刷新</el-button>
     </div>
+
+    <!-- 顶部导航 Tabs：聚焦顾客自主选菜主线与AI智能推荐辅助线 -->
+    <el-tabs v-model="activeTab" class="records-tabs" type="card" @tab-change="handleTabChange">
+      <el-tab-pane label="📖 顾客自主选菜 (主线)" name="MENU_SELF" />
+      <el-tab-pane label="✨ AI智能配餐 (辅助线)" name="CUSTOMER_SELF" />
+      <el-tab-pane label="📑 全部记录" name="ALL" />
+    </el-tabs>
+
+    <!-- 多维筛选表单 -->
+    <el-card class="filter-card" shadow="never">
+      <el-form :inline="true" :model="filters" class="filter-form">
+        <el-form-item v-if="activeTab === 'ALL'" label="来源类型">
+          <el-select v-model="filters.sourceType" placeholder="全部来源" clearable style="width: 210px">
+            <el-option label="📖 顾客自主选菜 (主线)" value="MENU_SELF" />
+            <el-option label="✨ AI智能配餐 (辅助线)" value="CUSTOMER_SELF" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="桌号">
+          <el-select v-model="filters.tableId" placeholder="全部桌台" clearable filterable style="width: 130px">
+            <el-option
+              v-for="t in tables"
+              :key="t.id"
+              :label="t.tableNumber + ' 号桌'"
+              :value="t.id"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="就餐会话">
+          <el-input
+            v-model="filters.sessionId"
+            placeholder="输入 Session ID"
+            clearable
+            style="width: 170px"
+          />
+        </el-form-item>
+
+        <el-form-item label="采纳状态">
+          <el-select v-model="filters.adopted" placeholder="全部" clearable style="width: 110px">
+            <el-option label="已采纳" :value="1" />
+            <el-option label="未采纳" :value="0" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item label="日期范围">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            style="width: 240px"
+            @change="handleDateRangeChange"
+          />
+        </el-form-item>
+
+        <el-form-item>
+          <el-button type="primary" :icon="Search" :loading="loading" @click="handleQuery">查询</el-button>
+          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 数据表格 -->
     <el-table
       v-loading="loading"
       :data="records"
@@ -16,20 +82,71 @@
       style="width: 100%; cursor: pointer"
       @row-click="openDetail"
     >
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column label="服务员" width="120">
-        <template #default="{ row }">{{ waiterName(row.waiterId) }}</template>
+      <el-table-column prop="id" label="ID" width="70" align="center" />
+      <el-table-column label="来源类型" width="180">
+        <template #default="{ row }">
+          <el-tag
+            v-if="row.sourceType === 'MENU_SELF'"
+            type="success"
+            effect="dark"
+            size="small"
+          >
+            📖 顾客自主选菜 (主线)
+          </el-tag>
+          <el-tag
+            v-else-if="row.sourceType === 'CUSTOMER_SELF'"
+            type="primary"
+            effect="dark"
+            size="small"
+          >
+            ✨ AI智能配餐 (辅助)
+          </el-tag>
+          <el-tag
+            v-else
+            type="info"
+            effect="plain"
+            size="small"
+          >
+            历史记录
+          </el-tag>
+        </template>
       </el-table-column>
-      <el-table-column label="标签输入" min-width="180">
+      <el-table-column label="就餐顾客" min-width="150">
+        <template #default="{ row }">
+          <div v-if="row.customerName || row.customerPhone">
+            <div style="font-weight: 600">{{ row.customerName || '顾客' }}</div>
+            <div class="text-muted" style="font-size: 12px">{{ row.customerPhone || '-' }}</div>
+          </div>
+          <span v-else class="text-muted">堂食顾客</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="桌号" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="row.tableNumber" size="small" type="success" effect="light">
+            {{ row.tableNumber }}
+          </el-tag>
+          <span v-else-if="row.tableId" class="text-secondary">#{{ row.tableId }}</span>
+          <span v-else class="text-muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="就餐会话" min-width="150">
+        <template #default="{ row }">
+          <el-tooltip v-if="row.sessionId" :content="row.sessionId" placement="top">
+            <span class="session-text">{{ row.sessionId.substring(0, 14) }}...</span>
+          </el-tooltip>
+          <span v-else class="text-muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="画像/标签输入" min-width="170">
         <template #default="{ row }">
           <span class="tag-json">{{ formatTags(row.tagInputJson) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="推荐菜品" min-width="180">
+      <el-table-column label="推荐菜品" min-width="190">
         <template #default="{ row }">
           <div v-if="parseDishNames(row.resultJson).length" class="dish-tags">
             <el-tag
-              v-for="d in parseDishNames(row.resultJson).slice(0, 5)"
+              v-for="d in parseDishNames(row.resultJson).slice(0, 4)"
               :key="d.name"
               size="small"
               :type="isAdoptedDish(row, d.dishId) ? 'success' : 'warning'"
@@ -50,22 +167,76 @@
           <el-tag v-else type="info" size="small">未采纳</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="服务员/接单人" width="120">
+        <template #default="{ row }">
+          <span v-if="row.waiterId">{{ waiterName(row.waiterId) }}</span>
+          <el-tag v-else-if="row.sourceType === 'CUSTOMER_SELF'" type="warning" size="small">待接单</el-tag>
+          <span v-else class="text-muted">-</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="createTime" label="时间" width="160" />
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" type="primary" text @click.stop="openDetail(row)">
+            查看详情
+          </el-button>
+        </template>
+      </el-table-column>
     </el-table>
 
     <!-- ====== 详情弹窗 ====== -->
     <el-dialog
       v-model="drawerVisible"
       :title="'推荐详情 #' + (detail?.id || '')"
-      width="800px"
+      width="820px"
       top="5vh"
       destroy-on-close
     >
       <template v-if="detail">
+        <!-- 基础元数据条 -->
+        <div class="meta-strip">
+          <div class="meta-item">
+            <span class="meta-label">来源类型：</span>
+            <el-tag
+              :type="detail.sourceType === 'MENU_SELF' ? 'success' : (detail.sourceType === 'CUSTOMER_SELF' ? 'primary' : 'info')"
+              size="small"
+              effect="dark"
+            >
+              {{
+                detail.sourceType === 'MENU_SELF'
+                  ? '📖 顾客自主选菜 (主线)'
+                  : (detail.sourceType === 'CUSTOMER_SELF' ? '✨ AI智能配餐 (辅助线)' : '历史记录')
+              }}
+            </el-tag>
+          </div>
+          <div class="meta-item" v-if="detail.customerName || detail.customerPhone">
+            <span class="meta-label">就餐顾客：</span>
+            <span class="meta-val font-bold">{{ detail.customerName || '顾客' }} ({{ detail.customerPhone || '-' }})</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">桌位号：</span>
+            <el-tag size="small" type="success">
+              {{ detail.tableNumber || (detail.tableId ? '#' + detail.tableId : '未绑定桌位') }}
+            </el-tag>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">就餐会话：</span>
+            <span class="meta-val font-mono">{{ detail.sessionId || '-' }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">经手/接单人：</span>
+            <span class="meta-val">{{ detail.waiterId ? waiterName(detail.waiterId) : (detail.sourceType === 'MENU_SELF' ? '顾客自主点单' : '系统自动推荐') }}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">生成时间：</span>
+            <span class="meta-val">{{ formatTime(detail.createTime) }}</span>
+          </div>
+        </div>
+
         <div class="detail-grid">
           <div class="detail-left">
             <div class="trace-section">
-              <h4 class="sec-title">顾客画像</h4>
+              <h4 class="sec-title">顾客画像分析</h4>
               <el-descriptions :column="2" border size="small">
                 <el-descriptions-item label="用餐场景">{{
                   profileField('diningScene')
@@ -168,7 +339,7 @@
                 <el-timeline-item
                   v-for="fb in detail.feedbacks"
                   :key="fb.id"
-                  :timestamp="fb.createTime || '-'"
+                  :timestamp="formatTime(fb.createTime)"
                   type="success"
                   placement="top"
                 >
@@ -181,7 +352,7 @@
 
           <div class="detail-right">
             <h4 class="sec-title">
-              推荐菜品
+              推荐菜品清单
               <el-tag
                 v-if="getAdoptedCount(detail) > 0"
                 type="success"
@@ -203,11 +374,11 @@
                   :type="dish.score >= 85 ? 'danger' : dish.score >= 70 ? 'warning' : 'info'"
                   size="small"
                 >
-                  {{ dish.score ?? '-' }}分
+                  匹配度 {{ dish.score ?? '-' }}分
                 </el-tag>
                 <el-tag size="small">¥{{ dish.price ?? '-' }}</el-tag>
                 <el-tag v-if="isAdoptedDish(detail, dish.dishId)" type="success" size="small">
-                  已采纳{{ getAdoptedQuantity(detail, dish.dishId) }}份
+                  已采纳 {{ getAdoptedQuantity(detail, dish.dishId) }} 份
                 </el-tag>
               </div>
               <div class="dd-reason">{{ dish.reason || '暂无推荐理由' }}</div>
@@ -226,14 +397,72 @@
 </template>
 
 <script setup>
-import { ref, onActivated } from 'vue'
-import api from '../api'
+import { ref, reactive, onMounted, onActivated } from 'vue'
+import { Search, Refresh } from '@element-plus/icons-vue'
+import api, { getOwnerRecommendations, getOwnerRecordDetail, getTables } from '../api'
 
 const loading = ref(false)
 const records = ref([])
+const tables = ref([])
 const waiterMap = ref({})
 const drawerVisible = ref(false)
 const detail = ref(null)
+
+// 导航 Tab：默认选中自主选菜主线
+const activeTab = ref('MENU_SELF')
+
+// 过滤表单字段
+const filters = reactive({
+  sourceType: 'MENU_SELF',
+  tableId: null,
+  sessionId: '',
+  adopted: null,
+  startDate: '',
+  endDate: ''
+})
+const dateRange = ref([])
+
+function handleTabChange(tabName) {
+  if (tabName === 'MENU_SELF') {
+    filters.sourceType = 'MENU_SELF'
+  } else if (tabName === 'CUSTOMER_SELF') {
+    filters.sourceType = 'CUSTOMER_SELF'
+  } else {
+    filters.sourceType = ''
+  }
+  fetchRecords()
+}
+
+function handleDateRangeChange(val) {
+  if (val && val.length === 2) {
+    filters.startDate = val[0]
+    filters.endDate = val[1]
+  } else {
+    filters.startDate = ''
+    filters.endDate = ''
+  }
+}
+
+function handleQuery() {
+  fetchRecords()
+}
+
+function handleReset() {
+  filters.tableId = null
+  filters.sessionId = ''
+  filters.adopted = null
+  filters.startDate = ''
+  filters.endDate = ''
+  dateRange.value = []
+  if (activeTab.value === 'MENU_SELF') {
+    filters.sourceType = 'MENU_SELF'
+  } else if (activeTab.value === 'CUSTOMER_SELF') {
+    filters.sourceType = 'CUSTOMER_SELF'
+  } else {
+    filters.sourceType = ''
+  }
+  fetchRecords()
+}
 
 function formatTags(json) {
   try {
@@ -284,11 +513,29 @@ function waiterName(id) {
   return waiterMap.value[id] || `#${id}`
 }
 
+async function fetchTables() {
+  try {
+    const res = await getTables()
+    tables.value = res.data || []
+  } catch (e) {
+    /* handled */
+  }
+}
+
 async function fetchRecords() {
   loading.value = true
   try {
+    const params = {
+      sourceType: activeTab.value === 'ALL' ? (filters.sourceType || undefined) : activeTab.value,
+      tableId: filters.tableId || undefined,
+      sessionId: filters.sessionId ? filters.sessionId.trim() : undefined,
+      adopted: filters.adopted !== null && filters.adopted !== '' ? filters.adopted : undefined,
+      startDate: filters.startDate || undefined,
+      endDate: filters.endDate || undefined
+    }
+
     const [recRes, staffRes] = await Promise.all([
-      api.get('/owner/records'),
+      getOwnerRecommendations(params),
       api.get('/owner/staff')
     ])
     records.value = recRes.data || []
@@ -305,7 +552,7 @@ async function fetchRecords() {
 
 async function openDetail(row) {
   try {
-    const res = await api.get(`/owner/records/${row.id}`)
+    const res = await getOwnerRecordDetail(row.id)
     detail.value = res.data
     drawerVisible.value = true
   } catch (e) {
@@ -367,7 +614,19 @@ function getGuestsList(row) {
   }
 }
 
-onActivated(fetchRecords)
+function formatTime(val) {
+  if (!val) return '-'
+  return val.replace('T', ' ').substring(0, 19)
+}
+
+onMounted(() => {
+  fetchTables()
+  fetchRecords()
+})
+
+onActivated(() => {
+  fetchRecords()
+})
 </script>
 
 <style scoped>
@@ -394,6 +653,16 @@ onActivated(fetchRecords)
   color: #909399;
   font-size: 13px;
 }
+.records-tabs {
+  margin-bottom: 16px;
+}
+.filter-card {
+  margin-bottom: 16px;
+  background-color: #fafbfc;
+}
+.filter-form {
+  margin-bottom: -18px;
+}
 .tag-json {
   font-size: 12px;
   color: #606266;
@@ -402,6 +671,47 @@ onActivated(fetchRecords)
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+.session-text {
+  font-family: monospace;
+  font-size: 12px;
+  color: #409eff;
+}
+.text-secondary {
+  color: #909399;
+  font-size: 13px;
+}
+.text-muted {
+  color: #c0c4cc;
+  font-size: 13px;
+}
+.font-mono {
+  font-family: monospace;
+}
+
+/* 详情弹窗元数据条 */
+.meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 12px 16px;
+  background: #f4f6f8;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  align-items: center;
+}
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.meta-label {
+  color: #606266;
+  font-weight: 500;
+}
+.meta-val {
+  color: #303133;
 }
 
 .trace-section {
@@ -419,7 +729,7 @@ onActivated(fetchRecords)
 }
 .detail-grid {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 340px 1fr;
   gap: 24px;
 }
 .detail-dish-card {

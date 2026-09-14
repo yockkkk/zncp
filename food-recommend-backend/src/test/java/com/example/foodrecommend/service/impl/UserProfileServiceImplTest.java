@@ -147,4 +147,39 @@ class UserProfileServiceImplTest {
         assertThat(profile.getHistoryDescription()).contains("新顾客");
         assertThat(profile.getHistoryTastes()).isEmpty();
     }
+
+    /**
+     * 回归：顾客只说了忌口、没提预算时 budgetLevel 为 null。
+     * 修复前 mapBudgetToLevel 对 null 做 switch 直接 NPE，导致推荐主流程 500。
+     */
+    @Test
+    void singleGuest_nullBudgetLevel_defaultsToMediumWithoutNpe() {
+        TagInputDTO tags = new TagInputDTO();
+        tags.setPeopleCount("1");
+        tags.setAvoidIngredients(List.of("花生"));
+        // budgetLevel 故意不设置
+
+        UserProfileDTO profile = service.buildProfile(tags, null);
+
+        assertThat(profile).isNotNull();
+        assertThat(profile.getEstimatedConsumptionLevel()).isEqualTo("中等");
+    }
+
+    /** 回归：多人桌路径同样会走 mapBudgetToLevel(null)。 */
+    @Test
+    void multiGuest_nullBudgetLevel_defaultsToMediumWithoutNpe() {
+        GuestProfile guest = new GuestProfile();
+        guest.setName("顾客A");
+        guest.setAllergens(List.of("海鲜"));
+
+        TagInputDTO tags = new TagInputDTO();
+        tags.setGuests(List.of(guest));
+        // budgetLevel 故意不设置
+
+        UserProfileDTO profile = service.buildProfile(tags, null);
+
+        assertThat(profile).isNotNull();
+        assertThat(profile.getEstimatedConsumptionLevel()).isEqualTo("中等");
+        assertThat(profile.getConsolidatedAllergens()).contains("海鲜");
+    }
 }

@@ -20,10 +20,16 @@ const routes = [
     meta: { role: 'WAITER' },
     children: [
       {
+        path: 'orders',
+        name: 'waiter-orders',
+        component: () => import('../views/WaiterOrdersView.vue'),
+        meta: { title: '点单中心', role: 'WAITER' }
+      },
+      {
         path: 'recommend',
         name: 'waiter-recommend',
         component: () => import('../views/WaiterRecommendView.vue'),
-        meta: { title: '智能推荐', role: 'WAITER' }
+        meta: { title: '智能推荐（兜底）', role: 'WAITER' }
       },
       {
         path: 'history',
@@ -62,6 +68,12 @@ const routes = [
         name: 'owner-staff',
         component: () => import('../views/StaffManageView.vue'),
         meta: { title: '员工管理', role: 'OWNER' }
+      },
+      {
+        path: 'tables',
+        name: 'owner-tables',
+        component: () => import('../views/TableManageView.vue'),
+        meta: { title: '桌台与桌码', role: 'OWNER' }
       }
     ]
   },

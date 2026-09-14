@@ -13,6 +13,9 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 public class PrivacyCryptoService {
 
@@ -69,7 +72,8 @@ public class PrivacyCryptoService {
             cipher.init(Cipher.DECRYPT_MODE, keySpec, new GCMParameterSpec(TAG_BITS, iv));
             return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            throw new BusinessException("敏感信息解密失败");
+            log.warn("敏感信息解密失败，返回降级原始内容: {}", e.getMessage());
+            return value;
         }
     }
 

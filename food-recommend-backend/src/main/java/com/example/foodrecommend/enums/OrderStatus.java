@@ -1,0 +1,58 @@
+package com.example.foodrecommend.enums;
+
+import com.example.foodrecommend.common.BusinessException;
+
+/**
+ * 订单生命周期状态枚举
+ * 严格三状态流转：PENDING -> CONFIRMED -> SERVED，以及 PENDING/CONFIRMED -> CANCELLED
+ */
+public enum OrderStatus {
+    PENDING,
+    CONFIRMED,
+    SERVED,
+    CANCELLED;
+
+    public static OrderStatus fromString(String status) {
+        if (status == null || status.trim().isEmpty()) {
+            throw new BusinessException("订单状态不能为空");
+        }
+        try {
+            return OrderStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException("不支持的订单状态: " + status);
+        }
+    }
+
+    public static void validateTransition(String currentStatus, String targetStatus) {
+        OrderStatus current = fromString(currentStatus);
+        OrderStatus target = fromString(targetStatus);
+        validateTransition(current, target);
+    }
+
+    public static void validateTransition(OrderStatus current, OrderStatus target) {
+        if (current == null || target == null) {
+            throw new BusinessException("订单状态不能为空");
+        }
+        if (current == target) {
+            throw new BusinessException("非法状态流转: 从 " + current.name() + " 到 " + target.name());
+        }
+
+        boolean valid = false;
+        switch (current) {
+            case PENDING:
+                valid = (target == CONFIRMED || target == CANCELLED);
+                break;
+            case CONFIRMED:
+                valid = (target == SERVED || target == CANCELLED);
+                break;
+            case SERVED:
+            case CANCELLED:
+                valid = false;
+                break;
+        }
+
+        if (!valid) {
+            throw new BusinessException("非法状态流转: 从 " + current.name() + " 到 " + target.name());
+        }
+    }
+}

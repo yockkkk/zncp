@@ -10,4 +10,6 @@ public class CustomerSessionCheckoutRequest {
 
     @NotBlank
     private String openid;
+
+    private String paymentMethod;
 }

@@ -40,6 +40,7 @@ class SecurityConfigTest {
     @MockBean private com.example.foodrecommend.mapper.StoreTableMapper storeTableMapper;
     @MockBean private com.example.foodrecommend.mapper.UserMapper userMapper;
     @MockBean private com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
+    @MockBean private com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
 
     @BeforeEach
     void configureFilterCallThrough() throws Exception {

@@ -4,7 +4,7 @@
   "main": "app.js",
   "type": "module",
   "scripts": {
-    "test": "node utils/waiterSocket.test.cjs && node utils/customerIdentity.test.cjs && node pages/dining/dining.test.cjs",
+    "test": "node utils/waiterSocket.test.cjs && node utils/customerIdentity.test.cjs && node pages/dining/dining.test.cjs && node pages/index/index.test.cjs",
     "lint": "eslint . --ext .js --max-warnings 0"
   },
   "keywords": [],

@@ -56,6 +56,7 @@ public class WaiterRecommendController {
     private final VoiceUnderstandingService voiceUnderstandingService;
     private final UserService userService;
     private final CustomerProfileLearningService customerProfileLearningService;
+    private final com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
 
     /**
      * 查看可推荐菜品列表（只显示上架 + 有库存 + 向量已生成的）
@@ -294,6 +295,9 @@ public class WaiterRecommendController {
                 new LambdaQueryWrapper<RecommendationFeedback>()
                         .eq(RecommendationFeedback::getWaiterId, principal.getUserId())
                         .isNotNull(RecommendationFeedback::getAdoptedDishId)
+                        .and(w -> w.isNull(RecommendationFeedback::getStatus)
+                                   .or()
+                                   .notIn(RecommendationFeedback::getStatus, java.util.List.of("CANCELLED", "PENDING")))
         );
         List<Dish> allDishes = dishService.listAll();
         java.util.Map<Long, java.math.BigDecimal> dishPriceMap = new java.util.HashMap<>();
@@ -331,5 +335,31 @@ public class WaiterRecommendController {
 
         User updated = userService.updateProfile(principal.getUserId(), realName, phone);
         return Result.success("更新成功", updated);
+    }
+
+    /**
+     * 获取点单中心通知/点单列表（包含历史与实时点单）
+     */
+    @Operation(summary = "点单中心列表", description = "获取本店各桌顾客提交的点单列表，支持按状态过滤")
+    @GetMapping("/orders")
+    public Result<List<com.example.foodrecommend.dto.WaiterOrderDTO>> listOrders(
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "storeId", required = false) Long storeId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        return Result.success(waiterNotificationService.listOrders(targetStoreId, status, 50));
+    }
+
+    /**
+     * 更新点单处理状态（接单、完成上菜）
+     */
+    @Operation(summary = "更新点单状态", description = "服务员确认接单/完成上菜")
+    @PutMapping("/orders/{id}/status")
+    public Result<com.example.foodrecommend.dto.WaiterOrderDTO> updateOrderStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody com.example.foodrecommend.dto.WaiterOrderStatusUpdateRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return Result.success("状态更新成功",
+                waiterNotificationService.updateOrderStatus(id, request.getStatus(), principal != null ? principal.getUserId() : null));
     }
 }

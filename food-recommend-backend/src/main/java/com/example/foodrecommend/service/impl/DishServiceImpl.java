@@ -147,6 +147,26 @@ public class DishServiceImpl extends ServiceImpl<DishMapper, Dish> implements Di
         return newStock;
     }
 
+    @Override
+    public int restoreStock(Long id, int quantity) {
+        if (quantity <= 0) {
+            Dish dish = getById(id);
+            return dish != null && dish.getStock() != null ? dish.getStock() : 0;
+        }
+        Dish dish = getById(id);
+        if (dish == null) {
+            throw new BusinessException("菜品不存在");
+        }
+        int rows = baseMapper.restoreStock(id, quantity);
+        if (rows == 0) {
+            throw new BusinessException("库存回补失败");
+        }
+        Dish updated = getById(id);
+        int newStock = updated != null && updated.getStock() != null ? updated.getStock() : (dish.getStock() + quantity);
+        log.info("菜品 {} 回补库存 {}，当前库存 {}", id, quantity, newStock);
+        return newStock;
+    }
+
     private void syncVector(Dish dish) {
         try {
             vectorSearchService.initCollection();

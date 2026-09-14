@@ -20,25 +20,30 @@ mybatis-plus:
 
 # AI 模型配置
 ai:
+  # Agent 1 场景感知 / 顾客画像：需要图片输入（image_url）。
+  # DeepSeek 官方 API 目前未开放视觉能力，故视觉槽位使用阿里 DashScope 的
+  # qwen-vl-max（同为 OpenAI 兼容接口，image_url 格式与现有代码一致）。
   vision:
-    api-key: ${MIMO_API_KEY:}
-    base-url: https://token-plan-cn.xiaomimimo.com/v1
-    model: mimo-v2-omni
+    api-key: ${DASHSCOPE_API_KEY:}
+    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    model: qwen-vl-max
     max-tokens: 1500
   embedding:
     api-key: ${DASHSCOPE_API_KEY:}
     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     model: text-embedding-v3
     dimensions: 1024
+  # Agent 4 智能排序：纯文本推理，使用 DeepSeek V4 Pro
   rerank:
-    api-key: ${MIMO_API_KEY:}
-    base-url: https://token-plan-cn.xiaomimimo.com/v1
-    model: mimo-v2.5-pro
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: https://api.deepseek.com
+    model: deepseek-v4-pro
     max-tokens: 4096
+  # Agent 0 语音理解 / Agent 5 话术生成：纯文本，使用 DeepSeek V4 Pro
   script:
-    api-key: ${MIMO_API_KEY:}
-    base-url: https://token-plan-cn.xiaomimimo.com/v1
-    model: mimo-v2.5-pro
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: https://api.deepseek.com
+    model: deepseek-v4-pro
     max-tokens: 1500
 
 # Qdrant 向量数据库配置
@@ -47,9 +52,12 @@ qdrant:
   port: ${QDRANT_PORT:6333}
   collection-name: dish_vector_collection
 
-# OSS 配置
+# OSS 配置。
+# enabled=false 时图片存本地，uploadFile 返回 ${upload.base-url}/xxx.jpg，
+# 该地址（默认 localhost:8080）在公网不可达。视觉模型走 image_url 直传，
+# 需由模型服务端拉取图片，因此图片推荐链路必须 enabled=true 并填好下面四项。
 oss:
-  enabled: false
+  enabled: ${OSS_ENABLED:false}
   endpoint: ${OSS_ENDPOINT:oss-cn-beijing.aliyuncs.com}
   access-key-id: ${OSS_ACCESS_KEY_ID:}
   access-key-secret: ${OSS_ACCESS_KEY_SECRET:}
@@ -59,6 +67,14 @@ oss:
 upload:
   local-path: ./uploads
   base-url: http://localhost:8080/uploads
+
+# 出网 HTTP 代理。默认关闭；仅本机开发需要翻墙访问模型 API 时置为 true。
+# 生产/容器环境保持 false，否则会把请求指向不存在的本机代理端口。
+http:
+  proxy:
+    enabled: ${HTTP_PROXY_ENABLED:false}
+    host: ${HTTP_PROXY_HOST:127.0.0.1}
+    port: ${HTTP_PROXY_PORT:10808}
 
 # JWT 配置
 jwt:

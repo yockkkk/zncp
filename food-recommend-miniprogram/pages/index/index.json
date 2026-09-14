@@ -1,4 +1,6 @@
 {
   "usingComponents": {},
-  "navigationBarTitleText": "语音推荐"
+  "navigationBarTitleText": "点单中心",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
 }

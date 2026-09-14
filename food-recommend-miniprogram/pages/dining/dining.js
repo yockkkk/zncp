@@ -2,65 +2,539 @@ const api = require('../../utils/api')
 const config = require('../../config')
 const customerIdentity = require('../../utils/customerIdentity')
 
+function parseQueryString(qs) {
+  const result = {}
+  if (!qs) return result
+  const clean = qs.replace(/^[?#]/, '')
+  const pairs = clean.split('&')
+  for (const pair of pairs) {
+    if (!pair) continue
+    const idx = pair.indexOf('=')
+    if (idx > -1) {
+      const key = decodeURIComponent(pair.substring(0, idx)).trim()
+      const val = decodeURIComponent(pair.substring(idx + 1)).trim()
+      result[key] = val
+    } else {
+      result[decodeURIComponent(pair).trim()] = ''
+    }
+  }
+  return result
+}
+
+function extractDiningParams(options) {
+  if (!options || typeof options !== 'object') {
+    return { storeId: '', tableId: '' }
+  }
+  let storeId = options.storeId !== undefined ? options.storeId : (options.store_id !== undefined ? options.store_id : '')
+  let tableId = options.tableId !== undefined ? options.tableId : (options.table_id !== undefined ? options.table_id : '')
+
+  // 1. 微信普通二维码 (options.q)
+  if (options.q && typeof options.q === 'string') {
+    try {
+      const decodedUrl = decodeURIComponent(options.q)
+      const qIndex = decodedUrl.indexOf('?')
+      const qs = qIndex > -1 ? decodedUrl.substring(qIndex + 1) : (decodedUrl.includes('=') ? decodedUrl : '')
+      if (qs) {
+        const parsed = parseQueryString(qs)
+        if (!storeId && (parsed.storeId || parsed.store_id || parsed.s)) {
+          storeId = parsed.storeId || parsed.store_id || parsed.s || ''
+        }
+        if (!tableId && (parsed.tableId || parsed.table_id || parsed.t)) {
+          tableId = parsed.tableId || parsed.table_id || parsed.t || ''
+        }
+      }
+    } catch (e) {
+      // malformed URI
+    }
+  }
+
+  // 2. 微信小程序码 (options.scene)
+  if (options.scene && typeof options.scene === 'string') {
+    try {
+      const decodedScene = decodeURIComponent(options.scene)
+      const parsed = parseQueryString(decodedScene)
+      if (!storeId && (parsed.storeId || parsed.store_id || parsed.s)) {
+        storeId = parsed.storeId || parsed.store_id || parsed.s || ''
+      }
+      if (!tableId && (parsed.tableId || parsed.table_id || parsed.t)) {
+        tableId = parsed.tableId || parsed.table_id || parsed.t || ''
+      }
+
+      if ((!storeId || !tableId) && decodedScene.includes('_')) {
+        const parts = decodedScene.split('_')
+        if (parts.length >= 2) {
+          if (!storeId) storeId = parts[0]
+          if (!tableId) tableId = parts[1]
+        }
+      }
+    } catch (e) {
+      // malformed URI
+    }
+  }
+
+  return {
+    storeId: storeId !== undefined ? storeId : '',
+    tableId: tableId !== undefined ? tableId : ''
+  }
+}
+
 Page({
   data: {
+    // 桌台与会话状态
     storeId: '',
     tableId: '',
     tableNumber: '',
     sessionId: '',
-    memberCount: 0,
+    memberCount: 1,
     openid: '',
     unionid: '',
-    privacyAccepted: false,
+    privacyAccepted: true,
+
+    // 当前主选项卡: 'menu' (自主点菜) | 'ai' (AI 智能配餐) | 'order' (我的桌单)
+    activeTab: 'menu',
+
+    // ===== 1. 自主点菜 (Line 1) =====
+    categories: [],
+    currentCategoryIndex: 0,
+    currentDishes: [],
+    menuLoading: false,
+
+    // 统一购物车: dishId -> { dishId, name, price, quantity, imageUrl }
+    cart: {},
+    cartList: [],
+    cartCount: 0,
+    cartTotal: '0.00',
+    cartPopupVisible: false,
+
+    // ===== 2. AI 智能配餐 (Line 2) =====
     voiceText: '',
     listening: false,
     voiceSupported: true,
     submitting: false,
     generating: false,
-    checkingOut: false,
-    checkedOut: false,
     recommendationReady: false,
     accumulatedTags: {},
     globalAvoids: [],
     globalAllergens: [],
     globalDiseases: [],
     hasTags: false,
-    result: null
+    result: null,
+
+    // ===== 3. 我的桌单 (Line 3) =====
+    orders: [],
+    hasActiveOrders: false,
+    diningStage: 'ORDERING', // ORDERING | PENDING | COOKING | SERVED | CHECKED_OUT
+    diningStageDesc: '选菜中',
+    grandTotalQuantity: 0,
+    grandTotalAmount: '0.00',
+    orderLoading: false,
+
+    // ===== 顾客结账状态 =====
+    checkoutModalVisible: false,
+    checkoutPayMethod: 'wx', // 'wx' | 'cash'
+    checkoutSubmitting: false,
+    billItemList: [],
+
+    // ===== 顾客留资与身份登记 =====
+    customerName: '',
+    customerPhone: '',
+    customerPhoneMasked: '',
+    dinerCount: 1,
+    profileModalVisible: false,
+    inputName: '',
+    inputPhone: '',
+    inputCount: 1
   },
 
   async onLoad(options) {
-    const storeId = options.storeId || ''
-    const tableId = options.tableId || ''
-    this.setData({ storeId, tableId })
+    this._isMounted = true
+    this._isVisible = true
+    this._isDestroyed = false
+
+    const cachedProfile = customerIdentity.getCustomerProfile() || {}
+    const isProfileComplete = customerIdentity.isCustomerProfileComplete(cachedProfile)
+    const phone = cachedProfile.phone || ''
+    const masked = phone.length === 11 ? (phone.slice(0, 3) + '****' + phone.slice(7)) : ''
+    this.setData({
+      customerName: cachedProfile.name || '',
+      customerPhone: phone,
+      customerPhoneMasked: masked,
+      dinerCount: cachedProfile.dinerCount || 1,
+      inputName: cachedProfile.name || '',
+      inputPhone: phone,
+      inputCount: cachedProfile.dinerCount || 1,
+      profileModalVisible: !isProfileComplete
+    })
+
+    const { storeId, tableId } = extractDiningParams(options)
     if (!storeId || !tableId) {
+      this.setData({ storeId: '', tableId: '' })
       wx.showToast({ title: '桌码参数缺失', icon: 'none' })
       return
     }
+
+    this.setData({ storeId, tableId })
+    wx.setStorageSync('active_dining_session', { storeId, tableId })
+
     const identity = await customerIdentity.resolveCustomerIdentity()
+    if (this._isDestroyed) return
+
     this.setData({
       openid: identity.openid,
-      unionid: identity.unionid || ''
+      unionid: identity.unionid || '',
+      privacyAccepted: true
     })
-    if (wx.getStorageSync('customerPrivacyAccepted') === true) {
-      this.setData({ privacyAccepted: true })
-      this.bindTable()
-    }
+
+    await this.bindTable()
+    if (this._isDestroyed) return
+
+    this.fetchMenuDishes()
     this.initRecorder()
   },
 
+  onShow() {
+    this._isVisible = true
+    // 隐藏默认的微信首页图标，杜绝用户误触跳转到服务员工作台引发 403 卡死
+    if (wx.hideHomeButton) {
+      wx.hideHomeButton()
+    }
+
+    if (this.data.sessionId && !this._isDestroyed) {
+      this.loadSessionStatus(true)
+      this.startStatusPolling()
+    }
+  },
+
+  onHide() {
+    this._isVisible = false
+    this.stopStatusPolling()
+  },
+
   onUnload() {
+    this._isVisible = false
+    this._isDestroyed = true
+    this._isMounted = false
+    this.stopStatusPolling()
     if (this.recorder) {
       try { this.recorder.stop() } catch (e) {}
       this.recorder = null
     }
   },
 
+  // ===== 状态实时轮询 =====
+  startStatusPolling() {
+    this.stopStatusPolling()
+    if (this._isDestroyed || !this._isVisible) return
+    this._statusTimer = setInterval(() => {
+      if (this._isDestroyed || !this._isVisible) {
+        this.stopStatusPolling()
+        return
+      }
+      if (this.data.sessionId) {
+        this.loadSessionStatus(false)
+      }
+    }, 6000)
+  },
+
+  stopStatusPolling() {
+    if (this._statusTimer) {
+      clearInterval(this._statusTimer)
+      this._statusTimer = null
+    }
+  },
+
+  // ===== 餐桌绑定与会话状态同步 =====
+  async bindTable() {
+    try {
+      const cachedProfile = customerIdentity.getCustomerProfile() || {}
+      const phone = cachedProfile.phone || this.data.customerPhone || ''
+      const nickName = cachedProfile.name || this.data.customerName || ''
+      const res = await api.post('/customer/session/bind', {
+        storeId: Number(this.data.storeId),
+        tableId: Number(this.data.tableId),
+        openid: this.data.openid,
+        unionid: this.data.unionid,
+        phone,
+        nickName,
+        privacyAccepted: true,
+        consentVersion: 'mvp-2026-06'
+      })
+      if (this._isDestroyed) return
+
+      const tags = res.accumulatedTags || {}
+      this.setData({
+        sessionId: res.sessionId,
+        tableNumber: res.tableNumber || ('#' + this.data.tableId),
+        memberCount: res.memberCount || 1,
+        accumulatedTags: tags,
+        globalAvoids: res.globalAvoids || [],
+        globalAllergens: res.globalAllergens || [],
+        globalDiseases: res.globalDiseases || [],
+        hasTags: this.hasAnyTags(tags)
+      })
+
+      // 绑定成功后立即拉取该桌的就餐与订单进展
+      await this.loadSessionStatus(true)
+      if (this._isDestroyed || !this._isVisible) return
+      this.startStatusPolling()
+    } catch (err) {
+      if (this._isDestroyed) return
+      console.error('绑定餐桌失败:', err)
+      wx.showToast({ title: err.message || '绑定餐桌失败', icon: 'none' })
+    }
+  },
+
+  // 查询当前桌台会话就餐与订单聚合状态
+  async loadSessionStatus(showLoading = false) {
+    if (!this.data.sessionId || this._isDestroyed) return
+    if (showLoading) this.setData({ orderLoading: true })
+
+    try {
+      const statusRes = await api.get(`/customer/session/status?sessionId=${this.data.sessionId}&openid=${this.data.openid}`)
+      if (this._isDestroyed) return
+      if (statusRes) {
+        const hasOrders = !!(statusRes.orders && statusRes.orders.length > 0)
+        const grandTotal = statusRes.grandTotalAmount != null ? Number(statusRes.grandTotalAmount).toFixed(2) : '0.00'
+
+        this.setData({
+          tableNumber: statusRes.tableNumber || this.data.tableNumber,
+          memberCount: statusRes.memberCount || this.data.memberCount,
+          orders: statusRes.orders || [],
+          hasActiveOrders: hasOrders,
+          diningStage: statusRes.currentDiningStage || 'ORDERING',
+          diningStageDesc: statusRes.currentDiningStageDesc || '选菜中',
+          grandTotalQuantity: statusRes.grandTotalQuantity || 0,
+          grandTotalAmount: grandTotal,
+          accumulatedTags: statusRes.accumulatedTags || this.data.accumulatedTags,
+          globalAvoids: statusRes.globalAvoids || this.data.globalAvoids,
+          globalAllergens: statusRes.globalAllergens || this.data.globalAllergens,
+          globalDiseases: statusRes.globalDiseases || this.data.globalDiseases,
+          hasTags: this.hasAnyTags(statusRes.accumulatedTags)
+        })
+      }
+    } catch (err) {
+      if (!this._isDestroyed) {
+        console.warn('获取餐桌就餐状态失败:', err)
+      }
+    } finally {
+      if (showLoading && !this._isDestroyed) this.setData({ orderLoading: false })
+    }
+  },
+
+  // ===== 顶部 Tab 切换 =====
+  switchTab(e) {
+    const tab = (e.currentTarget && e.currentTarget.dataset.tab) || 'menu'
+    this.setData({
+      activeTab: tab,
+      cartPopupVisible: false
+    })
+    if (tab === 'order') {
+      this.loadSessionStatus(true)
+    }
+  },
+
+  // ===== 顶部导航与角色解耦动作 =====
+  onExitTable() {
+    wx.showActionSheet({
+      itemList: ['手动输入桌号', '扫码换桌', '退出清桌'],
+      success: (res) => {
+        if (res.tapIndex === 0) {
+          // 1. 手动输入桌号 (避免在 PC/IDE 环境直接唤起本地文件选择框)
+          wx.showModal({
+            title: '手动切换桌号',
+            editable: true,
+            placeholderText: '请输入桌号，如 A01~A06 或 V01',
+            confirmText: '确认切换',
+            success: (modalRes) => {
+              if (modalRes.confirm) {
+                const input = (modalRes.content || '').trim().toUpperCase()
+                const TABLE_MAP = {
+                  'A01': 1, 'A1': 1, '1': 1,
+                  'A02': 2, 'A2': 2, '2': 2,
+                  'A03': 3, 'A3': 3, '3': 3,
+                  'A04': 4, 'A4': 4, '4': 4,
+                  'A05': 5, 'A5': 5, '5': 5,
+                  'A06': 6, 'A6': 6, '6': 6,
+                  'V01': 7, 'V1': 7, '7': 7
+                }
+                const targetTableId = TABLE_MAP[input] || (/^\d+$/.test(input) ? Number(input) : null)
+                if (!targetTableId) {
+                  wx.showToast({ title: '桌号无效，请输入 A01-A06 或 V01', icon: 'none' })
+                  return
+                }
+                this.stopStatusPolling()
+                this.setData({
+                  tableId: String(targetTableId),
+                  sessionId: '',
+                  orders: [],
+                  hasActiveOrders: false,
+                  diningStage: 'ORDERING',
+                  diningStageDesc: '选菜中'
+                })
+                wx.setStorageSync('active_dining_session', {
+                  storeId: this.data.storeId,
+                  tableId: String(targetTableId)
+                })
+                this.bindTable()
+                wx.showToast({ title: `已切换至桌号 ${input}`, icon: 'success' })
+              }
+            }
+          })
+        } else if (res.tapIndex === 1) {
+          // 2. 扫码换桌
+          wx.scanCode({
+            success: (scanRes) => {
+              if (this._isDestroyed) return
+              if (scanRes.path) {
+                wx.reLaunch({ url: '/' + scanRes.path })
+              }
+            },
+            fail: (err) => {
+              console.warn('扫码换桌取消或失败:', err)
+            }
+          })
+        } else if (res.tapIndex === 2) {
+          // 3. 退出清桌
+          wx.showModal({
+            title: '退出清桌确认',
+            content: '确定要退出当前餐桌就餐会话吗？退出后将清除本桌本地缓存。',
+            confirmText: '退出就餐',
+            confirmColor: '#e02020',
+            success: (clearRes) => {
+              if (clearRes.confirm) {
+                this.stopStatusPolling()
+                wx.removeStorageSync('active_dining_session')
+                this.setData({
+                  sessionId: '',
+                  tableId: '',
+                  tableNumber: '',
+                  orders: [],
+                  hasActiveOrders: false,
+                  diningStage: 'ORDERING',
+                  diningStageDesc: '选菜中',
+                  grandTotalQuantity: 0,
+                  grandTotalAmount: '0.00'
+                })
+                wx.showToast({ title: '已退出当前餐桌', icon: 'success' })
+              }
+            }
+          })
+        }
+      }
+    })
+  },
+
+  goWaiterEntry() {
+    wx.navigateTo({ url: '/pages/login/login?mode=waiter' })
+  },
+
+  callWaiterService() {
+    wx.showToast({
+      title: `🔔 已呼叫服务员 (${this.data.tableNumber})`,
+      icon: 'success',
+      duration: 2500
+    })
+  },
+
+  // ===== 1. 自主点菜 (Line 1) 逻辑 =====
+  async fetchMenuDishes() {
+    if (!api || typeof api.get !== 'function') return
+    this.setData({ menuLoading: true })
+    try {
+      const res = await api.get(`/customer/session/dishes?storeId=${this.data.storeId}`)
+      if (Array.isArray(res) && res.length > 0) {
+        this.setData({
+          categories: res,
+          currentCategoryIndex: 0,
+          currentDishes: res[0].dishes || []
+        })
+      }
+    } catch (err) {
+      console.error('加载菜单失败:', err)
+      wx.showToast({ title: '加载菜单失败', icon: 'none' })
+    } finally {
+      this.setData({ menuLoading: false })
+    }
+  },
+
+  selectCategory(e) {
+    const idx = Number(e.currentTarget.dataset.index) || 0
+    const cat = this.data.categories[idx]
+    this.setData({
+      currentCategoryIndex: idx,
+      currentDishes: (cat && cat.dishes) || []
+    })
+  },
+
+  // 购物车数量操作
+  addToCart(e) {
+    const dish = e.currentTarget.dataset.dish
+    if (!dish || !dish.id) return
+    this.updateCartItem(dish, 1)
+  },
+
+  decFromCart(e) {
+    const dish = e.currentTarget.dataset.dish
+    if (!dish || !dish.id) return
+    this.updateCartItem(dish, -1)
+  },
+
+  updateCartItem(dish, delta) {
+    const cart = { ...this.data.cart }
+    const id = String(dish.id)
+    const cur = cart[id] ? cart[id].quantity : 0
+    const next = cur + delta
+
+    if (next <= 0) {
+      delete cart[id]
+    } else {
+      cart[id] = {
+        dishId: dish.id,
+        name: dish.name,
+        price: Number(dish.price || 0),
+        imageUrl: dish.imageUrl || '',
+        quantity: Math.min(next, dish.stock || 99)
+      }
+    }
+
+    this.recalculateCart(cart)
+  },
+
+  recalculateCart(cart) {
+    const cartList = Object.values(cart).filter(item => item.quantity > 0)
+    const cartCount = cartList.reduce((sum, item) => sum + item.quantity, 0)
+    const totalNum = cartList.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+    const cartTotal = totalNum.toFixed(2)
+
+    this.setData({
+      cart,
+      cartList,
+      cartCount,
+      cartTotal,
+      cartPopupVisible: cartCount > 0 ? this.data.cartPopupVisible : false
+    })
+  },
+
+  toggleCartPopup() {
+    if (this.data.cartCount === 0) return
+    this.setData({ cartPopupVisible: !this.data.cartPopupVisible })
+  },
+
+  clearCart() {
+    this.recalculateCart({})
+  },
+
+  // ===== 2. AI 智能配餐 (Line 2) 逻辑 =====
   initRecorder() {
     if (!wx.getRecorderManager) {
       this.setData({ voiceSupported: false })
       return
     }
     this.recorder = wx.getRecorderManager()
+    if (!this.recorder || !this.recorder.onStop) {
+      this.setData({ voiceSupported: false })
+      return
+    }
     this.recorder.onStop((res) => {
       this.setData({ listening: false })
       if (!res || res.duration < 1000) {
@@ -70,59 +544,19 @@ Page({
       this.uploadVoiceAudio(res.tempFilePath)
     })
     this.recorder.onError((err) => {
-      console.error('顾客录音失败:', err)
+      console.error('录音错误:', err)
       this.setData({ listening: false })
       wx.showToast({ title: '录音失败', icon: 'none' })
     })
   },
 
-  acceptPrivacy() {
-    wx.setStorageSync('customerPrivacyAccepted', true)
-    this.setData({ privacyAccepted: true })
-    this.bindTable()
-  },
-
-  async bindTable() {
-    try {
-      wx.showLoading({ title: '绑定餐桌...' })
-      const res = await api.post('/customer/session/bind', {
-        storeId: Number(this.data.storeId),
-        tableId: Number(this.data.tableId),
-        openid: this.data.openid,
-        unionid: this.data.unionid,
-        privacyAccepted: true,
-        consentVersion: 'mvp-2026-06'
-      })
-      const tags = res.accumulatedTags || {}
-      this.setData({
-        sessionId: res.sessionId,
-        tableNumber: res.tableNumber,
-        memberCount: res.memberCount || 1,
-        accumulatedTags: tags,
-        globalAvoids: res.globalAvoids || [],
-        globalAllergens: res.globalAllergens || [],
-        globalDiseases: res.globalDiseases || [],
-        hasTags: this.hasAnyTags(tags),
-        checkedOut: false
-      })
-    } catch (err) {
-      wx.showToast({ title: err.message || '绑定失败', icon: 'none' })
-    } finally {
-      wx.hideLoading()
-    }
-  },
-
-  onVoiceInput(e) {
-    this.setData({ voiceText: e.detail.value })
-  },
-
-  clearVoice() {
-    this.setData({ voiceText: '' })
-  },
-
   startRecord() {
     if (!this.recorder || !this.data.sessionId) {
       wx.showToast({ title: '请先绑定餐桌', icon: 'none' })
+      return
+    }
+    if (this.data.generating) {
+      wx.showToast({ title: 'AI 正在生成，请稍候', icon: 'none' })
       return
     }
     wx.getSetting({
@@ -132,9 +566,7 @@ Page({
             title: '需要录音权限',
             content: '请在设置中开启录音权限后继续使用。',
             confirmText: '去设置',
-            success: (r) => {
-              if (r.confirm) wx.openSetting()
-            }
+            success: (r) => { if (r.confirm) wx.openSetting() }
           })
           return
         }
@@ -179,9 +611,7 @@ Page({
         sessionId: this.data.sessionId,
         openid: this.data.openid
       },
-      header: {
-        'Bypass-Tunnel-Reminder': 'true'
-      },
+      header: { 'Bypass-Tunnel-Reminder': 'true' },
       timeout: 120000,
       success: (res) => {
         try {
@@ -192,12 +622,12 @@ Page({
           this.applyVoiceResponse(data.data)
           wx.showToast({ title: '已识别偏好', icon: 'success' })
         } catch (e) {
-          wx.showToast({ title: e.message || '识别结果异常', icon: 'none' })
+          wx.showToast({ title: e.message || '识别异常', icon: 'none' })
         }
       },
       fail: (err) => {
-        console.error('顾客语音上传失败:', err)
-        wx.showToast({ title: '语音上传失败，可改用文字输入', icon: 'none' })
+        console.error('语音上传失败:', err)
+        wx.showToast({ title: '语音识别失败，可直接文字输入', icon: 'none' })
       },
       complete: () => {
         wx.hideLoading()
@@ -206,7 +636,16 @@ Page({
     })
   },
 
+  onVoiceInput(e) {
+    this.setData({ voiceText: e.detail.value })
+  },
+
+  clearVoice() {
+    this.setData({ voiceText: '' })
+  },
+
   async submitVoiceText() {
+    if (this.data.generating) return
     if (!this.data.voiceText.trim()) {
       wx.showToast({ title: '请先输入偏好', icon: 'none' })
       return
@@ -237,51 +676,140 @@ Page({
     })
   },
 
+  resetPreferences() {
+    if (this.data.generating) return
+    wx.showModal({
+      title: '清空偏好重置',
+      content: '确定要清空本桌已收录的口味、忌口等偏好并重新录入吗？',
+      confirmText: '清空重置',
+      confirmColor: '#e02020',
+      success: async (mRes) => {
+        if (!mRes.confirm) return
+        wx.showLoading({ title: '正在清空...' })
+        try {
+          const res = await api.post('/customer/session/tags/reset', {
+            sessionId: this.data.sessionId,
+            openid: this.data.openid
+          })
+          const tags = (res && res.accumulatedTags) || {}
+          this.setData({
+            accumulatedTags: tags,
+            hasTags: false,
+            recommendationReady: false,
+            voiceText: '',
+            result: null
+          })
+          wx.showToast({ title: '偏好已清空', icon: 'success' })
+        } catch (err) {
+          wx.showToast({ title: err.message || '重置失败', icon: 'none' })
+        } finally {
+          wx.hideLoading()
+        }
+      }
+    })
+  },
+
   async triggerRecommend() {
+    if (this.data.generating) return
     this.setData({ generating: true })
     try {
       const result = await api.post('/customer/session/recommend/trigger', {
         sessionId: this.data.sessionId,
         openid: this.data.openid
       })
-      this.setData({ result })
-      wx.showToast({ title: '菜单已生成', icon: 'success' })
+      this.setData({
+        result,
+        recommendationReady: true
+      })
+      wx.showToast({ title: 'AI 菜单已生成！', icon: 'success' })
     } catch (err) {
-      wx.showToast({ title: err.message || '生成失败', icon: 'none' })
+      wx.showModal({
+        title: '推荐提示',
+        content: (err.message || '生成失败') + '。您可以直接重新生成，或清空偏好后重新录入。',
+        confirmText: '清空重录',
+        cancelText: '知道了',
+        success: (m) => { if (m.confirm) this.resetPreferences() }
+      })
     } finally {
       this.setData({ generating: false })
     }
   },
 
-  async checkoutSession() {
-    if (!this.data.sessionId) {
-      wx.showToast({ title: '当前没有进行中的用餐', icon: 'none' })
+  // 采纳 AI 推荐菜品：直接加进统一购物车！
+  adoptAiDish(e) {
+    const dish = e.currentTarget.dataset.dish
+    if (!dish) return
+    this.updateCartItem({
+      id: dish.dishId,
+      name: dish.name,
+      price: dish.price,
+      stock: 99
+    }, 1)
+    wx.showToast({ title: `已加入点单: ${dish.name}`, icon: 'none' })
+  },
+
+  adoptAllAiDishes() {
+    const result = this.data.result
+    if (!result || !Array.isArray(result.recommendations)) return
+    const cart = { ...this.data.cart }
+    result.recommendations.forEach(r => {
+      const id = String(r.dishId)
+      const cur = cart[id] ? cart[id].quantity : 0
+      cart[id] = {
+        dishId: r.dishId,
+        name: r.name,
+        price: Number(r.price || 0),
+        imageUrl: '',
+        quantity: cur > 0 ? cur : 1
+      }
+    })
+    this.recalculateCart(cart)
+    wx.showToast({ title: '已全选加入购物车！', icon: 'success' })
+  },
+
+  // ===== 统一提交点单 =====
+  async submitOrder() {
+    if (this.data.submitting) return
+    if (!customerIdentity.isCustomerProfileComplete({ name: this.data.customerName, phone: this.data.customerPhone })) {
+      this.setData({ profileModalVisible: true })
+      wx.showToast({ title: '请先登记就餐人信息', icon: 'none' })
       return
     }
-    this.setData({ checkingOut: true })
+    const cartList = this.data.cartList
+    if (!cartList || cartList.length === 0) {
+      wx.showToast({ title: '购物车为空，请先选菜', icon: 'none' })
+      return
+    }
+
+    this.setData({ submitting: true })
+    wx.showLoading({ title: '正在提交点单...' })
     try {
-      await api.post('/customer/session/checkout', {
+      const items = cartList.map(item => ({
+        dishId: Number(item.dishId),
+        quantity: item.quantity
+      }))
+
+      await api.post('/customer/session/order/submit', {
         sessionId: this.data.sessionId,
-        openid: this.data.openid
+        openid: this.data.openid,
+        items
       })
+
+      // 清空购物车并切换到订单追踪 Tab
+      this.recalculateCart({})
       this.setData({
-        sessionId: '',
-        memberCount: 0,
-        voiceText: '',
-        recommendationReady: false,
-        accumulatedTags: {},
-        globalAvoids: [],
-        globalAllergens: [],
-        globalDiseases: [],
-        hasTags: false,
-        result: null,
-        checkedOut: true
+        cartPopupVisible: false,
+        activeTab: 'order'
       })
-      wx.showToast({ title: '已结账', icon: 'success' })
+
+      wx.showToast({ title: '下单成功，已通知后厨制作！', icon: 'success' })
+      await this.loadSessionStatus(true)
     } catch (err) {
-      wx.showToast({ title: err.message || '结账失败', icon: 'none' })
+      console.error('提交订单失败:', err)
+      wx.showToast({ title: err.message || '提交失败', icon: 'none' })
     } finally {
-      this.setData({ checkingOut: false })
+      wx.hideLoading()
+      this.setData({ submitting: false })
     }
   },
 
@@ -295,5 +823,176 @@ Page({
       tags.dietLifestyles
     ]
     return !!(tags.peopleCount || tags.diningScene || tags.budgetLevel || arrays.some(arr => arr && arr.length))
-  }
+  },
+
+  // ===== 顾客结账与买单演示 (R3) =====
+  openCheckoutModal() {
+    if (!this.data.sessionId) {
+      wx.showToast({ title: '未找到有效就餐会话', icon: 'none' })
+      return
+    }
+    if (this.data.diningStage !== 'SERVED') {
+      const msg = (this.data.diningStage === 'PENDING' || this.data.diningStage === 'COOKING')
+        ? '🍳 菜品正在制作/上菜中，等菜上齐后方可结账'
+        : '暂无待结账的已上齐菜品'
+      wx.showToast({ title: msg, icon: 'none', duration: 2500 })
+      return
+    }
+    // 汇总全桌非取消订单的菜品明细
+    const itemMap = {}
+    const orders = this.data.orders || []
+    orders.forEach(order => {
+      if (order.status === 'CANCELLED') return
+      if (Array.isArray(order.items)) {
+        order.items.forEach(dish => {
+          const key = String(dish.dishId || dish.id || dish.name)
+          if (!itemMap[key]) {
+            itemMap[key] = {
+              dishId: dish.dishId || dish.id,
+              name: dish.name,
+              price: Number(dish.price || 0).toFixed(2),
+              quantity: 0,
+              subtotal: '0.00'
+            }
+          }
+          itemMap[key].quantity += (dish.quantity || 1)
+          const sub = (Number(itemMap[key].price) * itemMap[key].quantity).toFixed(2)
+          itemMap[key].subtotal = sub
+        })
+      }
+    })
+
+    const billItemList = Object.values(itemMap)
+    this.setData({
+      checkoutModalVisible: true,
+      billItemList
+    })
+  },
+
+  closeCheckoutModal() {
+    this.setData({ checkoutModalVisible: false })
+  },
+
+  selectPayMethod(e) {
+    const method = (e.currentTarget && e.currentTarget.dataset.method) || 'wx'
+    this.setData({ checkoutPayMethod: method })
+  },
+
+  async confirmCheckout() {
+    if (this.data.checkoutSubmitting) return
+    if (!this.data.sessionId) {
+      wx.showToast({ title: '缺少就餐会话', icon: 'none' })
+      return
+    }
+    if (this.data.diningStage !== 'SERVED') {
+      wx.showToast({ title: '菜品尚未全部上齐，无法结账', icon: 'none' })
+      return
+    }
+
+    this.setData({ checkoutSubmitting: true })
+    wx.showLoading({ title: '正在处理结账...' })
+
+    try {
+      const res = await api.post('/customer/session/checkout', {
+        sessionId: this.data.sessionId,
+        openid: this.data.openid,
+        paymentMethod: this.data.checkoutPayMethod || 'wx'
+      })
+
+      // 结账成功：停止轮询、清理本地就餐会话缓存
+      this.stopStatusPolling()
+      wx.removeStorageSync('active_dining_session')
+
+      this.setData({
+        checkoutModalVisible: false,
+        diningStage: 'CHECKED_OUT',
+        diningStageDesc: '已买单'
+      })
+
+      wx.showModal({
+        title: '买单成功',
+        content: `感谢光临智味AI餐厅！您已成功结账 ¥${this.data.grandTotalAmount}，桌位已释放。欢迎下次光临！`,
+        showCancel: false,
+        confirmText: '好的'
+      })
+      return res
+    } catch (err) {
+      console.error('结账失败:', err)
+      wx.showToast({ title: err.message || '结账失败，请重试或联系服务员', icon: 'none' })
+      throw err
+    } finally {
+      wx.hideLoading()
+      if (!this._isDestroyed) {
+        this.setData({ checkoutSubmitting: false })
+      }
+    }
+  },
+
+  async checkoutSession() {
+    return this.confirmCheckout()
+  },
+
+  // ===== 顾客留资弹窗操作 =====
+  openProfileModal() {
+    this.setData({
+      profileModalVisible: true,
+      inputName: this.data.customerName || '',
+      inputPhone: this.data.customerPhone || '',
+      inputCount: this.data.dinerCount || 1
+    })
+  },
+
+  closeProfileModal() {
+    if (this.data.customerName && this.data.customerPhone) {
+      this.setData({ profileModalVisible: false })
+    } else {
+      wx.showToast({ title: '请先完成就餐人登记', icon: 'none' })
+    }
+  },
+
+  onInputName(e) {
+    this.setData({ inputName: (e && e.detail && e.detail.value) || '' })
+  },
+
+  onInputPhone(e) {
+    this.setData({ inputPhone: (e && e.detail && e.detail.value) || '' })
+  },
+
+  onInputCount(e) {
+    this.setData({ inputCount: Number((e && e.detail && e.detail.value) || 1) })
+  },
+
+  async confirmProfile() {
+    const name = String(this.data.inputName || '').trim()
+    const phone = String(this.data.inputPhone || '').trim()
+    const count = Math.max(1, Math.min(20, Number(this.data.inputCount || 1)))
+
+    if (!name) {
+      wx.showToast({ title: '请输入就餐人姓名/称呼', icon: 'none' })
+      return
+    }
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+      wx.showToast({ title: '请输入有效的11位手机号', icon: 'none' })
+      return
+    }
+
+    customerIdentity.saveCustomerProfile({ name, phone, dinerCount: count })
+    const masked = phone.slice(0, 3) + '****' + phone.slice(7)
+    this.setData({
+      customerName: name,
+      customerPhone: phone,
+      customerPhoneMasked: masked,
+      dinerCount: count,
+      profileModalVisible: false
+    })
+
+    wx.showToast({ title: '登记成功', icon: 'success' })
+
+    if (this.data.storeId && this.data.tableId && this.data.openid) {
+      await this.bindTable()
+    }
+  },
+
+  noop() {}
 })
+

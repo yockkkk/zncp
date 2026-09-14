@@ -65,7 +65,7 @@ class VoiceUnderstandingServiceImplTest {
     }
 
     @Test
-    void parseVoiceText_templateNotFound_returnsNull() {
+    void parseVoiceText_templateNotFound_returnsFallback() {
         AiModelConfig.ModelProperties props = new AiModelConfig.ModelProperties();
         props.setApiKey("test-key");
         props.setBaseUrl("http://fake");
@@ -75,7 +75,8 @@ class VoiceUnderstandingServiceImplTest {
 
         TagInputDTO result = service.parseVoiceText("我想吃点清淡的");
 
-        assertThat(result).isNull();
+        assertThat(result).isNotNull();
+        assertThat(result.getTastePreferences()).contains("清淡");
     }
 
     @Test
@@ -120,7 +121,7 @@ class VoiceUnderstandingServiceImplTest {
     }
 
     @Test
-    void parseVoiceText_modelReturnsEmptyContent_returnsNull() throws IOException {
+    void parseVoiceText_modelReturnsEmptyContent_returnsFallback() throws IOException {
         AiModelConfig.ModelProperties props = new AiModelConfig.ModelProperties();
         props.setApiKey("test-key");
         props.setBaseUrl("http://fake");
@@ -152,6 +153,6 @@ class VoiceUnderstandingServiceImplTest {
         when(mockCall.execute()).thenReturn(fakeResponse);
 
         TagInputDTO result = service.parseVoiceText("blah blah");
-        assertThat(result).isNull();
+        assertThat(result).isNotNull();
     }
 }

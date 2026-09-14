@@ -24,8 +24,30 @@ public class RecommendationRankingServiceImpl implements RecommendationRankingSe
 
     @Override
     public RerankResultDTO rank(UserProfileDTO profile, List<Dish> candidateDishes) {
-        log.info("Agent4-推荐排序: 对 {} 条候选菜品进行 LLM 重排序", candidateDishes.size());
-        RerankResultDTO result = aiRerankService.rerank(profile, candidateDishes);
+        log.info("Agent4-推荐排序: 对 {} 条候选菜品进行 LLM 重排序", candidateDishes != null ? candidateDishes.size() : 0);
+        RerankResultDTO result = null;
+        try {
+            result = aiRerankService.rerank(profile, candidateDishes);
+        } catch (Exception e) {
+            log.warn("Agent4-推荐排序: 调用 aiRerankService.rerank 异常: {}", e.getMessage(), e);
+        }
+
+        if (result == null || result.getRecommendations() == null || result.getRecommendations().isEmpty()) {
+            log.warn("Agent4-推荐排序: 重排序返回空或无推荐菜品，触发规则兜底");
+            if (aiRerankService instanceof AiRerankServiceImpl) {
+                result = ((AiRerankServiceImpl) aiRerankService).buildRuleBasedFallback(candidateDishes, profile);
+            }
+            if (result == null) {
+                result = new RerankResultDTO();
+                result.setSummary("为您优选了以下菜品");
+                result.setOpeningScript("您好，为您优选了以下招牌菜品，请您过目。");
+                result.setRecommendations(new java.util.ArrayList<>());
+                result.setDishScripts(new java.util.ArrayList<>());
+            }
+        }
+        if (result.getRecommendations() == null) {
+            result.setRecommendations(new java.util.ArrayList<>());
+        }
         log.info("Agent4-推荐排序完成: 排序 {} 条", result.getRecommendations().size());
         return result;
     }

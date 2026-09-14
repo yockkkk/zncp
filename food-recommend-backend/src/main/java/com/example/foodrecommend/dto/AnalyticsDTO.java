@@ -21,11 +21,27 @@ public class AnalyticsDTO {
     /** 在岗服务员数 */
     private Long activeWaiters;
 
-    /** 总销售额（流水） */
+    /** 总销售额（流水，所有服务员已上菜总额，含已完成支付与跑单各种异常） */
     private java.math.BigDecimal totalRevenue;
+
+    /** 实收营业额（正常完成支付已到账金额） */
+    private java.math.BigDecimal actualPaidRevenue;
+
+    /** 异常清台跑单总次数 */
+    private Long abnormalClearCount;
+
+    /** 异常清台总损失金额 */
+    private java.math.BigDecimal abnormalLossAmount;
+
+    /** 经营损失率（百分比） */
+    private Double lossRate;
+
+    /** 异常原因分布明细 */
+    private java.util.Map<String, Long> abnormalReasonStats;
 
     /** 采纳率趋势 */
     private List<TrendPoint> adoptionTrend;
+
 
     /** 热门菜品 Top N */
     private List<DishStat> topDishes;

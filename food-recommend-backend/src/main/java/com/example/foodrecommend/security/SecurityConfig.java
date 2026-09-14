@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/uploads/**").permitAll()
                 // 服务员接口
                 .requestMatchers("/api/waiter/**").hasRole("WAITER")
+                // 桌位接口（老板和服务员均可查看与清台，细粒度由方法级注解控制）
+                .requestMatchers("/api/owner/tables", "/api/owner/tables/**").hasAnyRole("OWNER", "WAITER")
                 // 老板接口
                 .requestMatchers("/api/owner/**").hasRole("OWNER")
                 // 文件上传（认证即可）

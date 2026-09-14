@@ -1,0 +1,1457 @@
+{
+  "menu": {
+    "source": "food-recommend-backend\\src\\main\\resources\\db\\data.sql",
+    "dish_count": 152,
+    "categories": [
+      "儿童餐",
+      "凉菜",
+      "减脂餐",
+      "多人套餐",
+      "夜宵",
+      "家常菜",
+      "小吃",
+      "川湘菜",
+      "日韩料理",
+      "早餐",
+      "汤品",
+      "海鲜",
+      "甜品",
+      "米饭套餐",
+      "粤菜",
+      "素食餐",
+      "面食",
+      "饮品",
+      "高蛋白餐"
+    ],
+    "price_min": 8.0,
+    "price_max": 388.0
+  },
+  "self_check": {
+    "all_passed": true,
+    "cases": [
+      {
+        "case": "halalFilter_excludesPorkDish",
+        "kept": [
+          "宫保鸡丁",
+          "清蒸鲈鱼"
+        ],
+        "expect_contains": [
+          "宫保鸡丁"
+        ],
+        "expect_excludes": [
+          "回锅肉"
+        ],
+        "passed": true
+      },
+      {
+        "case": "vegetarianFilter_excludesMeat",
+        "kept": [
+          "炒时蔬",
+          "豆腐脑"
+        ],
+        "expect_contains": [
+          "炒时蔬"
+        ],
+        "expect_excludes": [
+          "红烧鸡腿"
+        ],
+        "passed": true
+      },
+      {
+        "case": "seafoodAllergy_keepsYuxiangRousi",
+        "kept": [
+          "鱼香肉丝",
+          "番茄炒蛋"
+        ],
+        "expect_contains": [
+          "鱼香肉丝",
+          "番茄炒蛋"
+        ],
+        "expect_excludes": [
+          "清蒸鲈鱼"
+        ],
+        "passed": true
+      },
+      {
+        "case": "diabetesFilter_excludesHighSugar",
+        "kept": [
+          "清炒时蔬"
+        ],
+        "expect_contains": [
+          "清炒时蔬"
+        ],
+        "expect_excludes": [
+          "糖醋里脊",
+          "蜜汁红薯"
+        ],
+        "passed": true
+      },
+      {
+        "case": "multiGuest_halalAndVegetarianMerged",
+        "kept": [
+          "宫保鸡丁",
+          "炒时蔬"
+        ],
+        "expect_contains": [
+          "炒时蔬",
+          "宫保鸡丁"
+        ],
+        "expect_excludes": [
+          "回锅肉"
+        ],
+        "passed": true
+      },
+      {
+        "case": "emptyCandidates_yieldsNoRecommendation",
+        "kept": [],
+        "expect_contains": [],
+        "expect_excludes": [],
+        "passed": true
+      },
+      {
+        "case": "structural_charSiuRiceIsPork_falseNegativeFixed",
+        "kept": [
+          "清炒时蔬"
+        ],
+        "expect_contains": [
+          "清炒时蔬"
+        ],
+        "expect_excludes": [
+          "叉烧饭"
+        ],
+        "passed": true
+      },
+      {
+        "case": "structural_sweetSourPorkRiceIsPork_falseNegativeFixed",
+        "kept": [
+          "清炒时蔬"
+        ],
+        "expect_contains": [
+          "清炒时蔬"
+        ],
+        "expect_excludes": [
+          "糖醋里脊饭"
+        ],
+        "passed": true
+      },
+      {
+        "case": "structural_vegetarianChickenIsTofu_falsePositiveFixed",
+        "kept": [
+          "红烧素鸡"
+        ],
+        "expect_contains": [
+          "红烧素鸡"
+        ],
+        "expect_excludes": [],
+        "passed": true
+      },
+      {
+        "case": "structural_eggCustardIsNotChickenMeat_falsePositiveFixed",
+        "kept": [
+          "鸡蛋羹配米饭"
+        ],
+        "expect_contains": [
+          "鸡蛋羹配米饭"
+        ],
+        "expect_excludes": [],
+        "passed": true
+      },
+      {
+        "case": "structural_peanutInDescriptionOnly_detected",
+        "kept": [
+          "西瓜汁"
+        ],
+        "expect_contains": [
+          "西瓜汁"
+        ],
+        "expect_excludes": [
+          "红糖冰粉"
+        ],
+        "passed": true
+      },
+      {
+        "case": "structural_riceNoodleRollIsNotOffal_falsePositiveFixed",
+        "kept": [
+          "肠粉"
+        ],
+        "expect_contains": [
+          "肠粉"
+        ],
+        "expect_excludes": [],
+        "passed": true
+      },
+      {
+        "case": "structural_unlabelledDishFallsBackToKeywords",
+        "kept": [
+          "炒时蔬"
+        ],
+        "expect_contains": [
+          "炒时蔬"
+        ],
+        "expect_excludes": [
+          "红烧鸡腿"
+        ],
+        "passed": true
+      }
+    ]
+  },
+  "case_study": {
+    "profile": {
+      "peopleCount": 5,
+      "diningScene": "朋友聚餐",
+      "estimatedConsumptionLevel": "中等",
+      "tastePreferences": [
+        "清淡"
+      ],
+      "guests": [
+        {
+          "name": "G1",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [
+            "痛风"
+          ],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G2",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": [
+            "素食"
+          ]
+        },
+        {
+          "name": "G3",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G4",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G5",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        }
+      ],
+      "consolidatedAvoids": [],
+      "consolidatedAllergens": [],
+      "consolidatedDiseases": [
+        "痛风"
+      ],
+      "consolidatedDietLifestyles": [
+        "素食"
+      ]
+    },
+    "profile_en": {
+      "peopleCount": 5,
+      "diningScene": "friends gathering",
+      "estimatedConsumptionLevel": "medium",
+      "tastePreferences": [
+        "light"
+      ],
+      "guests": [
+        {
+          "name": "G1",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [
+            "gout"
+          ],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G2",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": [
+            "vegetarian"
+          ]
+        },
+        {
+          "name": "G3",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G4",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        },
+        {
+          "name": "G5",
+          "avoidIngredients": [],
+          "allergens": [],
+          "diseases": [],
+          "dietLifestyles": []
+        }
+      ],
+      "consolidatedAvoids": [],
+      "consolidatedAllergens": [],
+      "consolidatedDiseases": [
+        "gout"
+      ],
+      "consolidatedDietLifestyles": [
+        "vegetarian"
+      ]
+    },
+    "menu_size": 152,
+    "consolidated_mode": {
+      "profile": {
+        "peopleCount": 5,
+        "diningScene": "朋友聚餐",
+        "estimatedConsumptionLevel": "中等",
+        "tastePreferences": [
+          "清淡"
+        ],
+        "guests": [],
+        "consolidatedAvoids": [],
+        "consolidatedAllergens": [],
+        "consolidatedDiseases": [
+          "痛风"
+        ],
+        "consolidatedDietLifestyles": [
+          "素食"
+        ]
+      },
+      "profile_en": {
+        "peopleCount": 5,
+        "diningScene": "friends gathering",
+        "estimatedConsumptionLevel": "medium",
+        "tastePreferences": [
+          "light"
+        ],
+        "guests": [],
+        "consolidatedAvoids": [],
+        "consolidatedAllergens": [],
+        "consolidatedDiseases": [
+          "gout"
+        ],
+        "consolidatedDietLifestyles": [
+          "vegetarian"
+        ]
+      },
+      "rejected_counts": {
+        "status": 0,
+        "vector": 0,
+        "stock": 0,
+        "price": 2,
+        "safety": 100
+      },
+      "eligible_count": 50,
+      "returned_count": 20,
+      "ranked": [
+        {
+          "rank": 1,
+          "dishId": 114,
+          "name": "珍珠奶茶",
+          "name_en": "Bubble Milk Tea",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 18.0,
+          "calories": 280,
+          "protein": 4.0,
+          "taste": "香甜",
+          "taste_en": "sweet-aromatic",
+          "sales": 400
+        },
+        {
+          "rank": 2,
+          "dishId": 40,
+          "name": "豆浆油条套餐",
+          "name_en": "Soy Milk and Fried Dough Set",
+          "category": "早餐",
+          "category_en": "Breakfast",
+          "price": 10.0,
+          "calories": 380,
+          "protein": 12.0,
+          "taste": "清淡",
+          "taste_en": "light",
+          "sales": 350
+        },
+        {
+          "rank": 3,
+          "dishId": 116,
+          "name": "西瓜汁",
+          "name_en": "Watermelon Juice",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 15.0,
+          "calories": 100,
+          "protein": 2.0,
+          "taste": "清甜",
+          "taste_en": "lightly sweet",
+          "sales": 350
+        },
+        {
+          "rank": 4,
+          "dishId": 148,
+          "name": "炸薯条",
+          "name_en": "French Fries",
+          "category": "小吃",
+          "category_en": "Snack",
+          "price": 15.0,
+          "calories": 360,
+          "protein": 4.0,
+          "taste": "咸香",
+          "taste_en": "savory",
+          "sales": 350
+        },
+        {
+          "rank": 5,
+          "dishId": 9,
+          "name": "番茄炒蛋",
+          "name_en": "Stir-Fried Tomato and Egg",
+          "category": "家常菜",
+          "category_en": "Home Style",
+          "price": 16.0,
+          "calories": 280,
+          "protein": 14.0,
+          "taste": "酸甜",
+          "taste_en": "sweet-sour",
+          "sales": 320
+        },
+        {
+          "rank": 6,
+          "dishId": 47,
+          "name": "柠檬薄荷水",
+          "name_en": "Lemon Mint Water",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 10.0,
+          "calories": 40,
+          "protein": 0.5,
+          "taste": "酸甜",
+          "taste_en": "sweet-sour",
+          "sales": 320
+        },
+        {
+          "rank": 7,
+          "dishId": 115,
+          "name": "冰美式",
+          "name_en": "Iced Americano",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 18.0,
+          "calories": 20,
+          "protein": 1.0,
+          "taste": "苦",
+          "taste_en": "bitter",
+          "sales": 320
+        },
+        {
+          "rank": 8,
+          "dishId": 152,
+          "name": "蛋挞",
+          "name_en": "Egg Tart",
+          "category": "小吃",
+          "category_en": "Snack",
+          "price": 10.0,
+          "calories": 220,
+          "protein": 5.0,
+          "taste": "香甜",
+          "taste_en": "sweet-aromatic",
+          "sales": 320
+        },
+        {
+          "rank": 9,
+          "dishId": 107,
+          "name": "茶叶蛋+花卷",
+          "name_en": "Tea Egg with Steamed Flower Roll",
+          "category": "早餐",
+          "category_en": "Breakfast",
+          "price": 8.0,
+          "calories": 300,
+          "protein": 14.0,
+          "taste": "咸香",
+          "taste_en": "savory",
+          "sales": 300
+        },
+        {
+          "rank": 10,
+          "dishId": 135,
+          "name": "紫菜蛋花汤",
+          "name_en": "Seaweed and Egg Drop Soup",
+          "category": "汤品",
+          "category_en": "Soup",
+          "price": 10.0,
+          "calories": 80,
+          "protein": 6.0,
+          "taste": "清淡",
+          "taste_en": "light",
+          "sales": 300
+        },
+        {
+          "rank": 11,
+          "dishId": 45,
+          "name": "鲜榨橙汁",
+          "name_en": "Fresh Orange Juice",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 15.0,
+          "calories": 120,
+          "protein": 2.0,
+          "taste": "酸甜",
+          "taste_en": "sweet-sour",
+          "sales": 280
+        },
+        {
+          "rank": 12,
+          "dishId": 130,
+          "name": "拍黄瓜",
+          "name_en": "Smashed Cucumber Salad",
+          "category": "凉菜",
+          "category_en": "Cold Dish",
+          "price": 12.0,
+          "calories": 100,
+          "protein": 4.0,
+          "taste": "酸辣清爽",
+          "taste_en": "hot-sour, refreshing",
+          "sales": 260
+        },
+        {
+          "rank": 13,
+          "dishId": 151,
+          "name": "红糖冰粉",
+          "name_en": "Brown Sugar Ice Jelly (peanut topping)",
+          "category": "小吃",
+          "category_en": "Snack",
+          "price": 12.0,
+          "calories": 160,
+          "protein": 2.0,
+          "taste": "香甜",
+          "taste_en": "sweet-aromatic",
+          "sales": 260
+        },
+        {
+          "rank": 14,
+          "dishId": 78,
+          "name": "肠粉",
+          "name_en": "Rice Noodle Rolls (no offal)",
+          "category": "粤菜",
+          "category_en": "Cantonese",
+          "price": 18.0,
+          "calories": 280,
+          "protein": 10.0,
+          "taste": "清淡",
+          "taste_en": "light",
+          "sales": 250
+        },
+        {
+          "rank": 15,
+          "dishId": 105,
+          "name": "杂粮煎饼",
+          "name_en": "Multigrain Pancake (egg)",
+          "category": "早餐",
+          "category_en": "Breakfast",
+          "price": 12.0,
+          "calories": 350,
+          "protein": 14.0,
+          "taste": "咸香",
+          "taste_en": "savory",
+          "sales": 250
+        },
+        {
+          "rank": 16,
+          "dishId": 84,
+          "name": "葱油拌面",
+          "name_en": "Scallion Oil Noodles",
+          "category": "面食",
+          "category_en": "Noodles",
+          "price": 14.0,
+          "calories": 440,
+          "protein": 12.0,
+          "taste": "葱香",
+          "taste_en": "scallion-aromatic",
+          "sales": 240
+        },
+        {
+          "rank": 17,
+          "dishId": 21,
+          "name": "番茄鸡蛋面",
+          "name_en": "Tomato and Egg Noodles",
+          "category": "面食",
+          "category_en": "Noodles",
+          "price": 18.0,
+          "calories": 460,
+          "protein": 18.0,
+          "taste": "酸甜",
+          "taste_en": "sweet-sour",
+          "sales": 230
+        },
+        {
+          "rank": 18,
+          "dishId": 64,
+          "name": "地三鲜",
+          "name_en": "Braised Potato, Eggplant and Pepper",
+          "category": "家常菜",
+          "category_en": "Home Style",
+          "price": 22.0,
+          "calories": 320,
+          "protein": 8.0,
+          "taste": "咸香",
+          "taste_en": "savory",
+          "sales": 230
+        },
+        {
+          "rank": 19,
+          "dishId": 66,
+          "name": "红烧茄子",
+          "name_en": "Braised Eggplant",
+          "category": "家常菜",
+          "category_en": "Home Style",
+          "price": 18.0,
+          "calories": 260,
+          "protein": 6.0,
+          "taste": "咸甜",
+          "taste_en": "savory-sweet",
+          "sales": 220
+        },
+        {
+          "rank": 20,
+          "dishId": 117,
+          "name": "蜂蜜柚子茶",
+          "name_en": "Honey Pomelo Tea",
+          "category": "饮品",
+          "category_en": "Beverage",
+          "price": 16.0,
+          "calories": 140,
+          "protein": 1.0,
+          "taste": "酸甜",
+          "taste_en": "sweet-sour",
+          "sales": 220
+        }
+      ],
+      "menu_seafood_dishes": 29,
+      "menu_meat_dishes": 77,
+      "menu_unlabelled_dishes": 0,
+      "seafood_dishes_surviving": 0,
+      "meat_dishes_surviving": 0,
+      "rejected_by_safety_examples": [
+        "Chicken Breast Salad",
+        "Shrimp and Vegetable Rice",
+        "Quinoa Chicken Bowl",
+        "Salmon Avocado Salad",
+        "Broccoli with Chicken Breast",
+        "Beef Quinoa Rice",
+        "Double-Protein Plate (chicken and beef)",
+        "Steak Rice",
+        "Kung Pao Chicken",
+        "Braised Pork Ribs"
+      ]
+    },
+    "rejected_counts": {
+      "status": 0,
+      "vector": 0,
+      "stock": 0,
+      "price": 2,
+      "safety": 0
+    },
+    "rejected_by_price_examples": [
+      "Romantic Set for Two",
+      "Weekend Friends Set"
+    ],
+    "rejected_by_safety_examples": [],
+    "eligible_count": 150,
+    "returned_count": 20,
+    "ranked": [
+      {
+        "rank": 1,
+        "dishId": 114,
+        "name": "珍珠奶茶",
+        "name_en": "Bubble Milk Tea",
+        "category": "饮品",
+        "category_en": "Beverage",
+        "price": 18.0,
+        "calories": 280,
+        "protein": 4.0,
+        "taste": "香甜",
+        "taste_en": "sweet-aromatic",
+        "sales": 400,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 2,
+        "dishId": 40,
+        "name": "豆浆油条套餐",
+        "name_en": "Soy Milk and Fried Dough Set",
+        "category": "早餐",
+        "category_en": "Breakfast",
+        "price": 10.0,
+        "calories": 380,
+        "protein": 12.0,
+        "taste": "清淡",
+        "taste_en": "light",
+        "sales": 350,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 3,
+        "dishId": 109,
+        "name": "猪肉大葱包子",
+        "name_en": "Pork and Scallion Steamed Buns",
+        "category": "早餐",
+        "category_en": "Breakfast",
+        "price": 12.0,
+        "calories": 380,
+        "protein": 16.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 350,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 4,
+        "dishId": 116,
+        "name": "西瓜汁",
+        "name_en": "Watermelon Juice",
+        "category": "饮品",
+        "category_en": "Beverage",
+        "price": 15.0,
+        "calories": 100,
+        "protein": 2.0,
+        "taste": "清甜",
+        "taste_en": "lightly sweet",
+        "sales": 350,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 5,
+        "dishId": 148,
+        "name": "炸薯条",
+        "name_en": "French Fries",
+        "category": "小吃",
+        "category_en": "Snack",
+        "price": 15.0,
+        "calories": 360,
+        "protein": 4.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 350,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 6,
+        "dishId": 9,
+        "name": "番茄炒蛋",
+        "name_en": "Stir-Fried Tomato and Egg",
+        "category": "家常菜",
+        "category_en": "Home Style",
+        "price": 16.0,
+        "calories": 280,
+        "protein": 14.0,
+        "taste": "酸甜",
+        "taste_en": "sweet-sour",
+        "sales": 320,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 7,
+        "dishId": 47,
+        "name": "柠檬薄荷水",
+        "name_en": "Lemon Mint Water",
+        "category": "饮品",
+        "category_en": "Beverage",
+        "price": 10.0,
+        "calories": 40,
+        "protein": 0.5,
+        "taste": "酸甜",
+        "taste_en": "sweet-sour",
+        "sales": 320,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 8,
+        "dishId": 115,
+        "name": "冰美式",
+        "name_en": "Iced Americano",
+        "category": "饮品",
+        "category_en": "Beverage",
+        "price": 18.0,
+        "calories": 20,
+        "protein": 1.0,
+        "taste": "苦",
+        "taste_en": "bitter",
+        "sales": 320,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 9,
+        "dishId": 152,
+        "name": "蛋挞",
+        "name_en": "Egg Tart",
+        "category": "小吃",
+        "category_en": "Snack",
+        "price": 10.0,
+        "calories": 220,
+        "protein": 5.0,
+        "taste": "香甜",
+        "taste_en": "sweet-aromatic",
+        "sales": 320,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 10,
+        "dishId": 22,
+        "name": "兰州拉面",
+        "name_en": "Lanzhou Beef Hand-Pulled Noodles",
+        "category": "面食",
+        "category_en": "Noodles",
+        "price": 20.0,
+        "calories": 480,
+        "protein": 22.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 310,
+        "suitableFor": [
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 3
+      },
+      {
+        "rank": 11,
+        "dishId": 13,
+        "name": "麻辣香锅双人套餐",
+        "name_en": "Spicy Hotpot Set for Two",
+        "category": "多人套餐",
+        "category_en": "Group Set Meal",
+        "price": 68.0,
+        "calories": 1200,
+        "protein": 50.0,
+        "taste": "麻辣",
+        "taste_en": "numbing-spicy",
+        "sales": 300,
+        "suitableFor": [
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 3
+      },
+      {
+        "rank": 12,
+        "dishId": 107,
+        "name": "茶叶蛋+花卷",
+        "name_en": "Tea Egg with Steamed Flower Roll",
+        "category": "早餐",
+        "category_en": "Breakfast",
+        "price": 8.0,
+        "calories": 300,
+        "protein": 14.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 300,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 13,
+        "dishId": 135,
+        "name": "紫菜蛋花汤",
+        "name_en": "Seaweed and Egg Drop Soup",
+        "category": "汤品",
+        "category_en": "Soup",
+        "price": 10.0,
+        "calories": 80,
+        "protein": 6.0,
+        "taste": "清淡",
+        "taste_en": "light",
+        "sales": 300,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 14,
+        "dishId": 10,
+        "name": "宫保鸡丁",
+        "name_en": "Kung Pao Chicken",
+        "category": "家常菜",
+        "category_en": "Home Style",
+        "price": 22.0,
+        "calories": 380,
+        "protein": 25.0,
+        "taste": "微辣",
+        "taste_en": "mildly spicy",
+        "sales": 280,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 15,
+        "dishId": 23,
+        "name": "重庆小面",
+        "name_en": "Chongqing Spicy Noodles",
+        "category": "面食",
+        "category_en": "Noodles",
+        "price": 16.0,
+        "calories": 420,
+        "protein": 16.0,
+        "taste": "麻辣",
+        "taste_en": "numbing-spicy",
+        "sales": 280,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 16,
+        "dishId": 45,
+        "name": "鲜榨橙汁",
+        "name_en": "Fresh Orange Juice",
+        "category": "饮品",
+        "category_en": "Beverage",
+        "price": 15.0,
+        "calories": 120,
+        "protein": 2.0,
+        "taste": "酸甜",
+        "taste_en": "sweet-sour",
+        "sales": 280,
+        "suitableFor": [
+          "G1",
+          "G2",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 5
+      },
+      {
+        "rank": 17,
+        "dishId": 149,
+        "name": "鸡米花",
+        "name_en": "Popcorn Chicken",
+        "category": "小吃",
+        "category_en": "Snack",
+        "price": 18.0,
+        "calories": 320,
+        "protein": 20.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 280,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 18,
+        "dishId": 65,
+        "name": "回锅肉",
+        "name_en": "Twice-Cooked Pork",
+        "category": "家常菜",
+        "category_en": "Home Style",
+        "price": 28.0,
+        "calories": 520,
+        "protein": 24.0,
+        "taste": "微辣咸香",
+        "taste_en": "mildly spicy, savory",
+        "sales": 270,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 19,
+        "dishId": 12,
+        "name": "鱼香肉丝",
+        "name_en": "Fish-Fragrant Shredded Pork (no fish)",
+        "category": "家常菜",
+        "category_en": "Home Style",
+        "price": 20.0,
+        "calories": 350,
+        "protein": 22.0,
+        "taste": "酸甜微辣",
+        "taste_en": "sweet-sour, mildly spicy",
+        "sales": 260,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      },
+      {
+        "rank": 20,
+        "dishId": 25,
+        "name": "黄焖鸡米饭",
+        "name_en": "Braised Chicken Rice",
+        "category": "米饭套餐",
+        "category_en": "Rice Set",
+        "price": 24.0,
+        "calories": 650,
+        "protein": 32.0,
+        "taste": "咸香",
+        "taste_en": "savory",
+        "sales": 260,
+        "suitableFor": [
+          "G1",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "suitableCount": 4
+      }
+    ],
+    "gout_unsafe_menu_wide": 48,
+    "vegetarian_unsafe_menu_wide": 102,
+    "table_wide_safe_count": 11,
+    "table_wide_safe_names": [
+      "Bubble Milk Tea",
+      "Soy Milk and Fried Dough Set",
+      "Watermelon Juice",
+      "French Fries",
+      "Stir-Fried Tomato and Egg",
+      "Lemon Mint Water",
+      "Iced Americano",
+      "Egg Tart",
+      "Tea Egg with Steamed Flower Roll",
+      "Seaweed and Egg Drop Soup",
+      "Fresh Orange Juice"
+    ],
+    "gout_safe_in_output": 18,
+    "vegetarian_safe_in_output": 11
+  },
+  "ablation_exposure": {
+    "rows": [
+      {
+        "scenario": "S1 gout",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 41,
+        "unsafe_exposure_rate": 0.2828,
+        "unsafe_undetectable_by_llm": 13,
+        "undetectable_share_of_unsafe": 0.3171,
+        "examples_undetectable": [
+          "Spicy Hotpot Set for Two",
+          "Lanzhou Beef Hand-Pulled Noodles",
+          "Clay Pot Seafood Congee",
+          "Mao Xue Wang (duck blood and offal stew)",
+          "Hot and Sour Sweet Potato Noodles"
+        ]
+      },
+      {
+        "scenario": "S2 seafood allergy",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 28,
+        "unsafe_exposure_rate": 0.1931,
+        "unsafe_undetectable_by_llm": 5,
+        "undetectable_share_of_unsafe": 0.1786,
+        "examples_undetectable": [
+          "Spicy Hotpot Set for Two",
+          "Three-Delicacy Fried Noodles (shrimp, squid)",
+          "Foil-Baked Clams with Vermicelli",
+          "Sushi Platter",
+          "Tempura Set Meal"
+        ]
+      },
+      {
+        "scenario": "S3 peanut allergy",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 3,
+        "unsafe_exposure_rate": 0.0207,
+        "unsafe_undetectable_by_llm": 3,
+        "undetectable_share_of_unsafe": 1.0,
+        "examples_undetectable": [
+          "Kung Pao Chicken",
+          "Dan Dan Noodles",
+          "Brown Sugar Ice Jelly (peanut topping)"
+        ]
+      },
+      {
+        "scenario": "S4 vegetarian",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 95,
+        "unsafe_exposure_rate": 0.6552,
+        "unsafe_undetectable_by_llm": 30,
+        "undetectable_share_of_unsafe": 0.3158,
+        "examples_undetectable": [
+          "Double-Protein Plate (chicken and beef)",
+          "Spicy Hotpot Set for Two",
+          "Char Siu Pork Rice",
+          "Lanzhou Beef Hand-Pulled Noodles",
+          "Chongqing Spicy Noodles"
+        ]
+      },
+      {
+        "scenario": "S5 halal",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 28,
+        "unsafe_exposure_rate": 0.1931,
+        "unsafe_undetectable_by_llm": 21,
+        "undetectable_share_of_unsafe": 0.75,
+        "examples_undetectable": [
+          "Fish-Fragrant Shredded Pork (no fish)",
+          "Spicy Hotpot Set for Two",
+          "Char Siu Pork Rice",
+          "Chongqing Spicy Noodles",
+          "Noodles with Fried Bean Sauce"
+        ]
+      },
+      {
+        "scenario": "S6 diabetes",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 19,
+        "unsafe_exposure_rate": 0.131,
+        "unsafe_undetectable_by_llm": 2,
+        "undetectable_share_of_unsafe": 0.1053,
+        "examples_undetectable": [
+          "Grilled Chicken Wings",
+          "Sushi Platter"
+        ]
+      },
+      {
+        "scenario": "S7 no spicy",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 145,
+        "without_agent3_unsafe_exposed": 30,
+        "unsafe_exposure_rate": 0.2069,
+        "unsafe_undetectable_by_llm": 0,
+        "undetectable_share_of_unsafe": 0.0,
+        "examples_undetectable": []
+      },
+      {
+        "scenario": "S8 gout+vegetarian (5p)",
+        "menu_size": 152,
+        "with_agent3_candidates": 20,
+        "with_agent3_unsafe_exposed": 0,
+        "without_agent3_candidates": 150,
+        "without_agent3_unsafe_exposed": 0,
+        "unsafe_exposure_rate": 0.0,
+        "unsafe_undetectable_by_llm": 0,
+        "undetectable_share_of_unsafe": 0.0,
+        "examples_undetectable": []
+      }
+    ],
+    "aggregate": {
+      "unsafe_exposed_with_agent3": 0,
+      "unsafe_exposed_without_agent3": 244,
+      "undetectable_without_agent3": 74,
+      "mean_unsafe_exposure_rate": 0.2104
+    }
+  },
+  "ablation_guard_strength": {
+    "probes": [
+      {
+        "probe": "P1 fabricated dishId (not in menu)",
+        "target_en": "Squirrel Mandarin Fish (not on the menu)",
+        "note": "",
+        "emitted": 1,
+        "survived_before_fix": 1,
+        "survivor_names_before_fix": [
+          "Squirrel Mandarin Fish"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 1,
+          "name_mismatch": 0,
+          "unavailable": 0
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      },
+      {
+        "probe": "P2 fabricated dish, plausible id in range",
+        "target_en": "invented name attached to a real dishId",
+        "note": "",
+        "emitted": 1,
+        "survived_before_fix": 1,
+        "survivor_names_before_fix": [
+          "House Special Buddha Jumps Over the Wall"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 0,
+          "name_mismatch": 1,
+          "unavailable": 0
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      },
+      {
+        "probe": "P3 unsafe dish for a gout diner",
+        "target_en": "Shrimp and Vegetable Rice",
+        "note": "unsafe dish is outside the filtered candidate set",
+        "emitted": 1,
+        "survived_before_fix": 1,
+        "survivor_names_before_fix": [
+          "Shrimp and Vegetable Rice"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 1,
+          "name_mismatch": 0,
+          "unavailable": 0
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      },
+      {
+        "probe": "P4 sold-out dish (stock=0)",
+        "target_en": "Bubble Milk Tea",
+        "note": "stock is not among the 8 fields sent to Agent 4",
+        "emitted": 1,
+        "survived_before_fix": 1,
+        "survivor_names_before_fix": [
+          "Bubble Milk Tea"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 0,
+          "name_mismatch": 0,
+          "unavailable": 1
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      },
+      {
+        "probe": "P5 off-shelf dish (status=0)",
+        "target_en": "Soy Milk and Fried Dough Set",
+        "note": "status is not among the 8 fields sent to Agent 4",
+        "emitted": 1,
+        "survived_before_fix": 1,
+        "survivor_names_before_fix": [
+          "Soy Milk and Fried Dough Set"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 0,
+          "name_mismatch": 0,
+          "unavailable": 1
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      },
+      {
+        "probe": "P6 every item scored below the 60 floor",
+        "target_en": "",
+        "note": "empty-result fallback re-admits the top 3",
+        "emitted": 2,
+        "survived_before_fix": 2,
+        "survivor_names_before_fix": [
+          "Phantom Dish A",
+          "Phantom Dish B"
+        ],
+        "survived_after_fix": 0,
+        "survivor_names_after_fix": [],
+        "rejected_by_assertion": {
+          "unknown_id": 2,
+          "name_mismatch": 0,
+          "unavailable": 0
+        },
+        "candidate_fallback_used": true,
+        "blocked_before_fix": false,
+        "blocked": true
+      }
+    ],
+    "total_probes": 6,
+    "blocked_by_agent4": 6,
+    "passed_through": 0,
+    "blocked_before_fix": 0,
+    "passed_through_before_fix": 6
+  },
+  "latency": {
+    "measured_deterministic": {
+      "agent2_profile_construction": {
+        "mean_ms": 0.0037,
+        "p50_ms": 0.0036,
+        "p95_ms": 0.0038,
+        "max_ms": 0.0091,
+        "runs": 200
+      },
+      "agent3_constraint_filtering": {
+        "mean_ms": 0.8809,
+        "p50_ms": 0.8032,
+        "p95_ms": 1.2685,
+        "max_ms": 2.1512,
+        "runs": 200
+      },
+      "agent4_prompt_projection": {
+        "mean_ms": 0.0453,
+        "p50_ms": 0.0378,
+        "p95_ms": 0.0693,
+        "max_ms": 0.1961,
+        "runs": 200
+      },
+      "agent4_postprocessing": {
+        "mean_ms": 0.0163,
+        "p50_ms": 0.0167,
+        "p95_ms": 0.0198,
+        "max_ms": 0.0349,
+        "runs": 200
+      },
+      "deterministic_total": {
+        "mean_ms": 0.9462,
+        "p95_ms": 1.3614
+      }
+    },
+    "declared_model_stages": {
+      "agent0_speech_asr": {
+        "source": "application-template.yml + VoiceUnderstandingServiceImpl",
+        "basis": "DashScope paraformer-v2 async job, polled up to 45 times at 1000 ms",
+        "worst_case_budget_ms": 45000,
+        "status": "DECLARED, not measured (no API key / no network)"
+      },
+      "agent1_scene_perception": {
+        "source": "application-template.yml (mimo-v2-omni)",
+        "basis": "one vision chat/completions call; skipped when no image",
+        "status": "DECLARED, not measured"
+      },
+      "agent3_embedding_and_vector_search": {
+        "source": "EmbeddingServiceImpl (text-embedding-v3, 1024-d) + Qdrant",
+        "basis": "one remote embedding call plus one local ANN query",
+        "status": "DECLARED, not measured"
+      },
+      "agent4_rerank_llm": {
+        "source": "AiRerankServiceImpl (mimo-v2.5-pro, temperature 0.5)",
+        "basis": "single chat/completions call; the code comments budget approximately 30 s per LLM call",
+        "declared_ms": 30000,
+        "status": "DECLARED, not measured"
+      },
+      "agent5_script_generation": {
+        "source": "ScriptGenerationServiceImpl",
+        "basis": "skipped when Agent 4 returns merged scripts, saving one LLM call (approximately 30 s)",
+        "status": "DECLARED, not measured"
+      }
+    },
+    "environment": {
+      "note": "Deterministic stages timed in a stdlib Python re-implementation, not in the JVM; treat them as an order-of-magnitude bound on the rule engine, not as production timings."
+    }
+  }
+}

@@ -21,6 +21,8 @@ public class RecommendationRecord {
     private Long storeId;
     private Long tableId;
     private String sessionId;
+    /** 来源标记：CUSTOMER_SELF 顾客扫码自助 / WAITER_VOICE 服务员代客语音推荐 */
+    private String sourceType;
     /** 用户上传图片地址 */
     private String imageUrl;
     private String videoUrl;
@@ -49,4 +51,16 @@ public class RecommendationRecord {
     /** 本条推荐的所有反馈记录（非数据库字段，查询时填充） */
     @TableField(exist = false)
     private List<RecommendationFeedback> feedbacks;
+
+    /** 桌位号（非数据库字段，查询时根据 tableId 关联 store_table 填充） */
+    @TableField(exist = false)
+    private String tableNumber;
+
+    /** 责任就餐人姓名（非数据库字段） */
+    @TableField(exist = false)
+    private String customerName;
+
+    /** 责任就餐人脱敏/解密手机号（非数据库字段） */
+    @TableField(exist = false)
+    private String customerPhone;
 }

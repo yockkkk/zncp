@@ -7,7 +7,7 @@
    git clone <repo>
    cd <repo>
    cp .env.example .env
-   # 编辑 .env：填入 MYSQL_PASSWORD / JWT_SECRET / MIMO_API_KEY / DASHSCOPE_API_KEY 等
+   # 编辑 .env：填入 MYSQL_PASSWORD / JWT_SECRET / DEEPSEEK_API_KEY / DASHSCOPE_API_KEY 等
    ```
 
    > **注意**：`application.yml` 已加入 `.gitignore`。如果你是首次克隆，需要从模板创建它：
@@ -46,7 +46,7 @@
 
 - **backend 启动失败 `Communications link failure`** — 等 MySQL `(healthy)` 后再看 `docker compose logs backend`
 - **`/swagger-ui.html` 404** — 检查 Security 配置是否放行
-- **推荐返回 500** — 检查 `MIMO_API_KEY` 和 `DASHSCOPE_API_KEY` 是否填了
+- **推荐返回 500** — 检查 `DEEPSEEK_API_KEY` 和 `DASHSCOPE_API_KEY` 是否填了
 - **小程序登录失败** — `WX_APPID` / `WX_SECRET` 必须真实
 
 ## 数据初始化

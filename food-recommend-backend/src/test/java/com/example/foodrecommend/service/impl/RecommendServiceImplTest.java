@@ -3,6 +3,7 @@ package com.example.foodrecommend.service.impl;
 import com.example.foodrecommend.common.BusinessException;
 import com.example.foodrecommend.dto.*;
 import com.example.foodrecommend.entity.Dish;
+import com.example.foodrecommend.entity.RecommendationRecord;
 import com.example.foodrecommend.mapper.RecommendationRecordMapper;
 import com.example.foodrecommend.service.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -15,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -168,5 +170,51 @@ class RecommendServiceImplTest {
 
         verify(vectorSearchService).initCollection();
         verify(dishService, never()).updateBatchById(anyList());
+    }
+
+    @Test
+    void recommendByTags_whenRankingServiceReturnsFallback_savesRecordAndGeneratesRecordId() {
+        RerankResultDTO fallbackResult = new RerankResultDTO();
+        fallbackResult.setSummary("为您优选了以下菜品");
+        fallbackResult.setOpeningScript("您好，为您优选了以下招牌菜品，请您过目。");
+        RecommendDishDTO dish1 = new RecommendDishDTO();
+        dish1.setDishId(101L);
+        dish1.setName("招牌烤鸭");
+        dish1.setPrice(BigDecimal.valueOf(88));
+        dish1.setRank(1);
+        dish1.setScore(95);
+        fallbackResult.setRecommendations(List.of(dish1));
+
+        DishScriptDTO script1 = new DishScriptDTO();
+        script1.setDishId(101L);
+        script1.setDishName("招牌烤鸭");
+        script1.setScript("这道招牌烤鸭是本店招牌，口感出众，非常推荐您品尝。");
+        fallbackResult.setDishScripts(List.of(script1));
+
+        when(userProfileService.buildProfile(any(), isNull())).thenReturn(fakeProfile());
+        when(userProfileService.buildQueryText(any())).thenReturn("queryText");
+        when(dishMatchingService.matchDishes(anyString(), any(), anyInt())).thenReturn(List.of());
+        when(recommendationRankingService.rank(any(), any())).thenReturn(fallbackResult);
+        when(recordMapper.insert(any())).thenAnswer(invocation -> {
+            RecommendationRecord record = invocation.getArgument(0);
+            record.setId(999L);
+            return 1;
+        });
+
+        RecommendRequestDTO request = new RecommendRequestDTO();
+        request.setTagInputJson("{\"peopleCount\":\"2\"}");
+
+        RecommendWithScriptDTO result = service.recommendByTags(request, null, 10L);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getRecordId()).isEqualTo(999L);
+        assertThat(result.getSummary()).isEqualTo("为您优选了以下菜品");
+        assertThat(result.getRecommendations()).hasSize(1);
+        assertThat(result.getRecommendations().get(0).getDishId()).isEqualTo(101L);
+        // Agent 4 provided openingScript and dishScripts, so Agent 5 was skipped
+        verify(scriptGenerationService, never()).generateScripts(any(), any());
+        verify(recordMapper).insert(argThat(r ->
+                "101".equals(r.getRecommendedDishIds()) && r.getResultJson().contains("招牌烤鸭")
+        ));
     }
 }

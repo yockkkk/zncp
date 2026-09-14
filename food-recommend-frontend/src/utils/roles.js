@@ -14,5 +14,5 @@ export const ROLE_LABELS = {
 
 /** 根据角色获取默认首页路径 */
 export function getDefaultRoute(role) {
-  return role === ROLES.OWNER ? '/owner/dashboard' : '/waiter/recommend'
+  return role === ROLES.OWNER ? '/owner/dashboard' : '/waiter/orders'
 }

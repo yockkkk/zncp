@@ -15,5 +15,8 @@ public class WaiterNotificationEvent {
     private Long storeId;
     private String eventType;
     private String payloadJson;
+    private String status;
+    private Long waiterId;
+    private String sessionId;
     private LocalDateTime createTime;
 }

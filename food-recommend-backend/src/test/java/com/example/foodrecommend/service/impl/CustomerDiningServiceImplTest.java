@@ -9,6 +9,7 @@ import com.example.foodrecommend.dto.CustomerVoiceTextRequest;
 import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
 import com.example.foodrecommend.dto.TagInputDTO;
+import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.entity.CustomerGlobalProfile;
 import com.example.foodrecommend.common.BusinessException;
 import com.example.foodrecommend.entity.DiningSession;
@@ -36,6 +37,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -65,6 +68,7 @@ class CustomerDiningServiceImplTest {
     @Mock private PrivacyCryptoService privacyCryptoService;
     @Mock private CustomerRateLimitService customerRateLimitService;
     @Mock private CustomerSessionLockService customerSessionLockService;
+    @Mock private TransactionTemplate transactionTemplate;
 
     @InjectMocks
     private CustomerDiningServiceImpl service;
@@ -76,6 +80,9 @@ class CustomerDiningServiceImplTest {
         lenient().when(customerRateLimitService.tryConsume(any())).thenReturn(true);
         lenient().when(customerSessionLockService.executeWithSessionLock(any(), any()))
                 .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
+        // 事务模板在单测中直接执行回调，等价于"事务成功提交"
+        lenient().when(transactionTemplate.execute(any()))
+                .thenAnswer(invocation -> ((TransactionCallback<?>) invocation.getArgument(0)).doInTransaction(null));
     }
 
     @Test
@@ -541,6 +548,9 @@ class CustomerDiningServiceImplTest {
         when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
         when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
         when(storeTableMapper.selectById(12L)).thenReturn(table);
+        // 实现使用带状态断言的原子更新（eq status=ACTIVE → set PAID），靠影响行数
+        // 判断是否重复结账；未 stub 时 Mockito 返回 0，会被当成"已结账"。
+        when(diningSessionMapper.update(eq(null), any())).thenReturn(1);
 
         CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
         request.setSessionId("sess_1");
@@ -553,9 +563,11 @@ class CustomerDiningServiceImplTest {
         assertThat(response.getTableId()).isEqualTo(12L);
         assertThat(response.getTableStatus()).isEqualTo(2);
 
-        ArgumentCaptor<DiningSession> sessionCaptor = ArgumentCaptor.forClass(DiningSession.class);
-        verify(diningSessionMapper).updateById(sessionCaptor.capture());
-        assertThat(sessionCaptor.getValue().getStatus()).isEqualTo("PAID");
+        @SuppressWarnings("rawtypes")
+        ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> sessionWrapperCaptor =
+                ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
+        verify(diningSessionMapper).update(eq(null), sessionWrapperCaptor.capture());
+        assertThat(sessionWrapperCaptor.getValue().getSqlSet()).contains("status");
 
         @SuppressWarnings("rawtypes")
         ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> wrapperCaptor =
@@ -587,4 +599,78 @@ class CustomerDiningServiceImplTest {
         verify(diningSessionMapper, never()).updateById(any());
         verify(storeTableMapper, never()).update(any(), any());
     }
+
+    @Test
+    void checkoutSession_rejectsWhenActiveOrdersAreNotYetServed() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_unserved");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+
+        when(diningSessionMapper.selectById("sess_unserved")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setStatus(1);
+        table.setCurrentSessionId("sess_unserved");
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+
+        WaiterOrderDTO order1 = new WaiterOrderDTO();
+        order1.setId(101L);
+        order1.setStatus("CONFIRMED"); // Still cooking
+        when(waiterNotificationService.listOrdersBySessionId("sess_unserved")).thenReturn(List.of(order1));
+
+        CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
+        request.setSessionId("sess_unserved");
+        request.setOpenid("openid-1");
+
+        assertThatThrownBy(() -> service.checkoutSession(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("尚有后厨制作中或待接单的菜品");
+
+        verify(diningSessionMapper, never()).update(any(), any());
+    }
+
+    @Test
+    void checkoutSession_succeedsWhenAllActiveOrdersAreServed() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_all_served");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+
+        when(diningSessionMapper.selectById("sess_all_served")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+
+        StoreTable table = new StoreTable();
+        table.setId(12L);
+        table.setStoreId(1L);
+        table.setStatus(1);
+        table.setCurrentSessionId("sess_all_served");
+        when(storeTableMapper.selectById(12L)).thenReturn(table);
+
+        WaiterOrderDTO servedOrder = new WaiterOrderDTO();
+        servedOrder.setId(201L);
+        servedOrder.setStatus("SERVED");
+
+        WaiterOrderDTO cancelledOrder = new WaiterOrderDTO();
+        cancelledOrder.setId(202L);
+        cancelledOrder.setStatus("CANCELLED");
+
+        when(waiterNotificationService.listOrdersBySessionId("sess_all_served"))
+                .thenReturn(List.of(servedOrder, cancelledOrder));
+        when(diningSessionMapper.update(eq(null), any())).thenReturn(1);
+
+        CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
+        request.setSessionId("sess_all_served");
+        request.setOpenid("openid-1");
+
+        CustomerSessionCheckoutResponse response = service.checkoutSession(request);
+        assertThat(response.getSessionStatus()).isEqualTo("PAID");
+        assertThat(response.getTableStatus()).isEqualTo(2);
+    }
 }
+

@@ -1,6 +1,7 @@
 -- H2 compatible schema for testing
 -- This is used by @Sql annotation or in-memory initialization
 
+DROP TABLE IF EXISTS abnormal_table_clear_log;
 DROP TABLE IF EXISTS feedback_index_dlq;
 DROP TABLE IF EXISTS recommendation_feedback;
 DROP TABLE IF EXISTS waiter_notification_event;
@@ -28,6 +29,7 @@ CREATE TABLE dish (
     suitable_people VARCHAR(255) COMMENT '适合人群',
     scene VARCHAR(255) COMMENT '推荐场景',
     tags VARCHAR(255) COMMENT '菜品标签',
+    ingredients VARCHAR(255) DEFAULT NULL COMMENT '结构化配料标签',
     image_url VARCHAR(500) COMMENT '菜品图片',
     description TEXT COMMENT '菜品描述',
     sales INT DEFAULT 0 COMMENT '销量',
@@ -44,6 +46,7 @@ CREATE TABLE recommendation_record (
     user_id BIGINT COMMENT '用户ID，可为空',
     phone VARCHAR(20) DEFAULT NULL COMMENT '顾客手机号',
     waiter_id BIGINT COMMENT '发起推荐的服务员ID',
+    source_type VARCHAR(20) DEFAULT 'WAITER_VOICE' COMMENT 'CUSTOMER_SELF or WAITER_VOICE',
     store_id BIGINT COMMENT '门店ID',
     table_id BIGINT COMMENT '桌位ID',
     session_id VARCHAR(50) COMMENT '就餐会话ID',
@@ -164,11 +167,13 @@ CREATE TABLE customer_global_profile (
 CREATE TABLE recommendation_feedback (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     record_id BIGINT NOT NULL COMMENT '推荐记录ID',
-    waiter_id BIGINT NOT NULL COMMENT '服务员ID',
+    waiter_id BIGINT NULL COMMENT '服务员ID',
+    source_type VARCHAR(20) DEFAULT 'WAITER_VOICE' COMMENT 'CUSTOMER_SELF or WAITER_VOICE',
     adopted_dish_id BIGINT COMMENT '被采纳菜品ID',
     quantity INT DEFAULT 1 COMMENT '采纳数量',
     rating TINYINT COMMENT '1-5星评分',
     note VARCHAR(500) COMMENT '反馈备注',
+    status VARCHAR(20) DEFAULT 'CONFIRMED' COMMENT 'PENDING / CONFIRMED / CANCELLED',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_record (record_id),
     INDEX idx_waiter (waiter_id)
@@ -188,6 +193,28 @@ CREATE TABLE waiter_notification_event (
     store_id BIGINT NOT NULL,
     event_type VARCHAR(50) NOT NULL,
     payload_json TEXT NOT NULL,
+    status VARCHAR(20) DEFAULT 'PENDING',
+    waiter_id BIGINT DEFAULT NULL,
+    session_id VARCHAR(50) DEFAULT NULL,
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_waiter_notification_store_time (store_id, create_time)
 );
+
+CREATE TABLE abnormal_table_clear_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    store_id BIGINT NOT NULL,
+    table_id BIGINT NOT NULL,
+    table_number VARCHAR(50) NOT NULL,
+    session_id VARCHAR(50),
+    customer_name VARCHAR(100),
+    customer_phone VARCHAR(50),
+    waiter_id BIGINT,
+    waiter_name VARCHAR(100),
+    reason VARCHAR(100) NOT NULL,
+    remark VARCHAR(500),
+    unpaid_amount DECIMAL(10,2) DEFAULT 0.00,
+    order_summary TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+

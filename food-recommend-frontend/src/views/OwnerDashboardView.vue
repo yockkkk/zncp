@@ -6,25 +6,82 @@
     <div class="stat-cards">
       <el-card shadow="never" class="stat-card revenue-card">
         <div class="stat-num orange">¥{{ formatPrice(data.totalRevenue) }}</div>
-        <div class="stat-label">总销售额 (流水)</div>
+        <div class="stat-label">总销售额 (所有已上菜流水)</div>
+        <div class="stat-sub">含正常结账与跑单等异常</div>
+      </el-card>
+      <el-card shadow="never" class="stat-card">
+        <div class="stat-num green">¥{{ formatPrice(data.actualPaidRevenue || (data.totalRevenue - data.abnormalLossAmount)) }}</div>
+        <div class="stat-label">实收营业额 (已结到账)</div>
+        <div class="stat-sub">顾客正常买单结算</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num">{{ data.totalRecommendations || 0 }}</div>
         <div class="stat-label">总推荐次数</div>
+        <div class="stat-sub">AI智能配餐辅助</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
-        <div class="stat-num green">{{ data.adoptionRate || 0 }}%</div>
+        <div class="stat-num blue">{{ data.adoptionRate || 0 }}%</div>
         <div class="stat-label">采纳率</div>
+        <div class="stat-sub">推荐菜品点选转化</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num">{{ data.totalDishes || 0 }}</div>
         <div class="stat-label">菜品总数</div>
+        <div class="stat-sub">在售全量菜品库</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num blue">{{ data.activeWaiters || 0 }}</div>
         <div class="stat-label">在岗服务员</div>
+        <div class="stat-sub">负责接单与上菜</div>
       </el-card>
     </div>
+
+    <!-- 异常清台与跑单损失监控 -->
+    <el-card shadow="never" class="section-card loss-monitor-card" style="margin-bottom: 20px">
+      <template #header>
+        <div class="card-header-flex">
+          <span class="header-title">⚠️ 异常清台与跑单损耗监控</span>
+          <el-button type="primary" link @click="$router.push('/owner/tables')">
+            查看餐桌复盘明细 &rarr;
+          </el-button>
+        </div>
+      </template>
+      <div class="loss-grid">
+        <div class="loss-item">
+          <div class="loss-label">未付损失总额 (逃单/损耗)</div>
+          <div class="loss-val danger">¥{{ formatPrice(data.abnormalLossAmount) }}</div>
+        </div>
+        <div class="loss-item">
+          <div class="loss-label">实收营业额 (正常结账到账)</div>
+          <div class="loss-val green">¥{{ formatPrice(data.actualPaidRevenue || (data.totalRevenue - data.abnormalLossAmount)) }}</div>
+        </div>
+        <div class="loss-item">
+          <div class="loss-label">异常清台总频次</div>
+          <div class="loss-val">{{ data.abnormalClearCount || 0 }} 次</div>
+        </div>
+        <div class="loss-item">
+          <div class="loss-label">经营损耗率 (损失/总销售额)</div>
+          <div class="loss-val warning">{{ (data.lossRate || 0).toFixed(2) }}%</div>
+        </div>
+        <div class="loss-item reason-item" style="grid-column: 1 / -1">
+          <div class="loss-label">主要异常原因归因</div>
+          <div class="reason-pills">
+            <el-tag
+              v-for="(cnt, reason) in data.abnormalReasonStats || {}"
+              :key="reason"
+              type="danger"
+              effect="light"
+              style="margin: 2px 6px 2px 0"
+            >
+              {{ reason }}: {{ cnt }}次
+            </el-tag>
+            <span v-if="!data.abnormalReasonStats || Object.keys(data.abnormalReasonStats).length === 0" class="text-muted">
+              暂无异常清台记录
+            </span>
+          </div>
+        </div>
+      </div>
+    </el-card>
 
     <!-- 热门菜品 -->
     <el-card shadow="never" class="section-card">
@@ -97,9 +154,14 @@ onMounted(fetchData)
 }
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 16px;
   margin-bottom: 24px;
+}
+@media (max-width: 1280px) {
+  .stat-cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 @media (max-width: 1024px) {
   .stat-cards {
@@ -150,5 +212,80 @@ onMounted(fetchData)
 .revenue-cell {
   font-weight: 600;
   color: #e6a23c;
+}
+.loss-monitor-card {
+  border: 1px solid #fde2e2 !important;
+  background: #fffafa;
+}
+.card-header-flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header-title {
+  font-weight: 600;
+  color: #f56c6c;
+}
+.loss-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+@media (max-width: 1024px) {
+  .loss-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .loss-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.loss-item {
+  background: #ffffff;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid #fcd3d3;
+}
+.loss-label {
+  font-size: 13px;
+  color: #909399;
+  margin-bottom: 6px;
+}
+.loss-val {
+  font-size: 22px;
+  font-weight: 700;
+  color: #303133;
+}
+.loss-val.danger {
+  color: #f56c6c;
+}
+.loss-val.warning {
+  color: #e6a23c;
+}
+.stat-sub {
+  font-size: 11px;
+  color: #909399;
+  margin-top: 4px;
+}
+.stat-num.green {
+  color: #67c23a;
+}
+.loss-val.green {
+  color: #67c23a;
+}
+.reason-item {
+  display: flex;
+  flex-direction: column;
+}
+.reason-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 28px;
+}
+.text-muted {
+  font-size: 12px;
+  color: #c0c4cc;
 }
 </style>

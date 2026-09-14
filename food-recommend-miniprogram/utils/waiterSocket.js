@@ -58,10 +58,14 @@ function createWaiterSocket(options) {
   const token = options && options.token
   const onEvent = options && options.onEvent
   const onStateChange = options && options.onStateChange
+  const onReconnect = options && options.onReconnect
   let socketTask = null
   let heartbeatTimer = null
+  let reconnectTimer = null
+  let reconnectAttempts = 0
   let connected = false
   let stompReady = false
+  let explicitlyClosed = false
 
   function setState(state) {
     if (typeof onStateChange === 'function') {
@@ -82,7 +86,31 @@ function createWaiterSocket(options) {
     }
   }
 
+  function stopReconnect() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+  }
+
+  function scheduleReconnect() {
+    if (explicitlyClosed || !storeId || reconnectTimer) {
+      return
+    }
+    reconnectAttempts++
+    // 指数退避重连：2s, 4s, 8s, 最大 15s
+    const delay = Math.min(15000, Math.pow(2, Math.min(reconnectAttempts, 4)) * 1000)
+    console.log(`[WebSocket] Scheduling reconnect attempt #${reconnectAttempts} in ${delay}ms`)
+    setState('reconnecting')
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      connect()
+    }, delay)
+  }
+
   function close() {
+    explicitlyClosed = true
+    stopReconnect()
     stopHeartbeat()
     connected = false
     stompReady = false
@@ -97,6 +125,7 @@ function createWaiterSocket(options) {
     if (!storeId || socketTask) {
       return
     }
+    explicitlyClosed = false
     setState('connecting')
     socketTask = wx.connectSocket({
       url: buildWsUrl(),
@@ -117,6 +146,13 @@ function createWaiterSocket(options) {
         setState('subscribed')
         send(buildSubscribeFrame(storeId))
         heartbeatTimer = setInterval(() => send('\n'), HEARTBEAT_INTERVAL_MS)
+        if (reconnectAttempts > 0) {
+          console.log('[WebSocket] Reconnected successfully. Triggering compensation callback.')
+          reconnectAttempts = 0
+          if (typeof onReconnect === 'function') {
+            onReconnect()
+          }
+        }
         return
       }
       const event = parseMessageFrame(message.data)
@@ -136,7 +172,23 @@ function createWaiterSocket(options) {
       stompReady = false
       socketTask = null
       setState('closed')
+      if (!explicitlyClosed) {
+        scheduleReconnect()
+      }
     })
+  }
+
+  // 监听网络状态自动恢复重连
+  if (typeof wx !== 'undefined' && wx.onNetworkStatusChange) {
+    try {
+      wx.onNetworkStatusChange((res) => {
+        if (res.isConnected && !connected && !explicitlyClosed) {
+          console.log('[WebSocket] Network restored. Reconnecting immediately.')
+          stopReconnect()
+          connect()
+        }
+      })
+    } catch (ignored) {}
   }
 
   return { connect, close }

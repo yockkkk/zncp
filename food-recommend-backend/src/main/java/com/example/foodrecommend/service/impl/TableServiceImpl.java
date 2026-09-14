@@ -1,0 +1,437 @@
+package com.example.foodrecommend.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.*;
+import com.example.foodrecommend.entity.AbnormalTableClearLog;
+import com.example.foodrecommend.entity.DiningSession;
+import com.example.foodrecommend.entity.Store;
+import com.example.foodrecommend.entity.StoreTable;
+import com.example.foodrecommend.mapper.AbnormalTableClearLogMapper;
+import com.example.foodrecommend.mapper.DiningSessionMapper;
+import com.example.foodrecommend.mapper.StoreMapper;
+import com.example.foodrecommend.mapper.StoreTableMapper;
+import com.example.foodrecommend.entity.DiningSessionMember;
+import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
+import com.example.foodrecommend.security.PrivacyCryptoService;
+import com.example.foodrecommend.service.TableService;
+import com.example.foodrecommend.service.WaiterNotificationService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+public class TableServiceImpl implements TableService {
+
+    private final StoreTableMapper storeTableMapper;
+    private final StoreMapper storeMapper;
+    private final DiningSessionMapper diningSessionMapper;
+    private AbnormalTableClearLogMapper abnormalTableClearLogMapper;
+    private WaiterNotificationService waiterNotificationService;
+    private DiningSessionMemberMapper diningSessionMemberMapper;
+    private PrivacyCryptoService privacyCryptoService;
+
+    @Autowired
+    public TableServiceImpl(StoreTableMapper storeTableMapper,
+                            StoreMapper storeMapper,
+                            DiningSessionMapper diningSessionMapper,
+                            @Autowired(required = false) AbnormalTableClearLogMapper abnormalTableClearLogMapper,
+                            @Autowired(required = false) WaiterNotificationService waiterNotificationService,
+                            @Autowired(required = false) DiningSessionMemberMapper diningSessionMemberMapper,
+                            @Autowired(required = false) PrivacyCryptoService privacyCryptoService) {
+        this.storeTableMapper = storeTableMapper;
+        this.storeMapper = storeMapper;
+        this.diningSessionMapper = diningSessionMapper;
+        this.abnormalTableClearLogMapper = abnormalTableClearLogMapper;
+        this.waiterNotificationService = waiterNotificationService;
+        this.diningSessionMemberMapper = diningSessionMemberMapper;
+        this.privacyCryptoService = privacyCryptoService;
+    }
+
+    public TableServiceImpl(StoreTableMapper storeTableMapper,
+                            StoreMapper storeMapper,
+                            DiningSessionMapper diningSessionMapper,
+                            AbnormalTableClearLogMapper abnormalTableClearLogMapper,
+                            WaiterNotificationService waiterNotificationService) {
+        this(storeTableMapper, storeMapper, diningSessionMapper, abnormalTableClearLogMapper, waiterNotificationService, null, null);
+    }
+
+    public TableServiceImpl(StoreTableMapper storeTableMapper,
+                            StoreMapper storeMapper,
+                            DiningSessionMapper diningSessionMapper) {
+        this(storeTableMapper, storeMapper, diningSessionMapper, null, null, null, null);
+    }
+
+
+
+    @Override
+    public List<TableDTO> listTables(Long storeId) {
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        List<StoreTable> tables = storeTableMapper.selectList(
+                new LambdaQueryWrapper<StoreTable>()
+                        .eq(StoreTable::getStoreId, targetStoreId)
+                        .orderByAsc(StoreTable::getId)
+        );
+        if (tables.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, String> storeNames = getStoreNameMap();
+        return tables.stream().map(t -> toDTO(t, storeNames)).collect(Collectors.toList());
+    }
+
+    @Override
+    public TableDTO getTable(Long id) {
+        StoreTable table = storeTableMapper.selectById(id);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+        return toDTO(table, getStoreNameMap());
+    }
+
+    @Override
+    @Transactional
+    public TableDTO createTable(TableSaveRequest request) {
+        Long storeId = request.getStoreId() != null ? request.getStoreId() : 1L;
+        String tableNumber = request.getTableNumber().trim();
+
+        // 检查桌号是否重复
+        Long count = storeTableMapper.selectCount(
+                new LambdaQueryWrapper<StoreTable>()
+                        .eq(StoreTable::getStoreId, storeId)
+                        .eq(StoreTable::getTableNumber, tableNumber)
+        );
+        if (count != null && count > 0) {
+            throw new BusinessException("该门店已存在桌号: " + tableNumber);
+        }
+
+        // 确保门店存在
+        ensureStoreExists(storeId);
+
+        StoreTable table = new StoreTable();
+        table.setStoreId(storeId);
+        table.setTableNumber(tableNumber);
+        table.setStatus(request.getStatus() != null ? request.getStatus() : 0);
+        table.setCreateTime(LocalDateTime.now());
+        storeTableMapper.insert(table);
+
+        log.info("创建桌位成功: storeId={}, tableNumber={}, id={}", storeId, tableNumber, table.getId());
+        return toDTO(table, getStoreNameMap());
+    }
+
+    @Override
+    @Transactional
+    public TableDTO updateTable(Long id, TableSaveRequest request) {
+        StoreTable table = storeTableMapper.selectById(id);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+
+        String tableNumber = request.getTableNumber() != null ? request.getTableNumber().trim() : null;
+        if (tableNumber != null && !tableNumber.isEmpty() && !tableNumber.equals(table.getTableNumber())) {
+            Long count = storeTableMapper.selectCount(
+                    new LambdaQueryWrapper<StoreTable>()
+                            .eq(StoreTable::getStoreId, table.getStoreId())
+                            .eq(StoreTable::getTableNumber, tableNumber)
+                            .ne(StoreTable::getId, id)
+            );
+            if (count != null && count > 0) {
+                throw new BusinessException("该门店已存在桌号: " + tableNumber);
+            }
+            table.setTableNumber(tableNumber);
+        }
+
+        if (request.getStatus() != null) {
+            table.setStatus(request.getStatus());
+            if (request.getStatus() == 0) {
+                table.setCurrentSessionId(null);
+            }
+        }
+
+        storeTableMapper.updateById(table);
+        return toDTO(table, getStoreNameMap());
+    }
+
+    @Override
+    @Transactional
+    public void deleteTable(Long id) {
+        StoreTable table = storeTableMapper.selectById(id);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+        if (table.getStatus() != null && table.getStatus() == 1) {
+            throw new BusinessException("就餐中的桌台不能删除，请先清台或完成结账");
+        }
+        storeTableMapper.deleteById(id);
+        log.info("删除桌位成功: id={}, tableNumber={}", id, table.getTableNumber());
+    }
+
+    @Override
+    @Transactional
+    public TableDTO resetTable(Long id) {
+        StoreTable table = storeTableMapper.selectById(id);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+
+        // 如果关联了就餐会话，将会话置为结束
+        if (table.getCurrentSessionId() != null) {
+            diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
+                    .eq("id", table.getCurrentSessionId())
+                    .set("status", "CANCELLED"));
+        }
+
+        table.setStatus(0); // 空闲
+        table.setCurrentSessionId(null);
+        storeTableMapper.updateById(table);
+
+        log.info("桌位重置为空闲状态: id={}, tableNumber={}", id, table.getTableNumber());
+        return toDTO(table, getStoreNameMap());
+    }
+
+    @Override
+    @Transactional
+    public List<TableDTO> initDefaultTables(Long storeId) {
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        ensureStoreExists(targetStoreId);
+
+        Long count = storeTableMapper.selectCount(
+                new LambdaQueryWrapper<StoreTable>().eq(StoreTable::getStoreId, targetStoreId)
+        );
+        if (count != null && count > 0) {
+            throw new BusinessException("当前门店已有桌台，无需重复初始化");
+        }
+
+        List<String> defaultNumbers = List.of("A01", "A02", "A03", "A04", "A05", "A06", "V01");
+        for (String num : defaultNumbers) {
+            StoreTable table = new StoreTable();
+            table.setStoreId(targetStoreId);
+            table.setTableNumber(num);
+            table.setStatus(0);
+            table.setCreateTime(LocalDateTime.now());
+            storeTableMapper.insert(table);
+        }
+
+        log.info("完成门店 {} 初始桌台生成", targetStoreId);
+        return listTables(targetStoreId);
+    }
+
+    @Override
+    public List<Store> listStores() {
+        List<Store> stores = storeMapper.selectList(new LambdaQueryWrapper<Store>().orderByAsc(Store::getId));
+        if (stores.isEmpty()) {
+            Store defaultStore = new Store();
+            defaultStore.setId(1L);
+            defaultStore.setMerchantId(1L);
+            defaultStore.setName("智味AI餐厅（总店）");
+            defaultStore.setAddress("科技园区智味大厦A座1楼");
+            defaultStore.setPhone("010-88888888");
+            defaultStore.setStatus(1);
+            defaultStore.setCreateTime(LocalDateTime.now());
+            storeMapper.insert(defaultStore);
+            stores = List.of(defaultStore);
+        }
+        return stores;
+    }
+
+    private void ensureStoreExists(Long storeId) {
+        Store store = storeMapper.selectById(storeId);
+        if (store == null) {
+            store = new Store();
+            store.setId(storeId);
+            store.setMerchantId(1L);
+            store.setName("智味AI餐厅（总店）");
+            store.setAddress("科技园区智味大厦A座1楼");
+            store.setPhone("010-88888888");
+            store.setStatus(1);
+            store.setCreateTime(LocalDateTime.now());
+            storeMapper.insert(store);
+        }
+    }
+
+    private Map<Long, String> getStoreNameMap() {
+        return storeMapper.selectList(null).stream()
+                .collect(Collectors.toMap(Store::getId, Store::getName, (a, b) -> a));
+    }
+
+    private TableDTO toDTO(StoreTable table, Map<Long, String> storeNames) {
+        TableDTO dto = new TableDTO();
+        dto.setId(table.getId());
+        dto.setStoreId(table.getStoreId());
+        dto.setStoreName(storeNames.getOrDefault(table.getStoreId(), "智味AI餐厅"));
+        dto.setTableNumber(table.getTableNumber());
+        dto.setStatus(table.getStatus() != null ? table.getStatus() : 0);
+        dto.setCurrentSessionId(table.getCurrentSessionId());
+        dto.setQrCodeUrl(table.getQrCodeUrl());
+        dto.setCreateTime(table.getCreateTime());
+        dto.setMiniprogramPath("pages/dining/dining?storeId=" + table.getStoreId() + "&tableId=" + table.getId());
+        dto.setMiniprogramQuery("storeId=" + table.getStoreId() + "&tableId=" + table.getId());
+        return dto;
+    }
+
+    @Override
+    @Transactional
+    public AbnormalTableClearVO abnormalClearTable(Long tableId, AbnormalTableClearRequest request) {
+        StoreTable table = storeTableMapper.selectById(tableId);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+
+        if (table.getStatus() == 0 && (table.getCurrentSessionId() == null || table.getCurrentSessionId().isEmpty())) {
+            throw new BusinessException("餐桌当前处于空闲状态，无需异常清台");
+        }
+
+        BigDecimal unpaidAmount = BigDecimal.ZERO;
+        String customerName = null;
+        String customerPhone = null;
+        StringBuilder orderSummaryBuilder = new StringBuilder();
+
+        // 如果存在关联就餐会话，计算未结金额并将会话置为 ABNORMAL_CLEARED
+        String sessionId = table.getCurrentSessionId();
+        if (sessionId != null && !sessionId.isEmpty()) {
+            if (diningSessionMemberMapper != null) {
+                try {
+                    DiningSessionMember member = diningSessionMemberMapper.selectOne(
+                            new LambdaQueryWrapper<DiningSessionMember>()
+                                    .eq(DiningSessionMember::getSessionId, sessionId)
+                                    .orderByAsc(DiningSessionMember::getId)
+                                    .last("LIMIT 1"));
+                    if (member != null) {
+                        customerName = member.getNickName();
+                        if (member.getPhone() != null && !member.getPhone().isEmpty()) {
+                            customerPhone = privacyCryptoService != null
+                                    ? privacyCryptoService.decryptNullable(member.getPhone())
+                                    : member.getPhone();
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("获取就餐人信息异常: {}", e.getMessage());
+                }
+            }
+
+            if (waiterNotificationService != null) {
+                List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(sessionId);
+                if (orders != null) {
+                    for (WaiterOrderDTO o : orders) {
+                        if (o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus())) {
+                            if (o.getTotalAmount() != null) {
+                                unpaidAmount = unpaidAmount.add(o.getTotalAmount());
+                            }
+                            if (o.getItems() != null && !o.getItems().isEmpty()) {
+                                for (CustomerOrderItemDTO it : o.getItems()) {
+                                    if (orderSummaryBuilder.length() > 0) {
+                                        orderSummaryBuilder.append("；");
+                                    }
+                                    orderSummaryBuilder.append(it.getName() != null ? it.getName() : "菜品")
+                                            .append(" x").append(it.getQuantity() != null ? it.getQuantity() : 1)
+                                            .append(" (¥").append(it.getPrice() != null ? it.getPrice() : "0.00").append(")");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            int updated = diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
+                    .eq("id", sessionId)
+                    .eq("status", "ACTIVE")
+                    .set("status", "ABNORMAL_CLEARED"));
+            if (updated != 1) {
+                throw new BusinessException("该餐桌已被清台或已结账");
+            }
+        }
+
+        // 释放桌台
+        table.setStatus(0);
+        table.setCurrentSessionId(null);
+        storeTableMapper.updateById(table);
+
+        // 插入异常清台审计日志
+        AbnormalTableClearLog logRecord = new AbnormalTableClearLog();
+        logRecord.setStoreId(table.getStoreId());
+        logRecord.setTableId(table.getId());
+        logRecord.setTableNumber(table.getTableNumber());
+        logRecord.setSessionId(sessionId);
+        logRecord.setCustomerName(customerName != null && !customerName.isEmpty() ? customerName : "未登记顾客");
+        logRecord.setCustomerPhone(customerPhone != null && !customerPhone.isEmpty() ? customerPhone : "-");
+        logRecord.setOrderSummary(orderSummaryBuilder.length() > 0 ? orderSummaryBuilder.toString() : "无点餐明细");
+        logRecord.setWaiterId(request != null ? request.getWaiterId() : null);
+        logRecord.setWaiterName(request != null ? request.getWaiterName() : null);
+        logRecord.setReason(request != null && request.getReason() != null ? request.getReason() : "其他异常");
+        logRecord.setRemark(request != null ? request.getRemark() : null);
+        logRecord.setUnpaidAmount(unpaidAmount);
+        logRecord.setCreatedAt(LocalDateTime.now());
+        if (abnormalTableClearLogMapper != null) {
+            abnormalTableClearLogMapper.insert(logRecord);
+        }
+
+        log.warn("服务员发起异常清台: tableId={}, tableNumber={}, customerName={}, reason={}, unpaidAmount={}",
+                tableId, table.getTableNumber(), logRecord.getCustomerName(), logRecord.getReason(), unpaidAmount);
+
+        AbnormalTableClearVO vo = new AbnormalTableClearVO();
+        vo.setLogId(logRecord.getId());
+        vo.setTableId(table.getId());
+        vo.setTableNumber(table.getTableNumber());
+        vo.setSessionId(logRecord.getSessionId());
+        vo.setCustomerName(logRecord.getCustomerName());
+        vo.setCustomerPhone(logRecord.getCustomerPhone());
+        vo.setOrderSummary(logRecord.getOrderSummary());
+        vo.setTableStatus(0);
+        vo.setUnpaidAmount(unpaidAmount);
+        vo.setReason(logRecord.getReason());
+        vo.setRemark(logRecord.getRemark());
+        vo.setCreatedAt(logRecord.getCreatedAt());
+        return vo;
+    }
+
+
+    @Override
+    public List<AbnormalTableClearLog> listAbnormalClearLogs(Long storeId, String startTime, String endTime) {
+        if (abnormalTableClearLogMapper == null) {
+            return Collections.emptyList();
+        }
+        LambdaQueryWrapper<AbnormalTableClearLog> wrapper = new LambdaQueryWrapper<>();
+        if (storeId != null) {
+            wrapper.eq(AbnormalTableClearLog::getStoreId, storeId);
+        }
+        if (startTime != null && !startTime.trim().isEmpty()) {
+            wrapper.ge(AbnormalTableClearLog::getCreatedAt, startTime.trim());
+        }
+        if (endTime != null && !endTime.trim().isEmpty()) {
+            wrapper.le(AbnormalTableClearLog::getCreatedAt, endTime.trim());
+        }
+        wrapper.orderByDesc(AbnormalTableClearLog::getCreatedAt);
+        return abnormalTableClearLogMapper.selectList(wrapper);
+    }
+
+    @Override
+    public AbnormalTableClearSummaryDTO getAbnormalClearSummary(Long storeId, String startTime, String endTime) {
+        List<AbnormalTableClearLog> logs = listAbnormalClearLogs(storeId, startTime, endTime);
+        long totalCount = logs.size();
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        Map<String, Long> distribution = new LinkedHashMap<>();
+
+        for (AbnormalTableClearLog l : logs) {
+            if (l.getUnpaidAmount() != null) {
+                totalAmount = totalAmount.add(l.getUnpaidAmount());
+            }
+            String r = l.getReason() != null ? l.getReason() : "其他异常";
+            distribution.put(r, distribution.getOrDefault(r, 0L) + 1L);
+        }
+
+        AbnormalTableClearSummaryDTO summary = new AbnormalTableClearSummaryDTO();
+        summary.setTotalCount(totalCount);
+        summary.setTotalUnpaidAmount(totalAmount);
+        summary.setReasonDistribution(distribution);
+        return summary;
+    }
+}

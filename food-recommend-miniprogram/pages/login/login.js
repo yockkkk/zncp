@@ -9,13 +9,36 @@ Page({
     loading: false
   },
 
+  onLoad(options) {
+    this.options = options || {}
+    if (this.options.mode === 'waiter') {
+      const user = auth.getUser()
+      const role = user ? (user.role || (user.roles && user.roles[0]) || '').toUpperCase() : ''
+      if (user && role !== 'WAITER' && role !== 'ADMIN' && role !== 'STORE_MANAGER' && role !== 'OWNER') {
+        auth.logout()
+      }
+      this.setData({
+        loginType: 'pwd',
+        agreed: true,
+        username: this.data.username || 'waiter'
+      })
+    }
+  },
+
   onShow() {
-    // If already logged in, redirect to index
+    // If arriving explicitly for waiter mode, do not auto redirect
+    if (this.options && this.options.mode === 'waiter') {
+      return
+    }
+    // If already logged in as staff, redirect to index
     const user = auth.checkSession()
     if (user) {
-      wx.switchTab({
-        url: '/pages/index/index'
-      })
+      const role = (user.role || (user.roles && user.roles[0]) || '').toUpperCase()
+      if (role === 'WAITER' || role === 'ADMIN' || role === 'STORE_MANAGER' || role === 'OWNER') {
+        wx.switchTab({
+          url: '/pages/index/index'
+        })
+      }
     }
   },
 

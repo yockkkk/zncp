@@ -308,6 +308,7 @@ public class UserProfileServiceImpl implements UserProfileService {
     }
 
     private String mapBudgetToLevel(String budget) {
+        if (budget == null) return "中等";
         return switch (budget) {
             case "实惠" -> "低";
             case "中等" -> "中等";

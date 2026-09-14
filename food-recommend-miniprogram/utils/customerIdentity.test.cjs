@@ -110,5 +110,33 @@ test('resolveCustomerIdentity falls back to guest openid when wx login fails', a
   assert.equal(result.guest, true)
   assert.match(result.openid, /^guest_/)
   assert.equal(stored.customerOpenid, result.openid)
-}
-)
+})
+
+test('getCustomerProfile, saveCustomerProfile, and isCustomerProfileComplete work correctly', () => {
+  const stored = {}
+  const wxMock = {
+    getStorageSync(key) {
+      return stored[key]
+    },
+    setStorageSync(key, value) {
+      stored[key] = value
+    }
+  }
+  const identity = loadCustomerIdentity(wxMock)
+
+  assert.equal(identity.getCustomerProfile(), null)
+  assert.equal(identity.isCustomerProfileComplete(), false)
+
+  identity.saveCustomerProfile({ name: '张先生', phone: '13800138000', dinerCount: 2 })
+  const profile = identity.getCustomerProfile()
+  assert.equal(profile.name, '张先生')
+  assert.equal(profile.phone, '13800138000')
+  assert.equal(profile.dinerCount, 2)
+  assert.equal(identity.isCustomerProfileComplete(profile), true)
+  assert.equal(identity.isCustomerProfileComplete(), true)
+
+  // invalid phone
+  identity.saveCustomerProfile({ phone: '12345' })
+  assert.equal(identity.isCustomerProfileComplete(), false)
+})
+
