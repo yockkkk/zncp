@@ -45,9 +45,13 @@
           大模型多智能体协同，多模态特征融合匹配
         </p>
         <div class="brand-features">
-          <div class="feature-item"><span class="feature-dot"></span>5 Agent 多智能体协同</div>
-          <div class="feature-item"><span class="feature-dot"></span>标签 + 场景双输入模式</div>
-          <div class="feature-item"><span class="feature-dot"></span>AI 生成服务员推荐话术</div>
+          <div class="feature-item"><span class="feature-dot"></span>5 Agent 多智能体协同决策</div>
+          <div class="feature-item">
+            <span class="feature-dot"></span>顾客自主点餐 · AI 专属配餐推荐
+          </div>
+          <div class="feature-item">
+            <span class="feature-dot"></span>全流程出餐履约 · 数字化营收对账
+          </div>
         </div>
       </div>
       <div class="left-bottom-text">© 2026 Smart F&B Recommendation · AI Driven</div>
