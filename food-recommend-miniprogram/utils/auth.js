@@ -1,9 +1,6 @@
 /**
  * 微信小程序认证工具
  */
-// eslint-disable-next-line no-unused-vars
-const api = require('./api')
-
 const config = require('../config')
 // 后端服务器地址（开发环境）
 const BASE_URL = config.BASE_URL
@@ -170,6 +167,15 @@ function logout() {
   getApp().globalData.token = null
   getApp().globalData.isLoggedIn = false
   getApp().globalData.userInfo = null
+}
+
+/**
+ * 获取当前 token
+ */
+function getToken() {
+  const token = wx.getStorageSync('token')
+  if (token) return token
+  return (getApp() && getApp().globalData && getApp().globalData.token) || null
 }
 
 /**
