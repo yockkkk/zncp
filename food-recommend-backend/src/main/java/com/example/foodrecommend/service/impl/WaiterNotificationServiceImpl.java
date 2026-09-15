@@ -183,6 +183,11 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
     @Override
     public List<WaiterOrderDTO> listOrders(Long storeId, String status, int limit) {
+        return listOrders(storeId, status, null, limit);
+    }
+
+    @Override
+    public List<WaiterOrderDTO> listOrders(Long storeId, String status, Long waiterId, int limit) {
         if (storeId == null) {
             storeId = 1L;
         }
@@ -192,6 +197,10 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
         if (status != null && !status.trim().isEmpty() && !status.equalsIgnoreCase("ALL")) {
             query.eq(WaiterNotificationEvent::getStatus, status.trim().toUpperCase());
+        }
+
+        if (waiterId != null) {
+            query.eq(WaiterNotificationEvent::getWaiterId, waiterId);
         }
 
         query.orderByDesc(WaiterNotificationEvent::getId)

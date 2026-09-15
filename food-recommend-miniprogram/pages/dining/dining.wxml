@@ -295,7 +295,7 @@
           disabled="{{diningStage !== 'SERVED'}}"
         >
           <text class="checkout-btn-icon">{{diningStage === 'SERVED' ? '💳' : (diningStage === 'CHECKED_OUT' ? '✅' : '🍳')}}</text>
-          <text class="checkout-btn-text">{{diningStage === 'CHECKED_OUT' ? '已结账完成' : (diningStage === 'SERVED' ? '菜品已上齐 · 立即结账买单' : '菜品制作/上菜中 · 上齐后方可结账')}}</text>
+          <text class="checkout-btn-text">{{diningStage === 'CHECKED_OUT' ? '已结账完成' : (diningStage === 'SERVED' ? '菜品已上齐 · 立即结账' : '菜品制作中 · 上齐后结账')}}</text>
         </button>
       </view>
     </block>
@@ -456,13 +456,29 @@
 
         <view class="profile-form-group">
           <text class="profile-form-label">就餐人数</text>
+          <!-- 快捷人数标签 -->
+          <view class="quick-count-tags">
+            <view
+              wx:for="{{[1, 2, 3, 4, 5, 6, 8]}}"
+              wx:key="*this"
+              class="quick-count-chip {{inputCount == item ? 'active' : ''}}"
+              data-count="{{item}}"
+              bindtap="selectQuickCount"
+            >
+              {{item}}人
+            </view>
+          </view>
+          <!-- 步进调节与自由输入 -->
           <view class="counter-input-row">
+            <view class="stepper-btn minus" bindtap="onMinusCount">-</view>
             <input
               class="profile-form-input count-input"
               type="number"
               value="{{inputCount}}"
               bindinput="onInputCount"
+              bindblur="onBlurCount"
             />
+            <view class="stepper-btn plus" bindtap="onPlusCount">+</view>
             <text class="count-input-unit">人同行</text>
           </view>
         </view>

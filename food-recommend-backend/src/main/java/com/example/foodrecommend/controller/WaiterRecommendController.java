@@ -35,6 +35,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 
 /**
  * 服务员推荐控制器
@@ -286,9 +288,9 @@ public class WaiterRecommendController {
     }
 
     /**
-     * 获取服务员自己的营业额
+     * 获取服务员自己的营业额与服务业绩
      */
-    @Operation(summary = "我的营业额", description = "统计服务员本人的推荐带来的营业额")
+    @Operation(summary = "我的营业额与服务业绩", description = "统计服务员本人的上菜服务业绩（已上齐单数、菜品份数、累计出餐流水）")
     @GetMapping("/revenue")
     public Result<Map<String, Object>> getMyRevenue(@AuthenticationPrincipal UserPrincipal principal) {
         List<RecommendationFeedback> feedbacks = feedbackMapper.selectList(
@@ -308,16 +310,24 @@ public class WaiterRecommendController {
         }
 
         java.math.BigDecimal totalRevenue = java.math.BigDecimal.ZERO;
+        int totalDishes = 0;
+        Set<Long> servedOrderIds = new HashSet<>();
         for (RecommendationFeedback fb : feedbacks) {
             if (fb.getAdoptedDishId() == null) continue;
             java.math.BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), java.math.BigDecimal.ZERO);
             int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
             totalRevenue = totalRevenue.add(price.multiply(java.math.BigDecimal.valueOf(qty)));
+            totalDishes += qty;
+            if (fb.getRecordId() != null) {
+                servedOrderIds.add(fb.getRecordId());
+            }
         }
 
         Map<String, Object> res = new java.util.HashMap<>();
         res.put("waiterId", principal.getUserId());
         res.put("revenue", totalRevenue);
+        res.put("servedOrders", servedOrderIds.size());
+        res.put("servedDishes", totalDishes);
         return Result.success(res);
     }
 
@@ -338,15 +348,19 @@ public class WaiterRecommendController {
     }
 
     /**
-     * 获取点单中心通知/点单列表（包含历史与实时点单）
+     * 获取点单中心通知/点单列表（包含历史与实时点单，支持按状态与服务员过滤）
      */
-    @Operation(summary = "点单中心列表", description = "获取本店各桌顾客提交的点单列表，支持按状态过滤")
+    @Operation(summary = "点单中心列表", description = "获取各桌顾客提交的点单列表，支持按状态与服务员过滤")
     @GetMapping("/orders")
     public Result<List<com.example.foodrecommend.dto.WaiterOrderDTO>> listOrders(
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "storeId", required = false) Long storeId,
+            @RequestParam(value = "waiterId", required = false) Long waiterId,
             @AuthenticationPrincipal UserPrincipal principal) {
         Long targetStoreId = storeId != null ? storeId : 1L;
+        if (waiterId != null) {
+            return Result.success(waiterNotificationService.listOrders(targetStoreId, status, waiterId, 100));
+        }
         return Result.success(waiterNotificationService.listOrders(targetStoreId, status, 50));
     }
 

@@ -6,7 +6,8 @@ Page({
     userInfo: null,
     editRealName: '',
     editPhone: '',
-    totalAdopted: 0,
+    servedOrders: 0,
+    servedDishes: 0,
     revenue: '0.00',
     saving: false
   },
@@ -35,14 +36,14 @@ Page({
 
   async fetchStats() {
     try {
-      const records = await api.get('/waiter/history')
-      const totalAdopted = records.filter(r => r.adopted === 1).length
-
       const revRes = await api.get('/waiter/revenue')
       const revenue = revRes.revenue !== undefined ? parseFloat(revRes.revenue).toFixed(2) : '0.00'
+      const servedOrders = revRes.servedOrders !== undefined ? revRes.servedOrders : 0
+      const servedDishes = revRes.servedDishes !== undefined ? revRes.servedDishes : 0
 
       this.setData({
-        totalAdopted,
+        servedOrders,
+        servedDishes,
         revenue
       })
     } catch (e) {

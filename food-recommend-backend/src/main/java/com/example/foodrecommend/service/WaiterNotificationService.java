@@ -16,6 +16,9 @@ public interface WaiterNotificationService {
     /** 查询门店点单列表（支持按状态过滤） */
     List<com.example.foodrecommend.dto.WaiterOrderDTO> listOrders(Long storeId, String status, int limit);
 
+    /** 查询门店点单列表（支持按状态与服务员过滤） */
+    List<com.example.foodrecommend.dto.WaiterOrderDTO> listOrders(Long storeId, String status, Long waiterId, int limit);
+
     /** 按桌台会话查询点单列表 */
     List<com.example.foodrecommend.dto.WaiterOrderDTO> listOrdersBySessionId(String sessionId);
 

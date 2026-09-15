@@ -959,13 +959,40 @@ Page({
   },
 
   onInputCount(e) {
-    this.setData({ inputCount: Number((e && e.detail && e.detail.value) || 1) })
+    const val = (e && e.detail && e.detail.value) !== undefined ? e.detail.value : ''
+    this.setData({ inputCount: val })
+  },
+
+  onBlurCount(e) {
+    let count = parseInt((e && e.detail && e.detail.value) || this.data.inputCount || 1, 10)
+    if (isNaN(count) || count < 1) count = 1
+    if (count > 20) count = 20
+    this.setData({ inputCount: count })
+  },
+
+  onMinusCount() {
+    let count = parseInt(this.data.inputCount || 1, 10)
+    if (isNaN(count) || count <= 1) count = 1
+    else count -= 1
+    this.setData({ inputCount: count })
+  },
+
+  onPlusCount() {
+    let count = parseInt(this.data.inputCount || 1, 10)
+    if (isNaN(count) || count < 1) count = 1
+    else if (count < 20) count += 1
+    this.setData({ inputCount: count })
+  },
+
+  selectQuickCount(e) {
+    const count = Number((e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.count) || 2)
+    this.setData({ inputCount: count })
   },
 
   async confirmProfile() {
     const name = String(this.data.inputName || '').trim()
     const phone = String(this.data.inputPhone || '').trim()
-    const count = Math.max(1, Math.min(20, Number(this.data.inputCount || 1)))
+    const count = Math.max(1, Math.min(20, parseInt(this.data.inputCount || 1, 10) || 1))
 
     if (!name) {
       wx.showToast({ title: '请输入就餐人姓名/称呼', icon: 'none' })

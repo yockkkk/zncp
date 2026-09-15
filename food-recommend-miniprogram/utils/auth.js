@@ -173,10 +173,18 @@ function logout() {
 }
 
 /**
- * 获取当前 token
+ * 获取当前登录用户信息（从本地缓存或全局状态安全获取）
  */
-function getToken() {
-  return wx.getStorageSync('token')
+function getUser() {
+  const cachedUser = wx.getStorageSync('user')
+  if (cachedUser) {
+    try {
+      return sanitizeUser(JSON.parse(cachedUser))
+    } catch (e) {
+      console.log('解析本地缓存用户失败:', e)
+    }
+  }
+  return (getApp() && getApp().globalData && getApp().globalData.userInfo) || null
 }
 
-module.exports = { checkSession, wxLogin, loginWithPassword, logout, getToken, setBaseUrl, getBaseUrl }
+module.exports = { checkSession, wxLogin, loginWithPassword, logout, getToken, getUser, setBaseUrl, getBaseUrl }

@@ -1,28 +1,37 @@
 <view class="container">
-  <!-- 堂食点单服务记录 -->
-    <!-- 堂食服务业绩看板 -->
-    <view class="performance-board flex-between" wx:if="{{orders.length > 0}}">
-      <view class="p-card">
-        <text class="p-label">累计接单</text>
-        <text class="p-val">{{orderCount}}单</text>
-      </view>
-      <view class="p-card">
-        <text class="p-label">已上齐桌次</text>
-        <text class="p-val green">{{servedCount}}桌</text>
-      </view>
-      <view class="p-card">
-        <text class="p-label">服务菜品</text>
-        <text class="p-val blue">{{totalDishesServed}}份</text>
-      </view>
-      <view class="p-card revenue-card">
-        <text class="p-label">累计营业额</text>
-        <text class="p-val orange">¥{{totalOrderRevenue}}</text>
-      </view>
+  <!-- 顶部分栏切换：我的服务 vs 本店全部 -->
+  <view class="history-tabs">
+    <view class="history-tab-item {{activeTab === 'mine' ? 'active' : ''}}" data-tab="mine" bindtap="switchTab">
+      👤 我的服务订单
     </view>
+    <view class="history-tab-item {{activeTab === 'all' ? 'active' : ''}}" data-tab="all" bindtap="switchTab">
+      🏪 本店全部订单
+    </view>
+  </view>
 
-    <view class="toolbar" wx:if="{{orders.length > 0}}">
-      <text class="hint">本店顾客桌台点单与上菜服务记录 · 下拉可刷新</text>
+  <!-- 堂食服务业绩看板 -->
+  <view class="performance-board flex-between" wx:if="{{orders.length > 0}}">
+    <view class="p-card">
+      <text class="p-label">累计接单</text>
+      <text class="p-val">{{orderCount}}单</text>
     </view>
+    <view class="p-card">
+      <text class="p-label">已上齐桌次</text>
+      <text class="p-val green">{{servedCount}}桌</text>
+    </view>
+    <view class="p-card">
+      <text class="p-label">已上齐菜品</text>
+      <text class="p-val blue">{{totalDishesServed}}份</text>
+    </view>
+    <view class="p-card revenue-card">
+      <text class="p-label">已上菜营业额</text>
+      <text class="p-val orange">¥{{totalOrderRevenue}}</text>
+    </view>
+  </view>
+
+  <view class="toolbar" wx:if="{{orders.length > 0}}">
+    <text class="hint">以实际完成出餐上菜计入营业额流水 · 下拉可刷新</text>
+  </view>
 
     <!-- 空状态 -->
     <view wx:if="{{!loading && orders.length === 0}}" class="empty-box">
@@ -52,7 +61,10 @@
       </view>
 
       <view class="order-footer">
-        <text>共 {{item.totalQuantity || item.itemCount}} 份菜品</text>
+        <view class="flex-row">
+          <text>共 {{item.totalQuantity || item.itemCount}} 份菜品</text>
+          <text wx:if="{{item.status !== 'SERVED'}}" class="unserved-tip">制作中·上齐计入流水</text>
+        </view>
         <text class="order-total-highlight">合计 ¥{{item.totalAmount}}</text>
       </view>
     </view>

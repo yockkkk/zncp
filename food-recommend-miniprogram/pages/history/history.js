@@ -8,7 +8,9 @@ Page({
     servedCount: 0,
     totalOrderRevenue: '0.00',
     totalDishesServed: 0,
-    loading: false
+    loading: false,
+    activeTab: 'mine', // 'mine' or 'all'
+    waiterId: null
   },
 
   onShow() {
@@ -19,6 +21,8 @@ Page({
       })
       return
     }
+    const waiterId = user.userId || user.id || null
+    this.setData({ waiterId })
     this.fetchOrders()
   },
 
@@ -28,10 +32,22 @@ Page({
     })
   },
 
+  switchTab(e) {
+    const tab = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.tab) || 'mine'
+    if (this.data.activeTab !== tab) {
+      this.setData({ activeTab: tab })
+      this.fetchOrders()
+    }
+  },
+
   async fetchOrders() {
     this.setData({ loading: true })
     try {
-      const res = await api.get('/waiter/orders')
+      let url = '/waiter/orders'
+      if (this.data.activeTab === 'mine' && this.data.waiterId) {
+        url += `?waiterId=${this.data.waiterId}`
+      }
+      const res = await api.get(url)
       const orders = Array.isArray(res) ? res : []
       let totalRev = 0
       let totalDishes = 0
@@ -62,13 +78,16 @@ Page({
           statusClass = 'badge-muted'
         }
 
+        const isServed = o.status === 'SERVED'
         const amt = parseFloat(o.totalAmount || 0)
-        if (o.status !== 'CANCELLED' && !isNaN(amt)) {
+        // 核心纠偏：只有已完成上菜（SERVED）才计入累计营业额
+        if (isServed && !isNaN(amt)) {
           totalRev += amt
         }
 
         const qty = parseInt(o.totalQuantity || (o.items ? o.items.length : 0), 10)
-        if (o.status !== 'CANCELLED' && !isNaN(qty)) {
+        // 只有已完成上菜（SERVED）才计入服务菜品总份数
+        if (isServed && !isNaN(qty)) {
           totalDishes += qty
         }
 

@@ -19,14 +19,19 @@
     <view class="section-title">📊 我的服务业绩</view>
     <view class="stats-grid">
       <view class="stat-item">
-        <text class="stat-value">{{totalAdopted}}</text>
-        <text class="stat-label">已采纳配餐(次)</text>
+        <text class="stat-value">{{servedOrders}}</text>
+        <text class="stat-label">已上齐桌单(单)</text>
+      </view>
+      <view class="stat-item border-left">
+        <text class="stat-value">{{servedDishes}}</text>
+        <text class="stat-label">服务菜品(份)</text>
       </view>
       <view class="stat-item border-left">
         <text class="stat-value">¥{{revenue}}</text>
-        <text class="stat-label">累计营业额</text>
+        <text class="stat-label">累计出餐营业额</text>
       </view>
     </view>
+    <view class="stats-subtip">以实际完成出餐上菜计入业绩统计</view>
   </view>
 
   <!-- 信息绑定/修改表单 -->
