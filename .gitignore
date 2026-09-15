@@ -49,6 +49,7 @@ projects/
 tools/
 .pptx-build-*/
 *.docx
+*.pptx
 
 # Local temporary and agent directories
 tmp/

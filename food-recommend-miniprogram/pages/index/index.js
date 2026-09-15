@@ -179,6 +179,24 @@ Page({
       })
 
       this.fetchOrders()
+      this.fetchTables()
+      return
+    }
+
+    if (event.type === 'TABLE_DIRTY') {
+      try {
+        if (wx.vibrateShort) wx.vibrateShort()
+      } catch (e) {}
+
+      const tableText = event.tableNumber ? `${event.tableNumber} 桌` : '餐桌'
+      wx.showToast({
+        title: `🧹 ${tableText} 顾客已结账，请前往清桌！`,
+        icon: 'none',
+        duration: 4000
+      })
+
+      this.fetchTables()
+      this.fetchOrders()
       return
     }
 
@@ -251,6 +269,8 @@ Page({
         return '制作中'
       case 'SERVED':
         return '已上菜'
+      case 'COMPLETED':
+        return '已完成'
       case 'CANCELLED':
         return '已取消'
       default:
@@ -265,6 +285,7 @@ Page({
       case 'CONFIRMED':
         return 'status-confirmed'
       case 'SERVED':
+      case 'COMPLETED':
         return 'status-served'
       case 'CANCELLED':
         return 'status-cancelled'
@@ -376,6 +397,32 @@ Page({
         this.setData({ tableLoading: false })
       }
     }
+  },
+
+  // ===== 正常完成清台交互 =====
+  onConfirmCleanTable(e) {
+    const table = e.currentTarget.dataset.table
+    if (!table || !table.id) return
+    wx.showModal({
+      title: '确认完成清台',
+      content: `确定已完成 ${table.tableNumber} 桌的清洁收拾并释放为空闲吗？相关订单将流转为已完成。`,
+      confirmText: '确认清台',
+      success: async (res) => {
+        if (res.confirm) {
+          try {
+            wx.showLoading({ title: '正在清台...' })
+            await api.post(`/waiter/tables/${table.id}/clean`)
+            wx.hideLoading()
+            wx.showToast({ title: '清台完成，已恢复空闲', icon: 'success' })
+            this.fetchTables()
+            this.fetchOrders()
+          } catch (err) {
+            wx.hideLoading()
+            wx.showToast({ title: (err && err.message) || '清台失败', icon: 'none' })
+          }
+        }
+      }
+    })
   },
 
   // ===== 异常清台交互 (R4.2) =====

@@ -37,6 +37,14 @@
           {{item.status === 0 ? '空闲' : (item.status === 1 ? '就餐中' : (item.status === 2 ? '待清理' : '未知'))}}
         </view>
         <view
+          class="clean-table-btn"
+          wx:if="{{item.status === 2}}"
+          catchtap="onConfirmCleanTable"
+          data-table="{{item}}"
+        >
+          完成清台
+        </view>
+        <view
           class="abnormal-clear-btn"
           wx:if="{{item.status === 1 || item.status === 2}}"
           catchtap="openAbnormalClearModal"
@@ -135,6 +143,9 @@
             >
               完成上菜
             </button>
+            <view wx:elif="{{item.status === 'COMPLETED'}}" class="done-tag completed-tag">
+              <text>🎉 结账清台·已完成</text>
+            </view>
             <view wx:elif="{{item.status === 'CANCELLED'}}" class="done-tag cancel-tag">
               <text>🚫 订单已取消</text>
             </view>

@@ -56,7 +56,7 @@ public class OwnerAnalyticsController {
      */
     @Operation(summary = "数据概览", description = "获取推荐总数、采纳率、营业额、热门菜品、服务员表现与异常清台损失监控")
     @Transactional(readOnly = true)
-    @GetMapping("/analytics/overview")
+    @GetMapping({"/analytics/overview", "/dashboard/overview"})
     public Result<AnalyticsDTO> getOverview() {
         List<RecommendationRecord> allRecords = recordMapper.selectList(
                 new LambdaQueryWrapper<RecommendationRecord>()
@@ -132,9 +132,11 @@ public class OwnerAnalyticsController {
         dto.setAbnormalReasonStats(reasonStats);
 
         // 总销售额 = 所有服务员只要完成了上菜就算（包含正常完成支付的流水 + 跑单各种异常已上菜流水）
-        java.math.BigDecimal totalGrossSales = totalRevenue.add(abnormalLoss);
+        java.math.BigDecimal totalGrossSales = totalRevenue;
+        // 实收营业额 = 总销售额 - 异常未支付损失 (跑单/换桌未结等损耗)
+        java.math.BigDecimal actualPaid = totalGrossSales.subtract(abnormalLoss).max(java.math.BigDecimal.ZERO);
         dto.setTotalRevenue(totalGrossSales);
-        dto.setActualPaidRevenue(totalRevenue);
+        dto.setActualPaidRevenue(actualPaid);
 
         double lossRate = 0.0;
         if (totalGrossSales.compareTo(java.math.BigDecimal.ZERO) > 0 && abnormalLoss.compareTo(java.math.BigDecimal.ZERO) > 0) {

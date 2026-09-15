@@ -65,6 +65,13 @@ public class TableController {
         return Result.success("桌台已重置为空闲", tableService.resetTable(id));
     }
 
+    @Operation(summary = "正常完成清台（释放空闲并流转订单为已完成）")
+    @PostMapping("/{id}/clean")
+    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    public Result<TableDTO> cleanTable(@PathVariable Long id) {
+        return Result.success("桌台已清台并恢复空闲", tableService.cleanTable(id));
+    }
+
     @Operation(summary = "一键初始化默认桌台（A01-A06, V01）")
     @PostMapping({"/init-default", "/init-defaults"})
     @PreAuthorize("hasRole('OWNER')")

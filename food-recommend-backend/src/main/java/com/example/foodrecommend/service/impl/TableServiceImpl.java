@@ -200,6 +200,60 @@ public class TableServiceImpl implements TableService {
 
     @Override
     @Transactional
+    public TableDTO cleanTable(Long id) {
+        StoreTable table = storeTableMapper.selectById(id);
+        if (table == null) {
+            throw new BusinessException("桌位不存在");
+        }
+
+        String sessionId = table.getCurrentSessionId();
+        if (sessionId != null && !sessionId.isEmpty()) {
+            if (waiterNotificationService != null) {
+                try {
+                    List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(sessionId);
+                    if (orders != null) {
+                        for (WaiterOrderDTO o : orders) {
+                            if ("SERVED".equalsIgnoreCase(o.getStatus())) {
+                                waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("清台自动流转订单至 COMPLETED 异常: {}", e.getMessage());
+                }
+            }
+        } else {
+            try {
+                DiningSession recentSession = diningSessionMapper.selectOne(
+                        new LambdaQueryWrapper<DiningSession>()
+                                .eq(DiningSession::getTableId, table.getId())
+                                .orderByDesc(DiningSession::getCreateTime)
+                                .last("LIMIT 1"));
+                if (recentSession != null && waiterNotificationService != null) {
+                    List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(recentSession.getId());
+                    if (orders != null) {
+                        for (WaiterOrderDTO o : orders) {
+                            if ("SERVED".equalsIgnoreCase(o.getStatus())) {
+                                waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("清台兜底更新订单至 COMPLETED 异常: {}", e.getMessage());
+            }
+        }
+
+        table.setStatus(0); // 恢复空闲
+        table.setCurrentSessionId(null);
+        storeTableMapper.updateById(table);
+
+        log.info("桌位完成清台，恢复空闲状态: id={}, tableNumber={}", id, table.getTableNumber());
+        return toDTO(table, getStoreNameMap());
+    }
+
+    @Override
+    @Transactional
     public List<TableDTO> initDefaultTables(Long storeId) {
         Long targetStoreId = storeId != null ? storeId : 1L;
         ensureStoreExists(targetStoreId);

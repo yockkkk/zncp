@@ -43,6 +43,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
     private static final String TYPE_RECOMMENDATION_READY = "RECOMMENDATION_READY";
     private static final String TYPE_CUSTOMER_ORDER = "CUSTOMER_ORDER";
+    private static final String TYPE_TABLE_DIRTY = "TABLE_DIRTY";
     private static final int BATCH_SIZE = 100;
 
     private final SimpMessagingTemplate messagingTemplate;
@@ -164,6 +165,24 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         enqueue(session.getStoreId(), TYPE_CUSTOMER_ORDER, event);
     }
 
+    @Override
+    public void publishTableDirty(DiningSession session, StoreTable table) {
+        if (session == null || session.getStoreId() == null) {
+            return;
+        }
+
+        WaiterRecommendationEventDTO event = new WaiterRecommendationEventDTO();
+        event.setType(TYPE_TABLE_DIRTY);
+        event.setStoreId(session.getStoreId());
+        event.setTableId(table != null ? table.getId() : session.getTableId());
+        event.setTableNumber(table != null ? table.getTableNumber() : null);
+        event.setSessionId(session.getId());
+        event.setStatus("DIRTY");
+        event.setCreateTime(LocalDateTime.now().toString());
+
+        enqueue(session.getStoreId(), TYPE_TABLE_DIRTY, event);
+    }
+
     /** 写入 outbox 表，由调度器统一轮询广播（写失败在调用方事务内回滚） */
     private void enqueue(Long storeId, String eventType, WaiterRecommendationEventDTO event) {
         WaiterNotificationEvent outboxEvent = new WaiterNotificationEvent();
@@ -204,7 +223,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         }
 
         query.orderByDesc(WaiterNotificationEvent::getId)
-                .last("LIMIT " + Math.max(1, Math.min(limit, 100)));
+                .last("LIMIT " + Math.max(1, Math.min(limit, 500)));
 
         List<WaiterNotificationEvent> events = notificationEventMapper.selectList(query);
         if (events == null || events.isEmpty()) {
@@ -331,6 +350,8 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             updateWrapper.eq(WaiterNotificationEvent::getStatus, "PENDING");
         } else if ("SERVED".equals(upperStatus)) {
             updateWrapper.eq(WaiterNotificationEvent::getStatus, "CONFIRMED");
+        } else if ("COMPLETED".equals(upperStatus)) {
+            updateWrapper.eq(WaiterNotificationEvent::getStatus, "SERVED");
         } else if ("CANCELLED".equals(upperStatus)) {
             updateWrapper.in(WaiterNotificationEvent::getStatus, List.of("PENDING", "CONFIRMED"));
         } else {
@@ -390,6 +411,20 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
                 LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
                 fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
                 fbWrapper.set(RecommendationFeedback::getStatus, "SERVED");
+                if (waiterId != null) {
+                    fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
+                }
+                recommendationFeedbackMapper.update(null, fbWrapper);
+            }
+        }
+
+        // 4.6 业务联动：COMPLETED 阶段（更新 feedback 状态为 COMPLETED）
+        if ("COMPLETED".equals(upperStatus)) {
+            Long recordId = payload != null ? payload.getRecordId() : null;
+            if (recordId != null && recommendationFeedbackMapper != null) {
+                LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
+                fbWrapper.set(RecommendationFeedback::getStatus, "COMPLETED");
                 if (waiterId != null) {
                     fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
                 }

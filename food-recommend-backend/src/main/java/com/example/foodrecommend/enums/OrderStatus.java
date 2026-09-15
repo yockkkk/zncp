@@ -10,6 +10,7 @@ public enum OrderStatus {
     PENDING,
     CONFIRMED,
     SERVED,
+    COMPLETED,
     CANCELLED;
 
     public static OrderStatus fromString(String status) {
@@ -46,6 +47,9 @@ public enum OrderStatus {
                 valid = (target == SERVED || target == CANCELLED);
                 break;
             case SERVED:
+                valid = (target == COMPLETED);
+                break;
+            case COMPLETED:
             case CANCELLED:
                 valid = false;
                 break;

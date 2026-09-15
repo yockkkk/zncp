@@ -356,12 +356,14 @@ public class WaiterRecommendController {
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "storeId", required = false) Long storeId,
             @RequestParam(value = "waiterId", required = false) Long waiterId,
+            @RequestParam(value = "limit", required = false) Integer limit,
             @AuthenticationPrincipal UserPrincipal principal) {
         Long targetStoreId = storeId != null ? storeId : 1L;
+        int queryLimit = (limit != null && limit > 0) ? limit : 200;
         if (waiterId != null) {
-            return Result.success(waiterNotificationService.listOrders(targetStoreId, status, waiterId, 100));
+            return Result.success(waiterNotificationService.listOrders(targetStoreId, status, waiterId, queryLimit));
         }
-        return Result.success(waiterNotificationService.listOrders(targetStoreId, status, 50));
+        return Result.success(waiterNotificationService.listOrders(targetStoreId, status, queryLimit));
     }
 
     /**

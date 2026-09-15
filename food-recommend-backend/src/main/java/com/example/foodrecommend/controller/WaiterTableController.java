@@ -50,4 +50,10 @@ public class WaiterTableController {
         }
         return Result.success("异常清台成功", tableService.abnormalClearTable(tableId, request));
     }
+
+    @Operation(summary = "服务员完成正常清台")
+    @PostMapping("/{tableId}/clean")
+    public Result<TableDTO> cleanTable(@PathVariable("tableId") Long tableId) {
+        return Result.success("清台完成，餐桌已恢复空闲", tableService.cleanTable(tableId));
+    }
 }

@@ -255,7 +255,8 @@ JSON 输出：', 'voice', 1);
 -- 初始管理员账号(密码: admin123)
 INSERT INTO sys_user (username, password, real_name, role, status) VALUES
 ('admin', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '系统管理员', 'OWNER', 1),
-('waiter', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员阿强', 'WAITER', 1);
+('waiter', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员阿强', 'WAITER', 1),
+('waiter_li', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员小李', 'WAITER', 1);
 
 -- 初始门店
 INSERT INTO store (id, merchant_id, name, address, phone, status) VALUES

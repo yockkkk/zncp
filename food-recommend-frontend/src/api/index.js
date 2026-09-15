@@ -74,6 +74,7 @@ export const createTable = (data) => api.post('/owner/tables', data)
 export const updateTable = (id, data) => api.put(`/owner/tables/${id}`, data)
 export const deleteTable = (id) => api.delete(`/owner/tables/${id}`)
 export const resetTable = (id) => api.post(`/owner/tables/${id}/reset`)
+export const cleanTable = (id) => api.post(`/owner/tables/${id}/clean`)
 export const initDefaultTables = (params) =>
   api.post('/owner/tables/init-default', null, { params })
 export const getStores = () => api.get('/owner/tables/stores')

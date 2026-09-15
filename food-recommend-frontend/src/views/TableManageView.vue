@@ -76,6 +76,15 @@
               </el-button>
 
               <el-button
+                v-if="row.status === 2"
+                size="small"
+                type="success"
+                @click="doCleanTable(row)"
+              >
+                完成清台
+              </el-button>
+
+              <el-button
                 size="small"
                 type="warning"
                 plain
@@ -315,6 +324,7 @@ import {
   updateTable,
   deleteTable,
   resetTable,
+  cleanTable,
   initDefaultTables,
   getStores,
   getAbnormalClearLogs,
@@ -432,6 +442,27 @@ async function doDelete(id) {
     fetchTables()
   } catch (e) {
     /* handled */
+  }
+}
+
+async function doCleanTable(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定已完成「${row.tableNumber}」桌的清洁打扫并释放为空闲状态吗？相关订单将流转为已完成。`,
+      '完成清台确认',
+      {
+        confirmButtonText: '确认清台',
+        cancelButtonText: '取消',
+        type: 'success'
+      }
+    )
+    await cleanTable(row.id)
+    ElMessage.success(`桌位 ${row.tableNumber} 已清台并恢复空闲`)
+    fetchTables()
+  } catch (e) {
+    if (e !== 'cancel') {
+      /* handled */
+    }
   }
 }
 

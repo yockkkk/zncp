@@ -17,6 +17,7 @@ public interface TableService {
     TableDTO updateTable(Long id, TableSaveRequest request);
     void deleteTable(Long id);
     TableDTO resetTable(Long id);
+    TableDTO cleanTable(Long id);
     List<TableDTO> initDefaultTables(Long storeId);
     List<Store> listStores();
 

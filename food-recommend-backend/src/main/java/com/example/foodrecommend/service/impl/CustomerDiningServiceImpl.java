@@ -57,8 +57,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CustomerDiningServiceImpl implements CustomerDiningService {
@@ -571,8 +573,16 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         storeTableMapper.update(null, new UpdateWrapper<StoreTable>()
                 .eq("id", table.getId())
                 .eq("current_session_id", session.getId())
-                .set("current_session_id", null)
                 .set("status", 2));
+        table.setStatus(2);
+
+        if (waiterNotificationService != null) {
+            try {
+                waiterNotificationService.publishTableDirty(session, table);
+            } catch (Exception e) {
+                log.warn("推送待清桌通知异常: {}", e.getMessage());
+            }
+        }
 
         CustomerSessionCheckoutResponse response = new CustomerSessionCheckoutResponse();
         response.setSessionId(session.getId());

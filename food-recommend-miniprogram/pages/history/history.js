@@ -43,9 +43,9 @@ Page({
   async fetchOrders() {
     this.setData({ loading: true })
     try {
-      let url = '/waiter/orders'
+      let url = '/waiter/orders?limit=200'
       if (this.data.activeTab === 'mine' && this.data.waiterId) {
-        url += `?waiterId=${this.data.waiterId}`
+        url += `&waiterId=${this.data.waiterId}`
       }
       const res = await api.get(url)
       const orders = Array.isArray(res) ? res : []
@@ -69,8 +69,8 @@ Page({
         if (o.status === 'CONFIRMED') {
           statusText = '制作中'
           statusClass = 'badge-primary'
-        } else if (o.status === 'SERVED') {
-          statusText = '已上菜'
+        } else if (o.status === 'SERVED' || o.status === 'COMPLETED') {
+          statusText = o.status === 'COMPLETED' ? '已完成' : '已上菜'
           statusClass = 'badge-success'
           served++
         } else if (o.status === 'CANCELLED') {
@@ -78,15 +78,15 @@ Page({
           statusClass = 'badge-muted'
         }
 
-        const isServed = o.status === 'SERVED'
+        const isServed = o.status === 'SERVED' || o.status === 'COMPLETED'
         const amt = parseFloat(o.totalAmount || 0)
-        // 核心纠偏：只有已完成上菜（SERVED）才计入累计营业额
+        // 核心纠偏：只有已完成上菜（SERVED/COMPLETED）才计入累计营业额
         if (isServed && !isNaN(amt)) {
           totalRev += amt
         }
 
         const qty = parseInt(o.totalQuantity || (o.items ? o.items.length : 0), 10)
-        // 只有已完成上菜（SERVED）才计入服务菜品总份数
+        // 只有已完成上菜（SERVED/COMPLETED）才计入服务菜品总份数
         if (isServed && !isNaN(qty)) {
           totalDishes += qty
         }

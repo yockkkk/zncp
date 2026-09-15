@@ -439,6 +439,11 @@ page {
   padding: 10rpx 0;
 }
 
+.completed-tag {
+  color: #409eff;
+  font-weight: 500;
+}
+
 .cancel-tag {
   color: #909399;
 }
@@ -623,6 +628,23 @@ page {
 
 .table-item-actions {
   margin-top: 8rpx;
+}
+
+.clean-table-btn {
+  background: #67c23a;
+  color: #ffffff;
+  font-size: 22rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 8rpx;
+  text-align: center;
+  line-height: 1.4;
+  border: none;
+  font-weight: 500;
+  margin-bottom: 8rpx;
+}
+
+.clean-table-btn:active {
+  background: #529b2e;
 }
 
 .abnormal-clear-btn {
