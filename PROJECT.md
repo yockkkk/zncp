@@ -35,11 +35,11 @@
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | Backend Lifecycle & Consistency Engine | Table status consistency in `listTables`, `submitOrder`, `cleanTable`, `resetTable`, test fixes | none | IN_PROGRESS |
-| M2 | Data Calibration & Financial Invariants | Calibrate 64 orders & feedbacks to `COMPLETED`, clean A02 orphan order in SQL & DB, verify invariants | M1 | PLANNED |
-| M3 | Multi-End UI & Label Refactoring | Miniprogram and Web UI status labels, filters, clear table button, lint 0 errors 0 warnings | M1 | PLANNED |
-| M4 | E2E Testing Suite & Full Verification | Automated E2E verification script, 100% backend/frontend/miniprogram tests passing | M1, M2, M3 | PLANNED |
-| M5 | Adversarial Hardening & Git Delivery | Adversarial validation, final lint check, git commit and push to remote main | M4 | PLANNED |
+| M1 | Backend Lifecycle & Consistency Engine | Table status consistency in `listTables`, `submitOrder`, `cleanTable`, `resetTable`, test fixes | none | COMPLETED |
+| M2 | Data Calibration & Financial Invariants | Calibrate 64 orders & feedbacks to `COMPLETED`, clean A02 orphan order in SQL & DB, verify invariants | M1 | COMPLETED |
+| M3 | Multi-End UI & Label Refactoring | Miniprogram and Web UI status labels, filters, clear table button, lint 0 errors 0 warnings | M1 | COMPLETED |
+| M4 | E2E Testing Suite & Full Verification | Automated E2E verification script, 100% backend/frontend/miniprogram tests passing | M1, M2, M3 | COMPLETED |
+| M5 | Adversarial Hardening & Git Delivery | Adversarial validation, final lint check, git commit and push to remote main | M4 | COMPLETED |
 
 ## Interface Contracts
 ### Customer Dining ↔ Waiter Workbench

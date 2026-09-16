@@ -1,26 +1,36 @@
-# 智能餐饮推荐系统 - 前端
+# 智味AI——Web 管理后台工程说明
 
-Vue 3 + Vite + Element Plus + Pinia.
+## 技术栈
+- Vue 3 (Composition API)
+- Vite 7.0
+- Element Plus
+- Pinia / Vue Router
+- Axios / WebSocket
 
-## 开发
+## 页面模块概览
+1. **餐桌与桌码管理 (`TableManageView.vue`)**：
+   - 实时餐桌全景管理，动态一致性自愈保真；
+   - 支持空闲、就餐中、待清理状态清晰展示；
+   - 桌台菊花码生成与展示、完成清台、一键清台重置与异常清台日志回溯。
+2. **点单中心 (`WaiterOrdersView.vue`)**：
+   - 实时接收顾客点单卡片；
+   - 提供全部、待备菜、制作中、就餐中、已完成、已取消多状态过滤单选 Tab；
+   - 接单制作、完成上菜、订单取消（库存自动释放）全生命周期流转。
+3. **5-Agent 智能推荐工作台 (`WaiterRecommendView.vue`)**：
+   - 服务员端手工标签面板 + 场景图片多模态输入；
+   - 5 Agent 协同推荐，高毛利重排序与推介话术输出；
+   - 采纳打钩反馈与库存扣减。
+4. **店主数字化营收看板 (`OwnerDashboardView.vue`)**：
+   - 核心财务总览：总销售额、实收营业额、跑单未付损失金额；
+   - 服务员出餐业绩排行榜、热门菜品销量榜。
+5. **菜品与向量知识库 (`DishManageView.vue`)**：
+   - 菜品增删改查、价格与毛利率维护、上下架状态切换；
+   - 1024 维 Qdrant 向量批量重建与单菜品重建。
 
+## 开发与构建
 ```bash
 npm install
-npm run dev   # http://localhost:5173
-```
-
-需要后端运行在 http://localhost:8080（默认）；若不同，修改 `.env.development` 的 `VITE_API_BASE`。
-
-## 构建
-
-```bash
-npm run build
-```
-产物在 `dist/`，部署到 nginx 等静态托管。生产模式默认 `VITE_API_BASE=/api`（通过 nginx 反向代理到后端）。
-
-## 代码规范
-
-```bash
-npm run lint        # 检查
-npm run lint:fix    # 自动修复
+npm run dev    # 本地启动 http://localhost:5173
+npm run lint   # ESLint 检查 (0 错误 0 警告)
+npm run build  # 生产环境打包
 ```

@@ -1,62 +1,74 @@
-# 部署手册
+# 智味AI——生产部署与运维指南
 
-## 本地一键启动
+## 1. 基础设施拓扑
+- 应用服务器：4 Core / 8GB RAM / Linux (Ubuntu 22.04 LTS 或 CentOS 8)
+- 数据库服务器：MySQL 8.0+
+- 向量存储：Qdrant 1.7+ (端口 6333)
+- 对象存储：阿里云 OSS (Bucket 需配置公网可读以供视觉模型拉取)
+- 反向代理：Nginx (配置 HTTPS、Gzip 及 WebSocket Upgrade 反代)
 
-1. **拉取代码 + 准备环境变量**
-   ```bash
-   git clone <repo>
-   cd <repo>
-   cp .env.example .env
-   # 编辑 .env：填入 MYSQL_PASSWORD / JWT_SECRET / DEEPSEEK_API_KEY / DASHSCOPE_API_KEY 等
-   ```
-
-   > **注意**：`application.yml` 已加入 `.gitignore`。如果你是首次克隆，需要从模板创建它：
-   > ```bash
-   > cp food-recommend-backend/src/main/resources/application-template.yml \
-   >    food-recommend-backend/src/main/resources/application.yml
-   > ```
-   > Docker 部署时无需此步骤，所有配置通过 `.env` 注入。
-
-2. **启动后端栈**
-   ```bash
-   docker compose up -d --build
-   docker compose ps     # 等 backend 变 (healthy)
-   curl http://localhost:8080/actuator/health
-   ```
-
-3. **启动前端（开发模式）**
-   ```bash
-   cd food-recommend-frontend
-   npm install
-   npm run dev   # http://localhost:5173
-   ```
-
-4. **启动前端（生产模式，可选）**
-   ```bash
-   docker compose --profile with-frontend up -d frontend
-   # 访问 http://localhost
-   ```
-
-5. **微信小程序**
-   - 微信开发者工具导入 `food-recommend-miniprogram/`
-   - 修改 `project.config.json` 中的 `appid` 为你自己的小程序 appid
-   - 在微信公众平台后台配置 `request` 合法域名为后端域名
-
-## 常见故障
-
-- **backend 启动失败 `Communications link failure`** — 等 MySQL `(healthy)` 后再看 `docker compose logs backend`
-- **`/swagger-ui.html` 404** — 检查 Security 配置是否放行
-- **推荐返回 500** — 检查 `DEEPSEEK_API_KEY` 和 `DASHSCOPE_API_KEY` 是否填了
-- **小程序登录失败** — `WX_APPID` / `WX_SECRET` 必须真实
-
-## 数据初始化
-
-`schema.sql` + `data.sql` 在 MySQL 首次启动时自动执行（通过 docker volume 的 `/docker-entrypoint-initdb.d/`）。如需重新初始化：
+## 2. 数据库初始化与迁移
 ```bash
-docker compose down -v   # 删除卷
-docker compose up -d
+# 1. 创建数据库并导入表结构
+mysql -h <mysql_host> -u root -p < food-recommend-backend/src/main/resources/db/schema-mysql.sql
+
+# 2. 导入基准数据
+mysql -h <mysql_host> -u root -p < food-recommend-backend/src/main/resources/db/data-mysql.sql
 ```
 
-## 向量重建
+## 3. 后端打包与部署
+```bash
+cd food-recommend-backend
+mvn clean package -DskipTests
 
-数据初始化后，调用 `POST /api/owner/dishes/rebuild-vectors`（需 OWNER 角色 JWT）触发批量向量构建。
+# Systemd 守护进程或 Docker 运行
+java -Dfile.encoding=UTF-8 -jar target/food-recommend-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod
+```
+
+## 4. 前端 Web 部署
+```bash
+cd food-recommend-frontend
+npm install
+npm run build
+
+# 将 dist/ 目录发布到 Nginx 静态文件托管目录
+```
+
+## 5. Nginx 反向代理配置示例
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name your-domain.com;
+
+    ssl_certificate /etc/nginx/ssl/cert.pem;
+    ssl_certificate_key /etc/nginx/ssl/key.pem;
+
+    # 静态 Web 管理后台
+    location / {
+        root /var/www/food-recommend-frontend/dist;
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 后端 REST API
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080/api/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # WebSocket 实时推送
+    location /ws/ {
+        proxy_pass http://127.0.0.1:8080/ws/;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+    }
+}
+```

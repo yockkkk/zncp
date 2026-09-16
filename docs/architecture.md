@@ -2,145 +2,172 @@
 
 ---
 
-## 图一：三端拓扑图
+## 图一：三端全景拓扑图
 
 ```mermaid
 flowchart LR
-  subgraph 客户端
-    OwnerWeb[店主 Web<br/>Vue 3 + Vite<br/>店主菜品管理 / 营收看板]
-    WaiterWeb[服务员 Web<br/>Vue 3 + Vite<br/>标签面板推荐 / 个人业绩]
-    MiniProg[服务员微信小程序<br/>语音录制 / 历史记录]
+  subgraph 客户端接入层
+    OwnerWeb[店主 Web<br/>Vue 3 + Vite<br/>菜品知识库 / 数字化营收看板]
+    WaiterWeb[服务员 Web<br/>Vue 3 + Vite<br/>点单中心 / 餐桌全景监控 / 5-Agent推荐]
+    WaiterMini[服务员小程序<br/>微信原生<br/>移动接单 / 结账清台提醒 / 业绩统计]
+    CustomerMini[顾客就餐小程序<br/>微信原生<br/>扫码入桌 / 语音偏好 / 智能点单 / 自助结账]
   end
 
-  subgraph 后端
-    Spring[Spring Boot 3.2.5<br/>Java 17<br/>6-Agent 推荐管线]
-    MySQL[(MySQL 8<br/>业务数据)]
-    Qdrant[(Qdrant<br/>向量数据库)]
+  subgraph 后端核心服务
+    Spring[Spring Boot 3.2.5 (Java 17)<br/>• 6-Agent 推荐管线调度引擎<br/>• 餐桌-会话-订单生命周期状态机<br/>• 动态强一致性保真与自愈引擎<br/>• WebSocket STOMP 事件推送]
+    MySQL[(MySQL 8<br/>• store_table 餐桌<br/>• dining_session 就餐会话<br/>• waiter_notification_event 点单事件<br/>• dish 菜品 / record 推荐记录)]
+    Qdrant[(Qdrant 向量数据库<br/>1024 维菜品语义向量)]
   end
 
-  subgraph 外部依赖
-    DeepSeek[DeepSeek LLM<br/>deepseek-v4-pro]
-    DashScope[DashScope<br/>qwen-vl-max<br/>text-embedding-v3]
-    OSS[阿里云 OSS<br/>场景图片存储]
-    WX[微信 jscode2session<br/>API]
+  subgraph 外部 AI 与开放平台
+    SenseVoice[DashScope SenseVoice<br/>毫秒级语音转写识别]
+    VLMax[DashScope Qwen-VL-Max<br/>视觉多模态场景理解]
+    Embed[DashScope text-embedding-v3<br/>1024 维菜品语义 Embedding]
+    DeepSeek[DeepSeek LLM<br/>高毛利加权重排序 & AI 话术生成]
+    OSS[阿里云 OSS<br/>场景图片与多媒体存储]
+    WX[微信开放平台 API<br/>jscode2session / 小程序菊花码]
   end
 
-  OwnerWeb -- JWT HTTP --> Spring
-  WaiterWeb -- JWT HTTP --> Spring
-  MiniProg -- JWT HTTP --> Spring
-  MiniProg -- wx.login --> WX
+  OwnerWeb -- JWT REST /api --> Spring
+  WaiterWeb -- JWT REST /api --> Spring
+  WaiterMini -- WebSocket STOMP /ws/waiter --> Spring
+  WaiterMini -- JWT REST /api --> Spring
+  CustomerMini -- REST /api --> Spring
+  CustomerMini -- wx.login --> WX
   WX -- openid --> Spring
   Spring --- MySQL
   Spring --- Qdrant
-  Spring -- Agent0/4/5 --> DeepSeek
-  Spring -- Agent1 Vision + Agent3 Embedding --> DashScope
-  Spring -- 场景图片 --> OSS
+  Spring -- 语音识别 --> SenseVoice
+  Spring -- 视觉感知 --> VLMax
+  Spring -- 菜品检索 --> Embed
+  Spring -- 重排与话术 --> DeepSeek
+  Spring -- 场景存储 --> OSS
 ```
 
 ---
 
-## 图二：6-Agent 推荐时序图
+## 图二：餐桌-会话-订单生命周期强一致性与结账清台闭环时序图
 
 ```mermaid
 sequenceDiagram
-  participant C as 客户端（Web/小程序）
-  participant R as RecommendService
-  participant A0 as Agent 0\nVoiceUnderstanding
-  participant A1 as Agent 1\nScenePerception
-  participant A2 as Agent 2\nUserProfile
-  participant A3 as Agent 3\nDishMatching
-  participant A4 as Agent 4\nRanking
-  participant A5 as Agent 5\nScriptGeneration
-  participant DB as MySQL / Qdrant
+  autonumber
+  actor 顾客 as 顾客 (小程序)
+  participant 后端 as Spring Boot 核心引擎
+  participant 数据库 as MySQL 持久化
+  actor 服务员 as 服务员 (小程序/Web)
 
-  C->>R: POST /api/waiter/recommend/tags（标签） 或\nPOST /api/waiter/recommend/voice（语音文本）
+  Note over 顾客,服务员: 1. 扫码入座与点单即占用
+  顾客->>后端: POST /api/customer/session/bind (扫码入座)
+  后端->>数据库: 创建 session (ACTIVE), store_table status=1 (OCCUPIED)
+  顾客->>后端: POST /order/submit (提交点单)
+  后端->>数据库: 强制确保 table status=1, 插入 order (PENDING)
+  后端-->>服务员: WebSocket 广播 CUSTOMER_ORDER
 
-  alt 语音路径
-    R->>A0: parseVoiceText(voiceText)
-    A0-->>R: TagInputDTO
-  end
+  Note over 顾客,服务员: 2. 后厨接单与出餐就餐
+  服务员->>后端: PUT /orders/{id}/status (CONFIRMED) -> 制作中
+  服务员->>后端: PUT /orders/{id}/status (SERVED) -> 就餐中 · 菜品已上齐
+  后端->>数据库: 更新订单为 SERVED (所有菜齐，就餐中)
 
-  opt 有场景图片
-    R->>A1: analyzeScene(imageUrl)
-    A1-->>R: SceneContextDTO
-  end
+  Note over 顾客,服务员: 3. 在线结账与待清提醒 (物理持久化)
+  顾客->>后端: POST /checkout (在线买单)
+  Note over 后端: 校验所有批次菜品已全部 SERVED
+  后端->>数据库: session 设为 PAID, table 设为 2 (DIRTY, 待清理), 严格保留 currentSessionId
+  后端-->>服务员: WebSocket 广播 TABLE_DIRTY (振动 + Toast 提醒)
+  Note over 服务员: 服务员工作台常驻高亮展示【完成清台】按钮
 
-  R->>A2: buildProfile(TagInputDTO, SceneContextDTO)
-  A2-->>R: UserProfileDTO + queryText
-
-  R->>A3: matchDishes(queryText, UserProfileDTO, top20)
-  A3->>DB: DashScope Embedding + Qdrant search
-  DB-->>A3: 候选菜品向量 ID 列表
-  A3->>DB: MySQL 查询菜品详情
-  DB-->>A3: List<Dish>
-  A3-->>R: 安全规则过滤后的 List<Dish>
-
-  R->>A4: rank(UserProfileDTO, List<Dish>)
-  A4-->>R: RerankResultDTO（含毛利率隐形加权）
-
-  R->>A5: generateScripts(UserProfileDTO, 推荐菜品)
-  A5-->>R: ScriptResultDTO（开场白 + 每道菜话术）
-
-  R->>DB: 保存 recommendation_record
-  R-->>C: RecommendWithScriptDTO
+  Note over 顾客,服务员: 4. 服务员清台与桌台释放闭环
+  服务员->>后端: POST /waiter/tables/{id}/clean (点击【完成清台】)
+  后端->>数据库: 关联订单确立为 COMPLETED (已完成 · 结账离店)
+  后端->>数据库: session 设为 COMPLETED, table 设为 0 (IDLE, 空闲), currentSessionId 置空
+  后端-->>服务员: 桌台恢复空闲，可接待下一桌新客
 ```
 
 ---
 
-## 图三：ER 图
+## 图三：订单生命周期五态流转状态机
+
+```mermaid
+stateDiagram-v2
+  [*] --> PENDING: 顾客提交点单 (硬性锁定餐桌 status=1 OCCUPIED)
+  PENDING --> CONFIRMED: 服务员工作台接单 (后厨烹饪制作中)
+  PENDING --> CANCELLED: 取消订单
+  CONFIRMED --> SERVED: 服务员送餐完毕 (就餐中 · 菜品已上齐)
+  CONFIRMED --> CANCELLED: 取消订单 (自动回补菜品库存)
+  SERVED --> COMPLETED: 顾客买单且服务员清台 (已完成 · 结账离店)
+  CANCELLED --> [*]
+  COMPLETED --> [*]
+```
+
+---
+
+## 图四：餐桌状态机与强一致性自愈机制
+
+```mermaid
+stateDiagram-v2
+  state "0: IDLE (空闲)" as IDLE
+  state "1: OCCUPIED (就餐中)" as OCCUPIED
+  state "2: DIRTY (待清理)" as DIRTY
+
+  [*] --> IDLE
+  IDLE --> OCCUPIED: 顾客扫码入座 / 点单提交 (点单即占用)
+  OCCUPIED --> DIRTY: 顾客在线买单结账 (保留当前会话引用)
+  OCCUPIED --> IDLE: 服务员一键重置 / 异常清台
+  DIRTY --> IDLE: 服务员点击【完成清台】 (流转订单为 COMPLETED, 释放桌台)
+
+  note right of OCCUPIED
+    动态强一致性与自愈：
+    查询桌台时若存在未结订单或活跃会话，
+    系统强制返回 OCCUPIED 并自愈回写数据库，
+    彻底根除状态倒挂。
+  end note
+```
+
+---
+
+## 图五：实体关系模型 (ER Diagram)
 
 ```mermaid
 erDiagram
-  sys_user {
+  store ||--o{ store_table : "owns"
+  store ||--o{ dish : "manages"
+  store ||--o{ sys_user : "employs"
+  
+  store_table ||--o{ dining_session : "hosts"
+  dining_session ||--o{ dining_session_member : "includes"
+  dining_session ||--o{ waiter_notification_event : "places"
+  
+  recommendation_record ||--o{ recommendation_feedback : "generates"
+  dish ||--o{ recommendation_feedback : "evaluates"
+  sys_user ||--o{ waiter_notification_event : "handles"
+  sys_user ||--o{ recommendation_feedback : "serves"
+
+  store_table {
     bigint id PK
-    varchar username
-    varchar password
-    varchar real_name
-    varchar role
-    varchar phone
-    varchar openid
-    varchar unionid
-    tinyint status
+    bigint store_id FK
+    varchar table_number
+    tinyint status "0=IDLE, 1=OCCUPIED, 2=DIRTY"
+    varchar current_session_id
+    varchar qr_code_url
   }
 
-  dish {
-    bigint id PK
-    varchar name
-    varchar category
-    decimal price
-    int calories
-    decimal protein
-    decimal fat
-    decimal carbohydrate
-    varchar taste
-    varchar suitable_people
-    varchar scene
-    varchar tags
-    varchar image_url
-    text description
-    int sales
-    int stock
-    tinyint status
-    tinyint vector_status
-    decimal gross_margin
+  dining_session {
+    varchar id PK "sessionId"
+    bigint store_id FK
+    bigint table_id FK
+    varchar status "ACTIVE, PAID, COMPLETED, ABNORMAL_CLEARED"
+    text accumulated_tags_json
+    tinyint is_recommendation_ready
+    bigint recommendation_record_id
   }
 
-  recommendation_record {
-    bigint id PK
-    bigint user_id FK
-    varchar phone
+  waiter_notification_event {
+    bigint id PK "orderId"
+    bigint store_id FK
+    varchar event_type "CUSTOMER_ORDER, TABLE_DIRTY"
+    varchar status "PENDING, CONFIRMED, SERVED, COMPLETED, CANCELLED"
     bigint waiter_id FK
-    varchar image_url
-    varchar scene_image_url
-    text tag_input_json
-    text user_profile_json
-    text query_text
-    varchar recommended_dish_ids
-    text result_json
-    text script_result_json
-    tinyint adopted
-    bigint adopted_dish_id
-    int adopted_quantity
+    varchar session_id FK
+    text payload_json
   }
 
   recommendation_feedback {
@@ -149,88 +176,15 @@ erDiagram
     bigint waiter_id FK
     bigint adopted_dish_id FK
     int quantity
-    tinyint rating
-    varchar note
+    varchar status "PENDING, CONFIRMED, SERVED, COMPLETED, CANCELLED"
   }
 
-  prompt_template {
+  dish {
     bigint id PK
-    varchar code
     varchar name
-    text content
-    varchar type
-    tinyint status
+    decimal price
+    int stock
+    tinyint status "1=active, 0=inactive"
+    decimal gross_margin "毛利率"
   }
-
-  customer_profile {
-    bigint id PK
-    bigint record_id FK
-    varchar age_range
-    int people_count
-    varchar consumption_level
-    varchar dining_scene
-    varchar preference_tags
-    varchar health_goal
-    text raw_result_json
-  }
-
-  sys_user ||--o{ recommendation_record : "waiter_id"
-  sys_user ||--o{ recommendation_feedback : "waiter_id"
-  recommendation_record ||--o{ recommendation_feedback : "record_id"
-  recommendation_record ||--o| customer_profile : "record_id"
-  dish ||--o{ recommendation_feedback : "adopted_dish_id"
-```
-
----
-
-## 图四：JWT 鉴权流程
-
-```mermaid
-flowchart TD
-  subgraph 密码登录路径
-    PW_REQ[POST /api/auth/login<br/>username + password] --> PW_VERIFY{校验密码<br/>BCrypt}
-    PW_VERIFY -- 通过 --> JWT_ISSUE[签发 JWT<br/>包含 userId + role]
-    PW_VERIFY -- 失败 --> PW_ERR[401 Unauthorized]
-  end
-
-  subgraph 微信登录路径
-    WX_REQ[POST /api/auth/wx-login<br/>code] --> WX_API[调用微信 jscode2session<br/>获取 openid]
-    WX_API --> WX_LOOKUP{查 sys_user<br/>WHERE openid = ?}
-    WX_LOOKUP -- 存在 --> JWT_ISSUE
-    WX_LOOKUP -- 不存在 --> WX_CREATE[创建 WAITER 账号<br/>写入 openid]
-    WX_CREATE --> JWT_ISSUE
-  end
-
-  JWT_ISSUE --> TOKEN[返回 JWT Token]
-
-  TOKEN --> API_REQ[后续请求<br/>Authorization: Bearer token]
-  API_REQ --> FILTER[JwtAuthenticationFilter<br/>解析 + 验签]
-  FILTER -- 有效 --> SECURITY[写入 SecurityContext<br/>userId + role]
-  FILTER -- 无效/过期 --> ERR401[401 Unauthorized]
-
-  SECURITY --> OWNER_API[/api/owner/**<br/>需要 OWNER 角色]
-  SECURITY --> WAITER_API[/api/waiter/**<br/>需要 WAITER 角色]
-```
-
----
-
-## 图五：向量构建与检索流程
-
-```mermaid
-flowchart TD
-  subgraph 菜品向量构建（批量初始化 / 单菜品重建）
-    DISH_DB[(MySQL dish 表)] --> BUILD_TEXT[拼接 embeddingText<br/>名称+分类+价格+口味+适合人群+场景+标签]
-    BUILD_TEXT --> EMBED_API[DashScope<br/>text-embedding-v3<br/>输出 1024 维向量]
-    EMBED_API --> QDRANT_UPSERT[Qdrant upsert<br/>id=dishId<br/>vector=1024维<br/>payload=菜品元数据]
-    QDRANT_UPSERT --> UPDATE_STATUS[MySQL dish.vector_status = 1]
-  end
-
-  subgraph 推荐时检索
-    QUERY[Agent 2 生成 queryText<br/>基于 UserProfileDTO] --> EMBED_QUERY[DashScope<br/>text-embedding-v3<br/>输出 1024 维查询向量]
-    EMBED_QUERY --> QDRANT_SEARCH[Qdrant search<br/>top-20 相似菜品 ID]
-    QDRANT_SEARCH --> MYSQL_FETCH[MySQL 查询菜品详情]
-    MYSQL_FETCH --> SAFETY_FILTER[Agent 3 安全规则过滤<br/>清真 / 过敏源 / 疾病 / 素食]
-    SAFETY_FILTER --> AI_RERANK[Agent 4 LLM 重排序<br/>结合 gross_margin 加权]
-    AI_RERANK --> RESULT[最终推荐菜品列表]
-  end
 ```
