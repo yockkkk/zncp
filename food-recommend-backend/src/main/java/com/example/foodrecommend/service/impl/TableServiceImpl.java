@@ -86,7 +86,9 @@ public class TableServiceImpl implements TableService {
         }
 
         Map<Long, String> storeNames = getStoreNameMap();
-        return tables.stream().map(t -> toDTO(t, storeNames)).collect(Collectors.toList());
+        List<TableDTO> dtos = tables.stream().map(t -> toDTO(t, storeNames)).collect(Collectors.toList());
+        enforceTableActiveConsistency(dtos, tables, targetStoreId);
+        return dtos;
     }
 
     @Override
@@ -95,7 +97,9 @@ public class TableServiceImpl implements TableService {
         if (table == null) {
             throw new BusinessException("桌位不存在");
         }
-        return toDTO(table, getStoreNameMap());
+        TableDTO dto = toDTO(table, getStoreNameMap());
+        enforceTableActiveConsistency(List.of(dto), List.of(table), table.getStoreId());
+        return dto;
     }
 
     @Override
@@ -183,11 +187,25 @@ public class TableServiceImpl implements TableService {
             throw new BusinessException("桌位不存在");
         }
 
-        // 如果关联了就餐会话，将会话置为结束
+        // 如果关联了就餐会话，将会话置为结束并取消未结订单
         if (table.getCurrentSessionId() != null) {
             diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
                     .eq("id", table.getCurrentSessionId())
                     .set("status", "CANCELLED"));
+            if (waiterNotificationService != null) {
+                try {
+                    List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(table.getCurrentSessionId());
+                    if (orders != null) {
+                        for (WaiterOrderDTO o : orders) {
+                            if ("PENDING".equalsIgnoreCase(o.getStatus()) || "CONFIRMED".equalsIgnoreCase(o.getStatus())) {
+                                waiterNotificationService.updateOrderStatus(o.getId(), "CANCELLED", null);
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("重置桌台取消未结订单异常: {}", e.getMessage());
+                }
+            }
         }
 
         table.setStatus(0); // 空闲
@@ -215,12 +233,24 @@ public class TableServiceImpl implements TableService {
                         for (WaiterOrderDTO o : orders) {
                             if ("SERVED".equalsIgnoreCase(o.getStatus())) {
                                 waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                            } else if ("CONFIRMED".equalsIgnoreCase(o.getStatus())) {
+                                waiterNotificationService.updateOrderStatus(o.getId(), "SERVED", null);
+                                waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                            } else if ("PENDING".equalsIgnoreCase(o.getStatus())) {
+                                waiterNotificationService.updateOrderStatus(o.getId(), "CANCELLED", null);
                             }
                         }
                     }
                 } catch (Exception e) {
                     log.warn("清台自动流转订单至 COMPLETED 异常: {}", e.getMessage());
                 }
+            }
+            try {
+                diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
+                        .eq("id", sessionId)
+                        .set("status", "COMPLETED"));
+            } catch (Exception e) {
+                log.warn("清台更新会话为 COMPLETED 异常: {}", e.getMessage());
             }
         } else {
             try {
@@ -229,15 +259,25 @@ public class TableServiceImpl implements TableService {
                                 .eq(DiningSession::getTableId, table.getId())
                                 .orderByDesc(DiningSession::getCreateTime)
                                 .last("LIMIT 1"));
-                if (recentSession != null && waiterNotificationService != null) {
-                    List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(recentSession.getId());
-                    if (orders != null) {
-                        for (WaiterOrderDTO o : orders) {
-                            if ("SERVED".equalsIgnoreCase(o.getStatus())) {
-                                waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                if (recentSession != null) {
+                    if (waiterNotificationService != null) {
+                        List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(recentSession.getId());
+                        if (orders != null) {
+                            for (WaiterOrderDTO o : orders) {
+                                if ("SERVED".equalsIgnoreCase(o.getStatus())) {
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                                } else if ("CONFIRMED".equalsIgnoreCase(o.getStatus())) {
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "SERVED", null);
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                                } else if ("PENDING".equalsIgnoreCase(o.getStatus())) {
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "CANCELLED", null);
+                                }
                             }
                         }
                     }
+                    diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
+                            .eq("id", recentSession.getId())
+                            .set("status", "COMPLETED"));
                 }
             } catch (Exception e) {
                 log.warn("清台兜底更新订单至 COMPLETED 异常: {}", e.getMessage());
@@ -487,5 +527,87 @@ public class TableServiceImpl implements TableService {
         summary.setTotalUnpaidAmount(totalAmount);
         summary.setReasonDistribution(distribution);
         return summary;
+    }
+
+    /**
+     * 强一致性校验与动态纠正：杜绝“餐桌显示空闲，下方却有未完结活动单或活跃会话”的数据倒挂。
+     */
+    private void enforceTableActiveConsistency(List<TableDTO> dtos, List<StoreTable> tables, Long storeId) {
+        if (dtos == null || dtos.isEmpty()) {
+            return;
+        }
+        Map<Long, StoreTable> tableMap = tables != null
+                ? tables.stream().collect(Collectors.toMap(StoreTable::getId, t -> t, (a, b) -> a))
+                : Collections.emptyMap();
+
+        // 1. 获取活动订单（PENDING 与 CONFIRMED）
+        List<WaiterOrderDTO> activeOrders = new ArrayList<>();
+        if (waiterNotificationService != null) {
+            try {
+                List<WaiterOrderDTO> pending = waiterNotificationService.listOrders(storeId, "PENDING", 200);
+                if (pending != null) activeOrders.addAll(pending);
+                List<WaiterOrderDTO> confirmed = waiterNotificationService.listOrders(storeId, "CONFIRMED", 200);
+                if (confirmed != null) activeOrders.addAll(confirmed);
+            } catch (Exception e) {
+                log.warn("获取活动订单强一致校验异常: {}", e.getMessage());
+            }
+        }
+
+        Map<String, WaiterOrderDTO> ordersByTableNumber = new HashMap<>();
+        for (WaiterOrderDTO o : activeOrders) {
+            if (o.getTableNumber() != null && !o.getTableNumber().trim().isEmpty()) {
+                ordersByTableNumber.putIfAbsent(o.getTableNumber().trim(), o);
+            }
+        }
+
+        // 2. 遍历校验并修复倒挂状态
+        for (TableDTO dto : dtos) {
+            String tableNum = dto.getTableNumber() != null ? dto.getTableNumber().trim() : null;
+            WaiterOrderDTO order = tableNum != null ? ordersByTableNumber.get(tableNum) : null;
+
+            // 情况 A：存在 PENDING / CONFIRMED 活动订单，但桌台当前显示空闲 (0)
+            if (order != null && (dto.getStatus() == null || dto.getStatus() == 0)) {
+                log.warn("动态消除桌台状态倒挂: tableNumber={}, orderId={}, orderStatus={}, 强制空闲->就餐中(1)",
+                        tableNum, order.getId(), order.getStatus());
+                dto.setStatus(1);
+                if ((dto.getCurrentSessionId() == null || dto.getCurrentSessionId().isEmpty()) && order.getSessionId() != null) {
+                    dto.setCurrentSessionId(order.getSessionId());
+                }
+                StoreTable st = tableMap.get(dto.getId());
+                if (st != null) {
+                    st.setStatus(1);
+                    if ((st.getCurrentSessionId() == null || st.getCurrentSessionId().isEmpty()) && order.getSessionId() != null) {
+                        st.setCurrentSessionId(order.getSessionId());
+                    }
+                    try {
+                        storeTableMapper.updateById(st);
+                    } catch (Exception e) {
+                        log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                    }
+                }
+            } else if (dto.getStatus() == null || dto.getStatus() == 0) {
+                // 情况 B：桌台显示空闲 (0)，但有 ACTIVE 就餐会话
+                try {
+                    DiningSession activeSession = diningSessionMapper.selectOne(
+                            new LambdaQueryWrapper<DiningSession>()
+                                    .eq(DiningSession::getTableId, dto.getId())
+                                    .eq(DiningSession::getStatus, "ACTIVE")
+                                    .last("LIMIT 1"));
+                    if (activeSession != null) {
+                        log.warn("动态消除活跃会话倒挂: tableId={}, sessionId={}, 强制空闲->就餐中(1)",
+                                dto.getId(), activeSession.getId());
+                        dto.setStatus(1);
+                        dto.setCurrentSessionId(activeSession.getId());
+                        StoreTable st = tableMap.get(dto.getId());
+                        if (st != null) {
+                            st.setStatus(1);
+                            st.setCurrentSessionId(activeSession.getId());
+                            storeTableMapper.updateById(st);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 }

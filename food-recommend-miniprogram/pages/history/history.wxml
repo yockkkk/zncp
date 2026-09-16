@@ -63,7 +63,7 @@
       <view class="order-footer">
         <view class="flex-row">
           <text>共 {{item.totalQuantity || item.itemCount}} 份菜品</text>
-          <text wx:if="{{item.status !== 'SERVED'}}" class="unserved-tip">制作中·上齐计入流水</text>
+          <text wx:if="{{item.status !== 'SERVED' && item.status !== 'COMPLETED'}}" class="unserved-tip">制作中·上齐计入流水</text>
         </view>
         <text class="order-total-highlight">合计 ¥{{item.totalAmount}}</text>
       </view>

@@ -268,9 +268,9 @@ Page({
       case 'CONFIRMED':
         return '制作中'
       case 'SERVED':
-        return '已上菜'
+        return '就餐中 · 菜品已上齐'
       case 'COMPLETED':
-        return '已完成'
+        return '已完成 · 结账离店'
       case 'CANCELLED':
         return '已取消'
       default:
@@ -285,8 +285,9 @@ Page({
       case 'CONFIRMED':
         return 'status-confirmed'
       case 'SERVED':
-      case 'COMPLETED':
         return 'status-served'
+      case 'COMPLETED':
+        return 'status-completed'
       case 'CANCELLED':
         return 'status-cancelled'
       default:

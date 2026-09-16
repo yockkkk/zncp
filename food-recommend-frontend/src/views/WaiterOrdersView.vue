@@ -20,7 +20,9 @@
       <el-radio-button label="ALL">全部 ({{ orders.length }})</el-radio-button>
       <el-radio-button label="PENDING">待备菜 ({{ pendingCount }})</el-radio-button>
       <el-radio-button label="CONFIRMED">制作中 ({{ confirmedCount }})</el-radio-button>
-      <el-radio-button label="SERVED">已上菜 ({{ servedCount }})</el-radio-button>
+      <el-radio-button label="SERVED">就餐中 ({{ servedCount }})</el-radio-button>
+      <el-radio-button label="COMPLETED">已完成 ({{ completedCount }})</el-radio-button>
+      <el-radio-button label="CANCELLED">已取消 ({{ cancelledCount }})</el-radio-button>
     </el-radio-group>
 
     <!-- 点单卡片列表 -->
@@ -85,10 +87,16 @@
             >
               完成上菜
             </el-button>
+            <el-tag v-else-if="order.status === 'SERVED'" type="success" size="large"
+              >就餐中 · 菜品已上齐</el-tag
+            >
+            <el-tag v-else-if="order.status === 'COMPLETED'" type="info" size="large"
+              >已完成 · 结账离店</el-tag
+            >
             <el-tag v-else-if="order.status === 'CANCELLED'" type="danger" size="large"
               >已取消</el-tag
             >
-            <el-tag v-else type="info" size="large">菜品已上齐</el-tag>
+            <el-tag v-else type="info" size="large">{{ getStatusText(order.status) }}</el-tag>
 
             <el-button
               v-if="order.status === 'PENDING' || order.status === 'CONFIRMED'"
@@ -119,6 +127,8 @@ const currentStatus = ref('ALL')
 const pendingCount = computed(() => orders.value.filter((o) => o.status === 'PENDING').length)
 const confirmedCount = computed(() => orders.value.filter((o) => o.status === 'CONFIRMED').length)
 const servedCount = computed(() => orders.value.filter((o) => o.status === 'SERVED').length)
+const completedCount = computed(() => orders.value.filter((o) => o.status === 'COMPLETED').length)
+const cancelledCount = computed(() => orders.value.filter((o) => o.status === 'CANCELLED').length)
 
 const filteredOrders = computed(() => {
   if (currentStatus.value === 'ALL') return orders.value
@@ -176,6 +186,8 @@ const getStatusType = (status) => {
       return 'primary'
     case 'SERVED':
       return 'success'
+    case 'COMPLETED':
+      return 'info'
     case 'CANCELLED':
       return 'danger'
     default:
@@ -190,7 +202,9 @@ const getStatusText = (status) => {
     case 'CONFIRMED':
       return '制作中'
     case 'SERVED':
-      return '已上菜'
+      return '就餐中 · 菜品已上齐'
+    case 'COMPLETED':
+      return '已完成 · 结账离店'
     case 'CANCELLED':
       return '已取消'
     default:

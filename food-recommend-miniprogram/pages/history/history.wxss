@@ -184,6 +184,7 @@
 }
 
 .badge-success { background-color: #e6fffa; color: #319795; }
+.badge-completed { background-color: #f1f5f9; color: #475569; }
 .badge-danger { background-color: #fff5f5; color: #e53e3e; }
 .badge-warning { background-color: #fffaf0; color: #dd6b20; }
 .badge-primary { background-color: #ebf8ff; color: #3182ce; }

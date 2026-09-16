@@ -174,7 +174,7 @@ class CustomerDiningLifecycleTest {
         DiningSession paidSession = diningSessionMapper.selectById(bindResponse.getSessionId());
         assertThat(paidSession.getStatus()).isEqualTo("PAID");
         StoreTable cleanupTable = storeTableMapper.selectById(table.getId());
-        assertThat(cleanupTable.getCurrentSessionId()).isNull();
+        assertThat(cleanupTable.getCurrentSessionId()).isEqualTo(bindResponse.getSessionId());
         assertThat(cleanupTable.getStatus()).isEqualTo(2);
     }
 }

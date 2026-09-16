@@ -263,7 +263,7 @@
         <view class="order-card-header">
           <text class="order-batch-title">点单批次 #{{index + 1}}</text>
           <text class="order-status-pill status-{{item.status}}">
-            {{item.status === 'PENDING' ? '待接单' : (item.status === 'CONFIRMED' ? '制作中' : (item.status === 'SERVED' ? '已上菜' : item.status))}}
+            {{item.status === 'PENDING' ? '待接单' : (item.status === 'CONFIRMED' ? '制作中' : (item.status === 'SERVED' ? '已上菜' : (item.status === 'COMPLETED' ? '已完成' : (item.status === 'CANCELLED' ? '已取消' : item.status))))}}
           </text>
         </view>
         <view class="order-item-table">

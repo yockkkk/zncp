@@ -64,14 +64,18 @@ Page({
           } catch (e) {}
         }
 
-        let statusText = '待接单'
+        let statusText = '待备菜'
         let statusClass = 'badge-warning'
         if (o.status === 'CONFIRMED') {
           statusText = '制作中'
           statusClass = 'badge-primary'
-        } else if (o.status === 'SERVED' || o.status === 'COMPLETED') {
-          statusText = o.status === 'COMPLETED' ? '已完成' : '已上菜'
+        } else if (o.status === 'SERVED') {
+          statusText = '就餐中 · 菜品已上齐'
           statusClass = 'badge-success'
+          served++
+        } else if (o.status === 'COMPLETED') {
+          statusText = '已完成 · 结账离店'
+          statusClass = 'badge-completed'
           served++
         } else if (o.status === 'CANCELLED') {
           statusText = '已取消'

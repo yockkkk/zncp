@@ -242,6 +242,11 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
 
         // 事务已提交后再广播给服务员（outbox 行会落库并由调度轮询推送）
         StoreTable table = storeTableMapper.selectById(session.getTableId());
+        if (table != null && (table.getStatus() == null || table.getStatus() != 1 || !session.getId().equals(table.getCurrentSessionId()))) {
+            table.setStatus(1);
+            table.setCurrentSessionId(session.getId());
+            storeTableMapper.updateById(table);
+        }
         waiterNotificationService.publishCustomerOrder(session, table, session.getRecommendationRecordId(), items);
 
         CustomerOrderSubmitResponse response = new CustomerOrderSubmitResponse();

@@ -573,8 +573,8 @@ class CustomerDiningServiceImplTest {
         ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.Wrapper> wrapperCaptor =
                 ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.Wrapper.class);
         verify(storeTableMapper).update(eq(null), wrapperCaptor.capture());
-        assertThat(wrapperCaptor.getValue().getSqlSet()).contains("current_session_id");
         assertThat(wrapperCaptor.getValue().getSqlSet()).contains("status");
+        assertThat(wrapperCaptor.getValue().getCustomSqlSegment()).contains("current_session_id");
     }
 
     @Test

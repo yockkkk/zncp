@@ -144,13 +144,13 @@
               完成上菜
             </button>
             <view wx:elif="{{item.status === 'COMPLETED'}}" class="done-tag completed-tag">
-              <text>🎉 结账清台·已完成</text>
+              <text>🎉 已完成 · 结账离店</text>
             </view>
             <view wx:elif="{{item.status === 'CANCELLED'}}" class="done-tag cancel-tag">
               <text>🚫 订单已取消</text>
             </view>
             <view wx:else class="done-tag">
-              <text>✅ 菜品已全部上齐</text>
+              <text>✅ 就餐中 · 菜品已上齐</text>
             </view>
             <button
               wx:if="{{item.status === 'PENDING' || item.status === 'CONFIRMED'}}"

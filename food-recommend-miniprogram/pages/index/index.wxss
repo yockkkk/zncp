@@ -296,6 +296,18 @@ page {
   border: 1rpx solid #e1f3d8;
 }
 
+.status-completed {
+  background: #f4f4f5;
+  color: #909399;
+  border: 1rpx solid #e9e9eb;
+}
+
+.status-cancelled {
+  background: #fef0f0;
+  color: #f56c6c;
+  border: 1rpx solid #fde2e2;
+}
+
 .status-default {
   background: #f4f4f5;
   color: #909399;
