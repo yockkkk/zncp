@@ -56,8 +56,12 @@ public class OssServiceImpl implements OssService {
         if (!ossConfig.isEnabled()) {
             return null;
         }
+        String endpoint = ossConfig.getEndpoint();
+        if (endpoint != null && !endpoint.startsWith("http://") && !endpoint.startsWith("https://")) {
+            endpoint = "https://" + endpoint;
+        }
         return new OSSClientBuilder().build(
-                ossConfig.getEndpoint(),
+                endpoint,
                 ossConfig.getAccessKeyId(),
                 ossConfig.getAccessKeySecret()
         );
@@ -73,6 +77,19 @@ public class OssServiceImpl implements OssService {
         String ext = "";
         if (originalFilename != null && originalFilename.contains(".")) {
             ext = originalFilename.substring(originalFilename.lastIndexOf(".") + 1).toLowerCase();
+        }
+        if (ext.isEmpty() && file.getContentType() != null) {
+            String ct = file.getContentType().toLowerCase();
+            if (ct.contains("mp3") || ct.contains("mpeg")) ext = "mp3";
+            else if (ct.contains("wav")) ext = "wav";
+            else if (ct.contains("m4a")) ext = "m4a";
+            else if (ct.contains("ogg")) ext = "ogg";
+            else if (ct.contains("jpeg") || ct.contains("jpg")) ext = "jpg";
+            else if (ct.contains("png")) ext = "png";
+        }
+        // 若依然为空，但上传字段名为语音音频 file，默认赋予 mp3 保证 ASR 可识别
+        if (ext.isEmpty() && "file".equals(file.getName())) {
+            ext = "mp3";
         }
         if (!ext.isEmpty() && !ALLOWED_EXTENSIONS.contains(ext)) {
             throw new BusinessException("不支持的文件类型: ." + ext + "，允许类型: " + ALLOWED_EXTENSIONS);
@@ -103,7 +120,8 @@ public class OssServiceImpl implements OssService {
             String url = client.generatePresignedUrl(ossConfig.getBucketName(), fileName, expiration).toString();
             log.info("OSS 上传及签名成功: {}", url);
             return url;
-        } catch (IOException e) {
+        } catch (Exception e) {
+            log.error("OSS 上传失败: {}", e.getMessage(), e);
             throw new BusinessException("OSS 上传失败: " + e.getMessage());
         } finally {
             client.shutdown();

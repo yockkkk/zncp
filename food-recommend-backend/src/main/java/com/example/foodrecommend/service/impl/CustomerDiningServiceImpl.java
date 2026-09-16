@@ -168,6 +168,7 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         try {
             text = recommendService.transcribeAudio(file);
         } catch (BusinessException e) {
+            log.error("语音识别转写失败: {}", e.getMessage(), e);
             // 空/静音录音（录太短、设备没采到声）paraformer 会报
             // SUCCESS_WITH_NO_VALID_FRAGMENT——提示顾客重说一次即可，不是系统故障。
             if (e.getMessage() != null && e.getMessage().contains("SUCCESS_WITH_NO_VALID_FRAGMENT")) {
