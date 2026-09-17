@@ -38,6 +38,8 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest
 @Sql("classpath:db/schema.sql")
 @TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:feedback_boost_it;MODE=MySQL;DATABASE_TO_UPPER=false;DB_CLOSE_DELAY=-1",
+        "spring.datasource.driver-class-name=org.h2.Driver",
         "recommend.feedback-boost.enabled=true",
         "recommend.feedback-boost.min-samples=1",
         "recommend.feedback-boost.top-k-similar=5",

@@ -9,23 +9,6 @@ on:
 jobs:
   backend-test:
     runs-on: ubuntu-latest
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: testpass
-          MYSQL_DATABASE: food_recommend
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h localhost -ptestpass"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=10
-      qdrant:
-        image: qdrant/qdrant:latest
-        ports:
-          - 6333:6333
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,30 +16,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - name: Initialize Database Schema and Data
-        run: |
-          if ! command -v mysql >/dev/null 2>&1; then
-            sudo apt-get update -y && sudo apt-get install -y default-mysql-client
-          fi
-          for i in $(seq 1 30); do
-            if mysqladmin ping -h 127.0.0.1 -P 3306 -u root -ptestpass --silent; then
-              echo "MySQL is ready"
-              break
-            fi
-            echo "Waiting for MySQL... attempt $i"
-            sleep 2
-          done
-          mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/schema-mysql.sql
-          mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/data-mysql.sql
+      - name: Prepare application config
+        working-directory: food-recommend-backend
+        run: cp src/main/resources/application-template.yml src/main/resources/application.yml
       - name: Run tests
         working-directory: food-recommend-backend
-        env:
-          MYSQL_URL: jdbc:mysql://localhost:3306/food_recommend?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai
-          MYSQL_USER: root
-          MYSQL_PASSWORD: testpass
-          QDRANT_HOST: localhost
-          QDRANT_PORT: '6333'
-          JWT_SECRET: ci-test-secret-32-bytes-min-length-please
         run: mvn -B verify
       - name: Upload surefire reports
         if: always()

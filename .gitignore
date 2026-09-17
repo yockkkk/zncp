@@ -24,7 +24,7 @@ Thumbs.db
 uploads/
 
 # Secrets (use application-template.yml instead)
-application.yml
+food-recommend-backend/src/main/resources/application.yml
 
 # Environment
 .env
