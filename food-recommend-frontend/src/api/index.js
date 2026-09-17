@@ -92,3 +92,10 @@ export const getOwnerRecordDetail = (id) => api.get(`/owner/analytics/recommenda
 // 菜品向量重建相关接口
 export const batchRebuildDishVectors = () => api.post('/owner/dishes/vector/batch-rebuild')
 export const rebuildDishVector = (id) => api.post(`/owner/dishes/${id}/vector/rebuild`)
+
+// Copilot & 菜品动态演进与主厨建议接口
+export const sendOwnerCopilotChat = (data) => api.post('/owner/copilot/chat', data)
+export const getDishEvolution = (dishId) => api.get(`/owner/dishes/${dishId}/evolution`)
+export const getDishAnomalies = (params) => api.get('/owner/dishes/anomalies', { params })
+export const resolveDishAnomaly = (id, data) =>
+  api.put(`/owner/dishes/anomalies/${id}/resolve`, data)

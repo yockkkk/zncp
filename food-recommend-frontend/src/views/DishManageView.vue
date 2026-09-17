@@ -32,36 +32,63 @@
       </div>
     </div>
 
+    <!-- 菜品负向突变与主厨改良建议告警条 -->
+    <el-alert
+      v-if="anomalies && anomalies.length"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="anomaly-alert-banner"
+      style="margin-bottom: 16px"
+    >
+      <template #title>
+        <strong>后厨工艺改良预警 ({{ anomalies.length }} 项异常)：</strong>
+        <span v-for="a in anomalies" :key="a.id" style="margin-left: 8px">
+          【{{ a.dishName }}】{{ a.description }}
+        </span>
+      </template>
+    </el-alert>
+
     <el-table
       v-loading="loadingTable"
       :data="filteredDishes"
       stripe
       style="width: 100%"
       row-key="id"
+      :row-class-name="tableRowClassName"
     >
       <el-table-column prop="id" label="ID" width="60" />
-      <el-table-column prop="name" label="菜品名称" width="140" />
-      <el-table-column prop="category" label="分类" width="100" />
+      <el-table-column prop="name" label="菜品名称" width="130" />
+      <el-table-column prop="category" label="分类" width="90" />
       <el-table-column prop="price" label="价格" width="80">
         <template #default="{ row }">¥{{ row.price }}</template>
       </el-table-column>
-      <el-table-column prop="calories" label="热量" width="80">
-        <template #default="{ row }">{{ row.calories }} kcal</template>
+      <el-table-column label="AI 动态标签" min-width="160">
+        <template #default="{ row }">
+          <div v-if="row.tags" class="dish-dynamic-tags">
+            <el-tag
+              v-for="t in row.tags.split(',')"
+              :key="t"
+              size="small"
+              effect="light"
+              style="margin: 2px"
+            >
+              {{ t.trim() }}
+            </el-tag>
+          </div>
+          <span v-else style="color: #94a3b8; font-size: 12px">评价沉淀中</span>
+        </template>
       </el-table-column>
-      <el-table-column prop="protein" label="蛋白质" width="80">
-        <template #default="{ row }">{{ row.protein }}g</template>
-      </el-table-column>
-      <el-table-column prop="taste" label="口味" width="80" />
       <el-table-column prop="sales" label="销量" width="70" />
       <el-table-column prop="stock" label="库存" width="70" />
-      <el-table-column label="向量" width="90" align="center">
+      <el-table-column label="向量" width="80" align="center">
         <template #default="{ row }">
           <el-tag :type="row.vectorStatus === 1 ? 'success' : 'info'" size="small">
-            {{ row.vectorStatus === 1 ? '已生成' : '未生成' }}
+            {{ row.vectorStatus === 1 ? '已同步' : '未生成' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="上架状态" width="100">
+      <el-table-column label="上架状态" width="90">
         <template #default="{ row }">
           <el-switch
             v-model="row.status"
@@ -71,10 +98,12 @@
           />
         </template>
       </el-table-column>
-      <el-table-column prop="description" label="描述" min-width="160" show-overflow-tooltip />
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column label="操作" width="310" fixed="right">
         <template #default="{ row }">
           <el-button size="small" text type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button size="small" text type="success" @click="viewEvolution(row)"
+            >画像演化</el-button
+          >
           <el-button
             size="small"
             text
@@ -82,7 +111,7 @@
             :loading="Boolean(rowVectorLoading[row.id])"
             @click="handleRebuildVector(row)"
           >
-            {{ row.vectorStatus === 1 ? '重新生成向量' : '生成向量' }}
+            {{ row.vectorStatus === 1 ? '重建向量' : '生成向量' }}
           </el-button>
           <el-popconfirm title="确定删除该菜品？" @confirm="doDelete(row.id)">
             <template #reference>
@@ -180,16 +209,74 @@
         </el-button>
       </template>
     </el-dialog>
+    <!-- AI 动态画像演化明细弹窗 -->
+    <el-dialog
+      v-model="evolutionDialogVisible"
+      :title="'「' + (currentEvolution?.dishName || '菜品') + '」AI 动态标签时效演化明细'"
+      width="640px"
+    >
+      <div v-loading="evolutionLoading" class="evolution-dialog-body">
+        <div class="evolution-stat-grid">
+          <div class="stat-card">
+            <div class="stat-num">{{ currentEvolution?.totalReviews || 0 }}</div>
+            <div class="stat-lbl">累计真实评价</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">
+              <el-tag :type="currentEvolution?.accumulating ? 'info' : 'success'">
+                {{ currentEvolution?.accumulating ? '冷启动沉淀中' : '动态演进活跃' }}
+              </el-tag>
+            </div>
+            <div class="stat-lbl">画像状态 (少于 3 条保留沉淀)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">14 天</div>
+            <div class="stat-lbl">时间半衰期衰减周期</div>
+          </div>
+        </div>
+
+        <el-divider content-position="left">多维本体规范标签与时效衰减权重</el-divider>
+
+        <el-table :data="currentEvolution?.tags || []" size="small" stripe style="width: 100%">
+          <el-table-column prop="tagName" label="标签名称" width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.polarity === 1 ? 'success' : 'danger'" size="small">
+                {{ row.tagName }} ({{ row.polarity === 1 ? '正向' : '负向' }})
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="category" label="本体维度" width="90" />
+          <el-table-column prop="rawCount" label="历史总频次" width="90" align="center" />
+          <el-table-column prop="recent7dCount" label="近7天新增" width="90" align="center" />
+          <el-table-column prop="decayedWeight" label="半衰期衰减权重" min-width="120">
+            <template #default="{ row }">
+              <strong>{{ Number(row.decayedWeight || 0).toFixed(3) }}</strong>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="evolutionDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Search, Plus, RefreshRight, Cpu } from '@element-plus/icons-vue'
-import api, { batchRebuildDishVectors, rebuildDishVector } from '../api'
+import api, {
+  batchRebuildDishVectors,
+  rebuildDishVector,
+  getDishEvolution,
+  getDishAnomalies
+} from '../api'
 
+const route = useRoute()
 const dishes = ref([])
+const anomalies = ref([])
 const loadingTable = ref(false)
 const saving = ref(false)
 const batchVectorLoading = ref(false)
@@ -198,6 +285,10 @@ const search = ref('')
 const filterCategory = ref('')
 const dialogVisible = ref(false)
 const editingId = ref(null)
+
+const evolutionDialogVisible = ref(false)
+const evolutionLoading = ref(false)
+const currentEvolution = ref(null)
 
 const form = ref({})
 
@@ -212,6 +303,13 @@ const filteredDishes = computed(() => {
   return list
 })
 
+function tableRowClassName({ row }) {
+  if (route.query.highlightDishId && String(row.id) === String(route.query.highlightDishId)) {
+    return 'highlight-dish-row'
+  }
+  return ''
+}
+
 async function fetchDishes() {
   loadingTable.value = true
   try {
@@ -221,6 +319,28 @@ async function fetchDishes() {
     ElMessage.error('加载菜品失败')
   } finally {
     loadingTable.value = false
+  }
+}
+
+async function fetchAnomalies() {
+  try {
+    const res = await getDishAnomalies()
+    anomalies.value = res.data || []
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+async function viewEvolution(row) {
+  evolutionDialogVisible.value = true
+  evolutionLoading.value = true
+  try {
+    const res = await getDishEvolution(row.id)
+    currentEvolution.value = res.data || {}
+  } catch (e) {
+    ElMessage.error('加载画像演化数据失败')
+  } finally {
+    evolutionLoading.value = false
   }
 }
 
@@ -270,7 +390,7 @@ async function handleStatusChange(row, val) {
     ElMessage.success(val === 1 ? '上架成功' : '已下架')
   } catch (e) {
     ElMessage.error(e.message || '操作失败')
-    row.status = val === 1 ? 0 : 1 // revert status on UI if request fails
+    row.status = val === 1 ? 0 : 1
   }
 }
 
@@ -283,6 +403,7 @@ async function doDelete(id) {
     ElMessage.error('删除失败')
   }
 }
+
 async function handleBatchRebuildVectors() {
   batchVectorLoading.value = true
   try {
@@ -309,7 +430,13 @@ async function handleRebuildVector(row) {
   }
 }
 
-onMounted(fetchDishes)
+onMounted(() => {
+  fetchDishes()
+  fetchAnomalies()
+  if (route.query.search) {
+    search.value = String(route.query.search)
+  }
+})
 </script>
 
 <style scoped>
@@ -330,5 +457,37 @@ onMounted(fetchDishes)
 .toolbar-right {
   display: flex;
   gap: 8px;
+}
+.dish-dynamic-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.evolution-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.stat-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+}
+.stat-num {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 4px;
+}
+.stat-lbl {
+  font-size: 11px;
+  color: #64748b;
+}
+:deep(.highlight-dish-row) {
+  background-color: #fef9c3 !important;
+  transition: background-color 0.5s ease;
 }
 </style>

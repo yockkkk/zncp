@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bg5" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF5EC" />
+    </linearGradient>
+    <linearGradient id="orange5" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5000" />
+      <stop offset="50%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA843" />
+    </linearGradient>
+    <linearGradient id="green5" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#143D30" />
+    </linearGradient>
+    <linearGradient id="bamboo5" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#DDCFBE" />
+      <stop offset="100%" stop-color="#BAA590" />
+    </linearGradient>
+    <filter id="shadow5" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#553F2E" flood-opacity="0.10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bg5)" />
+
+  <!-- 1. 竹制蒸笼底盘 (最地道的生活质感) -->
+  <g filter="url(#shadow5)">
+    <!-- 蒸笼外圈竹篾 -->
+    <circle cx="400" cy="355" r="236" fill="url(#bamboo5)" />
+    <!-- 蒸笼内嵌白瓷盘 -->
+    <circle cx="400" cy="355" r="218" fill="#FFFFFF" stroke="#EAE0D0" stroke-width="3" />
+    <circle cx="400" cy="355" r="185" fill="#FAF6EE" />
+  </g>
+
+  <!-- 蒸笼底下的新鲜小绿叶垫衬 -->
+  <path d="M 230 355 C 230 455, 310 530, 400 530 C 490 530, 570 455, 570 355" 
+        fill="none" 
+        stroke="url(#green5)" 
+        stroke-width="14" 
+        stroke-linecap="round" />
+
+  <!-- 2. 白白嫩嫩的笑眯眯小包子/点心 -->
+  <!-- 包子饱满轮廓 -->
+  <g filter="url(#shadow5)">
+    <path d="M 260 380 
+             C 250 280, 320 230, 400 230 
+             C 480 230, 550 280, 540 380 
+             C 535 440, 265 440, 260 380 Z" 
+          fill="#FFFFFF" 
+          stroke="#EAE0D0" 
+          stroke-width="3" />
+  </g>
+
+  <!-- 包子头顶的智能节点褶皱 (3枚小数据节点，代表AI正在为美味加热) -->
+  <circle cx="360" cy="245" r="9" fill="url(#green5)" />
+  <circle cx="400" cy="235" r="11" fill="url(#orange5)" />
+  <circle cx="440" cy="245" r="9" fill="url(#green5)" />
+  <line x1="360" y1="245" x2="400" y2="235" stroke="#CBB7A2" stroke-width="2.5" stroke-dasharray="2 3" />
+  <line x1="400" y1="235" x2="440" y2="245" stroke="#CBB7A2" stroke-width="2.5" stroke-dasharray="2 3" />
+
+  <!-- 拟人笑眼 (眯成一条缝的幸福笑意) -->
+  <path d="M 310 300 Q 330 285 350 300" fill="none" stroke="url(#green5)" stroke-width="7" stroke-linecap="round" />
+  <path d="M 450 300 Q 470 285 490 300" fill="none" stroke="url(#green5)" stroke-width="7" stroke-linecap="round" />
+
+  <!-- 粉嘟嘟的小腮红 -->
+  <circle cx="295" cy="340" r="15" fill="#FF7520" opacity="0.25" />
+  <circle cx="505" cy="340" r="15" fill="#FF7520" opacity="0.25" />
+
+  <!-- 3. 包子开怀大笑的【暖橙勾选大嘴巴】 -->
+  <path d="M 320 345 
+           C 330 420, 370 445, 410 445 
+           C 460 445, 505 400, 540 320 
+           L 565 265" 
+        fill="none" 
+        stroke="url(#orange5)" 
+        stroke-width="28" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+
+  <!-- 勾尖挑起的美味蒸气小珍珠/节点 -->
+  <circle cx="565" cy="265" r="18" fill="url(#orange5)" />
+  <circle cx="565" cy="265" r="8" fill="#FFFFFF" />
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="64" font-weight="900" letter-spacing="14" fill="#143D30">智味</text>
+    <text y="46" font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" letter-spacing="4" fill="#756150">皮薄馅靓热气足 · 智能点单笑开颜</text>
+    <text y="74" font-family="'Montserrat', sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#FF7520">WARM STEAMER · TASTY AI</text>
+  </g>
+</svg>

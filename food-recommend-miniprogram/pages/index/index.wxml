@@ -24,11 +24,14 @@
         <text class="panorama-title">餐桌就餐全景监控</text>
         <text class="panorama-count" wx:if="{{tables.length > 0}}">({{tables.length}}桌)</text>
       </view>
-      <text class="refresh-tables-link" bindtap="fetchTables">🔄 刷新</text>
+      <view class="panorama-actions">
+        <text class="clear-filter-link" wx:if="{{highlightedTableStatus !== null}}" bindtap="clearTableHighlight">✖ 取消高亮</text>
+        <text class="refresh-tables-link" bindtap="fetchTables">🔄 刷新</text>
+      </view>
     </view>
     <scroll-view class="panorama-scroll" scroll-x enable-flex>
       <view
-        class="table-grid-item status-{{item.status}}"
+        class="table-grid-item status-{{item.status}} {{highlightedTableStatus !== null && item.status === highlightedTableStatus ? 'table-highlight-pulse' : ''}}"
         wx:for="{{tables}}"
         wx:key="id"
       >
@@ -216,6 +219,91 @@
         <button class="btn-cancel" bindtap="closeAbnormalClearModal">取消</button>
         <button class="btn-confirm-danger" bindtap="submitAbnormalClear" loading="{{clearSubmitting}}">
           确认异常清台
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 5. 服务员 Copilot 悬浮入口 -->
+  <view class="copilot-fab" bindtap="toggleCopilot">
+    <view class="copilot-avatar-circle">
+      <text class="copilot-fab-icon">🤖</text>
+      <view class="copilot-pulse-dot"></view>
+    </view>
+    <text class="copilot-fab-txt">AI副驾</text>
+  </view>
+
+  <!-- 6. 服务员 Copilot 抽屉弹窗 -->
+  <view class="copilot-modal-mask" wx:if="{{copilotVisible}}" bindtap="toggleCopilot">
+    <view class="copilot-drawer" catchtap="noop">
+      <view class="copilot-header">
+        <view class="copilot-header-left">
+          <text class="copilot-badge">🤖 服务员智能副驾</text>
+          <text class="copilot-sub">支持全店查台、未上菜催单、换桌与异常清台</text>
+        </view>
+        <view class="copilot-close-btn" bindtap="toggleCopilot">✕</view>
+      </view>
+
+      <!-- 快捷指令标签 -->
+      <view class="copilot-chips">
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="查看待清台桌位">
+          🧹 待清台桌位
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="查看所有就餐中桌位">
+          🪑 就餐中桌位
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="催一下3号桌所有未上菜品">
+          🔔 催3号桌菜
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="把2号桌换到5号桌">
+          🔄 2换到5号桌
+        </view>
+      </view>
+
+      <!-- 聊天消息流 -->
+      <scroll-view class="copilot-msg-list" scroll-y="true" scroll-into-view="{{copilotScrollTarget}}">
+        <view wx:for="{{copilotMessages}}" wx:key="index" class="copilot-msg-item {{item.role}}">
+          <view class="copilot-msg-bubble">
+            <text>{{item.content}}</text>
+          </view>
+        </view>
+
+        <!-- 推荐后续快捷建议 -->
+        <view class="copilot-suggestions" wx:if="{{copilotSuggestions && copilotSuggestions.length > 0}}">
+          <text class="sug-title">💡 推荐指令：</text>
+          <view class="sug-list">
+            <view
+              class="sug-chip"
+              wx:for="{{copilotSuggestions}}"
+              wx:key="*this"
+              bindtap="sendCopilotPreset"
+              data-text="{{item}}"
+            >
+              {{item}}
+            </view>
+          </view>
+        </view>
+
+        <view id="copilot-bottom-anchor"></view>
+      </scroll-view>
+
+      <!-- 底部输入框 -->
+      <view class="copilot-input-bar">
+        <input
+          class="copilot-text-input"
+          placeholder="输入指令，如：查看待清台桌位、催A02菜品..."
+          value="{{copilotInput}}"
+          bindinput="onCopilotInput"
+          confirm-type="send"
+          bindconfirm="sendCopilotMessage"
+        />
+        <button
+          class="copilot-send-btn"
+          loading="{{copilotLoading}}"
+          disabled="{{!copilotInput || copilotLoading}}"
+          bindtap="sendCopilotMessage"
+        >
+          发送
         </button>
       </view>
     </view>

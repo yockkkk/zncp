@@ -55,6 +55,11 @@ class CustomerDiningControllerTest {
     @MockBean private com.example.foodrecommend.mapper.CustomerGlobalProfileMapper customerGlobalProfileMapper;
     @MockBean private com.example.foodrecommend.mapper.WaiterNotificationEventMapper waiterNotificationEventMapper;
     @MockBean private com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishAnomalyLogMapper dishAnomalyLogMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishReviewMapper dishReviewMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishReviewTagMapper dishReviewTagMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishTagEvolutionMapper dishTagEvolutionMapper;
+    @MockBean private com.example.foodrecommend.mapper.DishTagMapper dishTagMapper;
 
     @BeforeEach
     void configureFilterCallThrough() throws Exception {

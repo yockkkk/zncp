@@ -143,7 +143,21 @@ Page({
     profileModalVisible: false,
     inputName: '',
     inputPhone: '',
-    inputCount: 1
+    inputCount: 1,
+
+    // ===== 4. AI 悬浮管家 Copilot (Customer Copilot) =====
+    copilotVisible: false,
+    copilotInput: '',
+    copilotLoading: false,
+    copilotMessages: [
+      {
+        role: 'assistant',
+        content: '您好！我是您的 AI 点餐管家。您可以对我说：“帮我减5份五花肉”、“加2碗米饭”或“催一下菜”，我将自动为您生成操作卡片！'
+      }
+    ],
+    currentActionCard: null,
+    highlightDishId: null,
+    copilotScrollTarget: 'copilot-bottom-anchor'
   },
 
   async onLoad(options) {
@@ -1017,6 +1031,175 @@ Page({
 
     if (this.data.storeId && this.data.tableId && this.data.openid) {
       await this.bindTable()
+    }
+  },
+
+  // ===== 4. AI 悬浮管家 Copilot 方法 =====
+  toggleCopilot() {
+    this.setData({
+      copilotVisible: !this.data.copilotVisible,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+  },
+
+  onCopilotInput(e) {
+    this.setData({ copilotInput: e.detail.value })
+  },
+
+  sendCopilotPreset(e) {
+    const text = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.text) || ''
+    if (!text) return
+    this.setData({ copilotInput: text })
+    this.sendCopilotMessage()
+  },
+
+  async sendCopilotMessage() {
+    const query = String(this.data.copilotInput || '').trim()
+    if (!query || this.data.copilotLoading) return
+
+    const newMsgs = [
+      ...this.data.copilotMessages,
+      { role: 'user', content: query }
+    ]
+
+    this.setData({
+      copilotMessages: newMsgs,
+      copilotInput: '',
+      copilotLoading: true,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+
+    try {
+      const cartItems = Object.values(this.data.cart || {}).map(i => ({
+        dishId: i.dishId,
+        dishName: i.name,
+        price: i.price,
+        quantity: i.quantity
+      }))
+
+      const res = await api.post('/customer/copilot/chat', {
+        sessionId: this.data.sessionId,
+        openid: this.data.openid,
+        storeId: Number(this.data.storeId) || 1,
+        tableId: Number(this.data.tableId) || 1,
+        tableNumber: this.data.tableNumber,
+        message: query,
+        cart: cartItems
+      })
+
+      const reply = res.reply || '已收到您的诉求。'
+      const card = res.actionCard || null
+
+      this.setData({
+        copilotMessages: [
+          ...this.data.copilotMessages,
+          { role: 'assistant', content: reply }
+        ],
+        currentActionCard: card,
+        copilotLoading: false,
+        copilotScrollTarget: 'copilot-bottom-anchor'
+      })
+    } catch (err) {
+      this.setData({
+        copilotMessages: [
+          ...this.data.copilotMessages,
+          { role: 'assistant', content: '抱歉，服务繁忙：' + (err.message || '请稍候再试') }
+        ],
+        copilotLoading: false,
+        copilotScrollTarget: 'copilot-bottom-anchor'
+      })
+    }
+  },
+
+  confirmCopilotActionCard() {
+    const card = this.data.currentActionCard
+    if (!card) return
+
+    if (card.action === 'DISH_RETURN_REQUEST') {
+      this.submitReturnFromCard(card)
+      return
+    }
+
+    this.executeCopilotAction(card)
+  },
+
+  cancelCopilotActionCard() {
+    this.setData({
+      currentActionCard: null,
+      copilotMessages: [
+        ...this.data.copilotMessages,
+        { role: 'assistant', content: '好的，已取消本次菜品调整。' }
+      ]
+    })
+  },
+
+  executeCopilotAction(card) {
+    if (!card || !card.dishId) return
+    const id = String(card.dishId)
+    const cart = { ...this.data.cart }
+    const cur = cart[id] ? cart[id].quantity : 0
+    const targetQty = card.targetQty != null ? card.targetQty : Math.max(0, cur + (card.delta || 0))
+
+    if (targetQty <= 0) {
+      delete cart[id]
+    } else {
+      const existing = cart[id] || {}
+      cart[id] = {
+        dishId: card.dishId,
+        name: card.dishName || existing.name || '菜品',
+        price: Number(existing.price || 32.00),
+        imageUrl: existing.imageUrl || '',
+        quantity: targetQty
+      }
+    }
+
+    this.recalculateCart(cart)
+
+    this.setData({
+      currentActionCard: null,
+      highlightDishId: card.dishId,
+      copilotMessages: [
+        ...this.data.copilotMessages,
+        {
+          role: 'assistant',
+          content: `✅ 已成功为您将【${card.dishName}】份数修改为 ${targetQty} 份！`
+        }
+      ]
+    })
+
+    wx.showToast({ title: '已更新购物车', icon: 'success' })
+
+    setTimeout(() => {
+      this.setData({ highlightDishId: null })
+    }, 3500)
+  },
+
+  async submitReturnFromCard(card) {
+    try {
+      await api.post('/customer/copilot/dish-return-request', {
+        sessionId: this.data.sessionId,
+        storeId: Number(this.data.storeId) || 1,
+        tableId: Number(this.data.tableId) || 1,
+        orderId: card.orderId,
+        dishId: card.dishId,
+        dishName: card.dishName,
+        quantity: Math.abs(card.delta || 1),
+        reason: '顾客通过智能管家申请退菜'
+      })
+
+      this.setData({
+        currentActionCard: null,
+        copilotMessages: [
+          ...this.data.copilotMessages,
+          {
+            role: 'assistant',
+            content: `已为您向服务员台提交【${card.dishName}】退菜申请工单，服务员正前往处理！`
+          }
+        ]
+      })
+      wx.showToast({ title: '退菜申请已发出', icon: 'success' })
+    } catch (e) {
+      wx.showToast({ title: e.message || '退菜申请失败', icon: 'none' })
     }
   },
 

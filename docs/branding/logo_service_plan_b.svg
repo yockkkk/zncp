@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bgWarmB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF4EB" />
+    </linearGradient>
+
+    <linearGradient id="orangeB" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5A00" />
+      <stop offset="50%" stop-color="#FF7A26" />
+      <stop offset="100%" stop-color="#FFAC42" />
+    </linearGradient>
+
+    <linearGradient id="greenB" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#12382B" />
+    </linearGradient>
+
+    <filter id="shadowB" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#4E3A2A" flood-opacity="0.10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bgWarmB)" />
+
+  <!-- 主图形居中 -->
+  <g transform="translate(0, -20)">
+    <!-- 装饰底盘光晕 -->
+    <circle cx="400" cy="380" r="240" fill="#FFFFFF" filter="url(#shadowB)" />
+    <circle cx="400" cy="380" r="236" fill="none" stroke="#F0E5D8" stroke-width="3" />
+
+    <!-- 掀起的餐盖 (Cloche Dome) - 墨绿色调，带着优雅的倾角弧线 -->
+    <path d="M 210 380 
+             C 210 240, 310 160, 400 160 
+             C 490 160, 590 240, 590 380" 
+          fill="none" 
+          stroke="url(#greenB)" 
+          stroke-width="20" 
+          stroke-linecap="round" />
+
+    <!-- 餐盖顶部的智能节点手柄 -->
+    <line x1="400" y1="160" x2="400" y2="120" stroke="url(#greenB)" stroke-width="8" stroke-linecap="round" />
+    <circle cx="400" cy="110" r="20" fill="url(#orangeB)" />
+    <circle cx="400" cy="110" r="9" fill="#FFFDF9" />
+    <!-- 智能节点光波环 -->
+    <circle cx="400" cy="110" r="32" fill="none" stroke="#FF7A26" stroke-width="2" stroke-dasharray="4 6" opacity="0.6" />
+
+    <!-- 盘底基座微笑线 (温润厚实的餐盘底部) -->
+    <path d="M 180 400 
+             C 280 435, 520 435, 620 400 
+             C 560 485, 240 485, 180 400 Z" 
+          fill="#FAF3E6" 
+          stroke="#C8B8A6" 
+          stroke-width="4" 
+          stroke-linejoin="round" />
+
+    <!-- 盘中满溢的暖心微笑与点菜勾选 (破盖而出，热气腾腾的满意感) -->
+    <path d="M 280 340 
+             C 290 430, 360 460, 410 460 
+             C 475 460, 530 405, 565 315 
+             L 585 260" 
+          fill="none" 
+          stroke="url(#orangeB)" 
+          stroke-width="28" 
+          stroke-linecap="round" 
+          stroke-linejoin="round" />
+
+    <!-- 勾尖与智味星芒节点 -->
+    <circle cx="585" cy="260" r="18" fill="url(#orangeB)" />
+    <circle cx="585" cy="260" r="8" fill="#FFFFFF" />
+
+    <!-- 智能连线卫星节点 -->
+    <line x1="585" y1="260" x2="650" y2="220" stroke="#FF7A26" stroke-width="3" stroke-dasharray="4 4" />
+    <circle cx="650" cy="220" r="14" fill="url(#greenB)" />
+    <circle cx="650" cy="220" r="6" fill="#FAF6EE" />
+
+    <!-- 香气微波 / 美味曲线 (3道暖意烟火气) -->
+    <path d="M 330 290 Q 345 270 335 250" fill="none" stroke="#FFA43B" stroke-width="5" stroke-linecap="round" opacity="0.8" />
+    <path d="M 370 270 Q 385 250 375 230" fill="none" stroke="#FF7A26" stroke-width="5" stroke-linecap="round" opacity="0.85" />
+    <path d="M 430 270 Q 445 250 435 230" fill="none" stroke="#FFA43B" stroke-width="5" stroke-linecap="round" opacity="0.75" />
+  </g>
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" 
+          font-size="64" 
+          font-weight="900" 
+          letter-spacing="14" 
+          fill="#12382B">智味</text>
+    <text y="46" 
+          font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" 
+          font-size="19" 
+          font-weight="600" 
+          letter-spacing="5" 
+          fill="#756251">让每一次点餐 · 都是温暖相遇</text>
+    <text y="74" 
+          font-family="'Montserrat', 'Segoe UI', sans-serif" 
+          font-size="13" 
+          font-weight="700" 
+          letter-spacing="4" 
+          fill="#FF7A26">SMART DINING · GOURMET AI</text>
+  </g>
+</svg>

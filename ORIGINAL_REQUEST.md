@@ -218,6 +218,61 @@ Integrity mode: development
 ### 自动化验证
 - [ ] 后端 Maven 单元与端到端测试全绿通过。
 
+## 2026-09-15T12:10:54Z
+
+重构与严密对齐餐饮系统全链路营收对账逻辑（服务员上菜营业额之和精确等于全店总销售额，总销售额减去异常未支付损失等于实收营业额），并深度打通顾客点单-服务员接单-桌台状态-结账清台（点单占用、结账待清桌通知、清台释放空闲、订单完成）的全生命周期闭环体系。
+
+Working directory: c:\Users\lenovo\Desktop\zncp
+Integrity mode: development
+
+## Requirements
+
+### R1. 营收与服务员业绩数据全链路穿透与精确对齐
+- **等式一（出餐流水一致性）**：所有服务员个人完成上菜的营业额之和，必须严格等于管理后台数据看板的“总销售额（所有已上菜流水）¥4800.00”。
+- **等式二（实收与损耗一致性）**：总销售额（¥4800.00）减去异常跑单/未支付损失（¥177.00），必须严格等于“实收营业额（已结到账）¥4623.00”，且各服务员名下的实收与坏账归属清晰。
+- **分页截断与全量汇总修复**：
+  - 修复服务员端接口与页面（`GET /api/waiter/orders` 默认 `limit=50`）导致的截断问题（原本只返回前 50 单，已上菜流水被截断为 ¥3427.00）。
+  - 服务员端小程序“本店全部订单”与个人业绩统计必须支持全量统计与准确汇总，完整呈现 64 笔历史订单（或从专属聚合统计接口获取权威数字）。
+- **多端数据一致性**：管理端数据看板卡片、员工表现列表、小程序端个人中心与点单中心订单流水 100% 吻合。
+
+### R2. 顾客点餐-服务员接单-桌台状态-结账清台全生命周期闭环联动
+- **扫码与点单占用**：
+  - 顾客扫码并在某桌台提交点单后，该桌台状态实时由 `IDLE (0, 空闲)` 变更为 `OCCUPIED (1, 就餐中)`，并绑定当前就餐会话。
+  - 服务员点单中心（小程序与 Web 端）实时接收该桌新订单，清晰展示对应桌号、就餐人数、订单批次及菜品明细。
+- **制作出餐与接单履约**：
+  - 服务员在点单中心进行“确认接单/备菜”与“完成上菜”。全部菜品完成上菜后，订单状态变为 `SERVED`。
+  - 只有在所有菜品均已上齐时，顾客端才允许结账买单。
+- **结账、待清桌通知与正常清台释放**：
+  - 顾客在线完成结账买单后，桌台状态由 `1 (就餐中)` 自动变更为 `2 (待清理 / DIRTY)`，同时向服务员端推送“待清桌”通知。
+  - 服务员点单中心/全景监控支持“一键完成清台”操作。
+  - 服务员点击“完成清台”后：
+    1. 桌台状态恢复为 `0 (IDLE, 空闲)`，解绑会话，可接待下一批扫码顾客；
+    2. 对应订单生命周期流转为 `COMPLETED (已完成)`；
+    3. 异常清台流程（逃单/撤单等）继续保持审计与损失记录。
+
+### R3. 自动化对抗校验与系统健壮性
+- 编写端到端数据核验脚本与状态机流转测试用例，覆盖全链路数据等式与桌台状态扭转。
+- 确保微信小程序、Vue 管理后台与 Spring Boot 后端热更新/重启后协同顺畅，无语法或运行时报错。
+
+## Acceptance Criteria
+
+### 营收与业绩数据核对
+- [ ] 服务员小李的出餐营业额 + 服务员阿强的出餐营业额 == 管理端总销售额 ¥4800.00
+- [ ] 管理端总销售额 ¥4800.00 - 异常未支付金额 ¥177.00 == 实收营业额 ¥4623.00
+- [ ] 小程序服务员端“本店全部订单”列表及顶部卡片展示完整 64 笔历史订单，已上菜营业额精确显示为 ¥4800.00，不再出现 50 单 / ¥3427.00 的分页截断丢失
+- [ ] 管理端数据看板员工表现表中，服务员累计营业额展示清晰且与小程序个人中心完全对应
+
+### 桌台与订单全生命周期联动
+- [ ] 顾客新扫码点单提交后，桌台管理与监控中对应桌台即刻呈现为“就餐中”（状态 1）
+- [ ] 服务员完成所有菜品上菜后，顾客结账成功，桌台即刻流转为“待清理”（状态 2），并向服务员工作台发出待清桌提醒
+- [ ] 服务员工作台展示“完成清台”按钮，点击清台后桌台重置为空闲（状态 0），关联订单状态流转为 COMPLETED
+- [ ] 桌台流转至空闲后，新顾客扫桌码进入可开启全新就餐会话，不残留上一单脏数据
+
+### 质量与测试
+- [ ] 自动化端到端测试用例 100% 通过（无断言失败）
+- [ ] 前端与小程序 Lint 0 错误 0 警告
+- [ ] 变更代码完整提交并同步至 GitHub 远程仓库
+
 ## 2026-09-16T08:12:58Z
 
 重构与彻底闭环餐饮系统“桌台-就餐会话-订单状态”生命周期强一致性体系，杜绝“桌台显示空闲但存在制作中订单”的数据倒挂，严格区分“已上菜（就餐中）”与“已结账（已完成）”，确保扫码点单即占用、结账清台即释放，订单信息与桌台状态层层呼应。
@@ -274,3 +329,91 @@ Integrity mode: development
 - [ ] 前端与小程序 Lint 0 错误 0 警告
 - [ ] 变更代码已提交并成功推送至 GitHub 远程 main 主干
 
+## 2026-09-17T07:05:47Z
+
+# Teamwork Project Prompt — Multi-Agent Smart Restaurant OS
+
+> Status: Launched
+> Goal: Multi-Agent collaborative intelligence & Copilot across Customer, Waiter, and Owner
+> Requested team: Full team (Specialized Multi-Agent Orchestration, Backend, Frontend, and Mini-Program)
+
+Build an end-to-end Multi-Agent Collaborative Restaurant System ("Smart Food OS") featuring closed-loop dish profile evolution from customer reviews, client-side Copilot action assistants across WeChat Mini-program and Waiter workbench, and an executive natural-language analytics Copilot on the Vue3 web management portal.
+
+Working directory: c:/Users/lenovo/Desktop/zncp
+Integrity mode: development
+
+## Architecture & Agent Topology
+
+The system orchestrates specialized collaborating agents across two core domains:
+
+1. **Dish Evolution & Knowledge Feedback Agents (Data & Learning Engine)**:
+   - **Agent-A1 (Review Ingestion & Noise Filter Agent)**: Audits incoming reviews, filters out spam/gibberish, and strictly separates service/environment complaints from dish culinary feedback.
+   - **Agent-A2 (Semantic Tag Normalization Agent)**: Maps free-form review descriptions to canonical multidimensional dish tags (e.g., taste, spice level, crispiness, portion, temperature) with sentiment polarity and confidence scoring.
+   - **Agent-A3 (Dish Dynamic Evolution Agent)**: Employs an exponential time-decay half-life algorithm to merge new tags with historical dish profiles, updating vector embeddings (Qdrant) and relational profiles in MySQL.
+   - **Agent-A4 (Merchant Advisory & Anomaly Agent)**: Identifies significant drift (e.g., negative tag surges) and generates actionable chef improvement recommendations for the owner.
+
+2. **Cross-Terminal Conversational Action Agents (Interaction & Execution Engine)**:
+   - **Agent-B1 (Mini-Program Customer Copilot)**: Interacts via a floating drawer UI. Implements intent extraction, multi-turn clarification, and structured Action Card generation for dish/cart mutations (e.g., "减5份五花肉") executed safely through global reactive state.
+   - **Agent-B2 (Waiter Workbench Copilot)**: Handles high-paced service commands (batch table status check, dish rush notification, table transfer, abnormal clear approval).
+   - **Agent-B3 (Owner Web BI Copilot)**: Employs a semantic tool registry (avoiding risky raw SQL) to aggregate multi-day sales and review evolution metrics, generating analytical narratives and deep-linking to corresponding views with pre-filtered state.
+
+---
+
+## Requirements
+
+### R1. Multi-Agent Review Digest & Dynamic Dish Tag Evolution Closed-Loop
+- **Ingestion & De-noising**: Capture post-dining reviews upon order completion/checkout. Filter irrelevant noise and classify feedback into dish-specific vs. service-specific signals.
+- **Normalized Tag Extraction**: Extract structured tags using a standardized restaurant ontology. Associate tags with specific dish IDs with polarity (+1/-1) and confidence ratings.
+- **Time-Decayed Dynamic Evolution**: Implement a dynamic tag weight calculation formula where recent reviews hold higher weights than older ones, preventing stale feedback from permanently skewing dish profiles. Synchronize updated tag profiles to Qdrant vector memory and MySQL dish entities.
+- **Merchant Insights**: Surface emerging and decaying tags on the owner dashboard, highlighting dish recipe/preparation improvement recommendations.
+
+### R2. Customer Mini-Program Floating AI Copilot & Safe Action Dispatch
+- **Floating UI Drawer**: Mount a non-intrusive floating assistant avatar/widget (inspired by Cloud Assistant Kiki) accessible from dining and ordering views.
+- **Intent Disambiguation & Dialogue Flow**: Parse customer requests with conversational fallback for out-of-scope requests or ambiguous queries (e.g., clarifying dish specifications or serving size).
+- **Two-Phase Action Card Protocol**:
+  - *Cart Phase*: Parse operations like "减5份五花肉" -> produce an interactive Action Preview Card displaying current count, target delta, and new count -> update local/global cart reactive state upon confirmation or explicit voice confirmation.
+  - *Submitted Order Phase Guard*: If items have already been sent to the kitchen (`PENDING`, `CONFIRMED`, `SERVED`), intercept direct deletion and convert to a formal "Dish Return / Cancellation Request" dispatched to the waiter workbench.
+- **Visual Feedback**: Auto-scroll and highlight the target dish row upon successful agent action.
+
+### R3. Waiter Workbench Copilot & Multi-Agent Dispatch
+- **Voice / Text Quick Action**: Provide waiter-facing quick assistance for table-level operations (e.g., "查看所有待清台桌位", "催一下3号桌所有未上菜品").
+- **Coordinated Notification**: Broadcast table status shifts (dirty table, abnormal cancellation, urgent call) between waiter devices and backend notification event bus.
+
+### R4. Owner Web Executive Copilot & Cross-Module Operational BI
+- **Embedded Web Copilot Drawer**: Implement a collapsible assistant drawer on the Vue 3 dashboard showing agent thought progression, tool invocations, and synthesized findings.
+- **Semantic Tool Calling**: Bind natural language questions (e.g., "帮我统计这两天的销量高菜品和哪些菜品新增了哪些评论") to verified query tools with date bounds, preventing raw Text-to-SQL syntax or security vulnerabilities.
+- **Generative UI & Cross-Page Routing**: Present answers using formatted metric cards/charts alongside deep-link action triggers that navigate the owner dashboard to relevant tabs (e.g., Table Panorama, Menu Performance, Dish Evolution) with contextual filters pre-applied.
+
+---
+
+## Technical Feasibility & Fallback Specifications
+
+1. **Mini-Program Sandbox Isolation Fallback**:
+   - Direct DOM/UI tree simulation is strictly prohibited by WeChat Mini-Program architecture.
+   - *Resolution*: Agents MUST emit structured JSON Action Payloads (`{ action: 'CART_UPDATE', dishId: 102, delta: -5, requireConfirm: true }`). The mini-program host controller processes payloads through its reactive Store, updating the UI declaratively.
+2. **Financial & Order State Consistency Guard**:
+   - Order mutations triggered by AI must strictly adhere to the established "Table - Session - Order" invariants (Gross sales calculations, abnormal loss records, `dining_session` consistency).
+3. **Review Cold Start & Spam Protection**:
+   - If an item has fewer than 3 reviews, display an "Accumulating Feedback" status rather than generating skewed tags.
+   - Batch process review evolution asynchronously (event-driven via Spring Async/EventListener) to prevent blocking checkout response latency.
+
+---
+
+## Acceptance Criteria
+
+### Tag Evolution & Closed-Loop
+- [ ] Submitting reviews creates structured review logs, triggers the multi-agent evolution pipeline, and extracts normalized tags.
+- [ ] Tags display dynamic weights calculated with time decay (recent reviews weighted higher).
+- [ ] Updated tags are visible on the owner dish management screen and can be filtered by positive/negative polarity.
+- [ ] System generates actionable anomaly warnings when negative tags exceed predefined thresholds.
+
+### Mini-Program Customer Copilot
+- [ ] Floating AI icon can be toggled without breaking native mini-program page navigation or layout.
+- [ ] Requesting "我要减5份五花肉" parses the cart, renders an Action Preview Card, and correctly modifies the cart quantity upon confirmation.
+- [ ] Unrecognized or out-of-boundary requests trigger clarifying questions or polite decline responses.
+- [ ] Attempting to delete items from an already submitted order redirects to a waiter-approved refund/cancellation flow.
+
+### Waiter & Owner Copilots
+- [ ] Waiter Copilot executes table queries and batch operation shortcuts accurately.
+- [ ] Owner Web Copilot answers multi-dimensional queries (sales + new tags/reviews) with validated data and provides functional deep-links that switch views and apply query filters.
+- [ ] All existing financial invariants (`Gross Sales = 4800.00`, `Net Revenue = 4623.00` in initial seed baseline) and table lifecycle unit tests pass without regression.

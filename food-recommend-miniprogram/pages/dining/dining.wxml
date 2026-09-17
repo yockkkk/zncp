@@ -58,7 +58,7 @@
       <!-- 右侧菜品列表 -->
       <scroll-view scroll-y class="dish-scroll-area">
         <view class="dish-list">
-          <view class="dish-card" wx:for="{{currentDishes}}" wx:key="id">
+          <view id="dish-{{item.id}}" class="dish-card {{highlightDishId == item.id ? 'highlight-pulse' : ''}}" wx:for="{{currentDishes}}" wx:key="id">
             <view class="dish-cover-box">
               <image class="dish-cover" src="{{item.imageUrl}}" mode="aspectFill" wx:if="{{item.imageUrl}}" />
               <view class="dish-placeholder" wx:else>🍲</view>
@@ -487,6 +487,101 @@
       <view class="profile-modal-actions">
         <button class="confirm-profile-btn" bindtap="confirmProfile">
           确认登记并进入点餐
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 4. 智味 AI 专属管家悬浮球与交互抽屉 ==================== -->
+  <view class="copilot-fab" bindtap="toggleCopilot">
+    <view class="copilot-avatar-circle">
+      <text class="copilot-fab-icon">🤖</text>
+      <view class="copilot-pulse-dot"></view>
+    </view>
+    <text class="copilot-fab-txt">AI管家</text>
+  </view>
+
+  <!-- Copilot 抽屉弹窗 -->
+  <view class="copilot-modal-mask" wx:if="{{copilotVisible}}" bindtap="toggleCopilot">
+    <view class="copilot-drawer" catchtap="noop">
+      <view class="copilot-header">
+        <view class="copilot-header-left">
+          <text class="copilot-badge">✨ 智能点餐管家</text>
+          <text class="copilot-sub">支持加减菜份数、改口味、催菜</text>
+        </view>
+        <view class="copilot-close-btn" bindtap="toggleCopilot">✕</view>
+      </view>
+
+      <!-- 快捷指令标签 -->
+      <view class="copilot-chips">
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="帮我减5份五花肉">
+          ➖ 减5份五花肉
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="加2份米饭">
+          ➕ 加2份米饭
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="帮我催一下菜品">
+          🔔 催菜
+        </view>
+        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="呼叫服务员加水">
+          🥤 呼叫加水
+        </view>
+      </view>
+
+      <!-- 聊天消息流 -->
+      <scroll-view class="copilot-msg-list" scroll-y="true" scroll-into-view="{{copilotScrollTarget}}">
+        <view wx:for="{{copilotMessages}}" wx:key="index" class="copilot-msg-item {{item.role}}">
+          <view class="copilot-msg-bubble">
+            <text>{{item.content}}</text>
+          </view>
+        </view>
+
+        <!-- 当前待确认的 Action Preview Card -->
+        <view class="copilot-action-card" wx:if="{{currentActionCard}}">
+          <view class="action-card-header">
+            <text class="card-tag">⚡ 操作确认卡片</text>
+            <text class="card-dish-title">{{currentActionCard.dishName}}</text>
+          </view>
+          <view class="action-card-body">
+            <view class="action-detail-row">
+              <text class="detail-label">调整方式：</text>
+              <text class="detail-val delta">{{currentActionCard.delta > 0 ? '+' : ''}}{{currentActionCard.delta}} 份</text>
+            </view>
+            <view class="action-detail-row">
+              <text class="detail-label">份数变更：</text>
+              <text class="detail-val">{{currentActionCard.currentQty}} 份 ➔ {{currentActionCard.targetQty}} 份</text>
+            </view>
+            <view class="action-detail-row" wx:if="{{currentActionCard.priceDelta}}">
+              <text class="detail-label">金额变动：</text>
+              <text class="detail-val price">{{currentActionCard.priceDelta > 0 ? '+' : ''}}¥{{currentActionCard.priceDelta}}</text>
+            </view>
+          </view>
+          <view class="action-card-footer">
+            <button class="action-cancel-btn" bindtap="cancelCopilotActionCard">取消</button>
+            <button class="action-confirm-btn" bindtap="confirmCopilotActionCard">确认修改</button>
+          </view>
+        </view>
+
+        <view id="copilot-bottom-anchor"></view>
+      </scroll-view>
+
+      <!-- 底部输入框 -->
+      <view class="copilot-input-bar">
+        <input
+          class="copilot-text-input"
+          placeholder="例如：帮我减5份五花肉..."
+          value="{{copilotInput}}"
+          bindinput="onCopilotInput"
+          confirm-type="send"
+          bindconfirm="sendCopilotMessage"
+        />
+        <button
+          class="copilot-send-btn"
+          loading="{{copilotLoading}}"
+          disabled="{{!copilotInput || copilotLoading}}"
+          bindtap="sendCopilotMessage"
+        >
+          发送
         </button>
       </view>
     </view>

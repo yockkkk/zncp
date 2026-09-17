@@ -809,3 +809,269 @@ page {
 .modal-btn-confirm:active {
   background: #e64242;
 }
+
+/* ===== 餐桌高亮过滤与脉冲动画 ===== */
+.panorama-actions {
+  display: flex;
+  align-items: center;
+}
+
+.clear-filter-link {
+  font-size: 22rpx;
+  color: #f56c6c;
+  background: #fef0f0;
+  padding: 4rpx 14rpx;
+  border-radius: 12rpx;
+  margin-right: 14rpx;
+  border: 1rpx solid #fbc4c4;
+}
+
+.table-highlight-pulse {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 4rpx rgba(245, 158, 11, 0.45) !important;
+  animation: tablePulse 1.5s infinite alternate !important;
+}
+
+@keyframes tablePulse {
+  0% {
+    box-shadow: 0 0 0 2rpx rgba(245, 158, 11, 0.3);
+  }
+  100% {
+    box-shadow: 0 0 0 8rpx rgba(245, 158, 11, 0.75);
+  }
+}
+
+/* ===== 服务员智能副驾 (Waiter Copilot) 悬浮按钮 ===== */
+.copilot-fab {
+  position: fixed;
+  right: 28rpx;
+  bottom: 180rpx;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+
+.copilot-avatar-circle {
+  position: relative;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10rpx 28rpx rgba(99, 102, 241, 0.45);
+  border: 4rpx solid rgba(255, 255, 255, 0.3);
+}
+
+.copilot-fab-icon {
+  font-size: 52rpx;
+}
+
+.copilot-pulse-dot {
+  position: absolute;
+  top: 4rpx;
+  right: 4rpx;
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  background: #10b981;
+  border: 3rpx solid #ffffff;
+}
+
+.copilot-fab-txt {
+  font-size: 20rpx;
+  font-weight: 800;
+  color: #a5b4fc;
+  margin-top: 6rpx;
+  background: rgba(15, 23, 42, 0.75);
+  padding: 2rpx 10rpx;
+  border-radius: 12rpx;
+}
+
+/* 抽屉弹窗 */
+.copilot-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.copilot-drawer {
+  background: #0f172a;
+  border-top-left-radius: 36rpx;
+  border-top-right-radius: 36rpx;
+  border-top: 2rpx solid rgba(99, 102, 241, 0.4);
+  padding: 28rpx 28rpx 40rpx;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.copilot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1rpx solid rgba(148, 163, 184, 0.15);
+  padding-bottom: 18rpx;
+  margin-bottom: 16rpx;
+}
+
+.copilot-header-left {
+  display: flex;
+  flex-direction: column;
+}
+
+.copilot-badge {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #818cf8;
+}
+
+.copilot-sub {
+  font-size: 20rpx;
+  color: #94a3b8;
+  margin-top: 4rpx;
+}
+
+.copilot-close-btn {
+  font-size: 36rpx;
+  color: #94a3b8;
+  padding: 10rpx 16rpx;
+}
+
+/* 快捷指令标签 */
+.copilot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 16rpx;
+}
+
+.copilot-chip {
+  background: rgba(99, 102, 241, 0.15);
+  border: 1rpx solid rgba(99, 102, 241, 0.35);
+  color: #a5b4fc;
+  font-size: 22rpx;
+  padding: 8rpx 16rpx;
+  border-radius: 20rpx;
+}
+
+/* 消息流 */
+.copilot-msg-list {
+  max-height: 48vh;
+  overflow-y: auto;
+  margin-bottom: 20rpx;
+}
+
+.copilot-msg-item {
+  display: flex;
+  margin-bottom: 16rpx;
+}
+
+.copilot-msg-item.user {
+  justify-content: flex-end;
+}
+
+.copilot-msg-item.assistant {
+  justify-content: flex-start;
+}
+
+.copilot-msg-bubble {
+  max-width: 80%;
+  padding: 14rpx 20rpx;
+  border-radius: 20rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.copilot-msg-item.user .copilot-msg-bubble {
+  background: #4f46e5;
+  color: #ffffff;
+  border-bottom-right-radius: 4rpx;
+}
+
+.copilot-msg-item.assistant .copilot-msg-bubble {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-bottom-left-radius: 4rpx;
+  border: 1rpx solid rgba(148, 163, 184, 0.2);
+}
+
+/* 推荐快捷建议 */
+.copilot-suggestions {
+  background: rgba(30, 41, 59, 0.7);
+  border: 1rpx dashed rgba(99, 102, 241, 0.35);
+  border-radius: 16rpx;
+  padding: 16rpx;
+  margin: 10rpx 0 16rpx 0;
+}
+
+.sug-title {
+  font-size: 20rpx;
+  color: #a5b4fc;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 10rpx;
+}
+
+.sug-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.sug-chip {
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid rgba(99, 102, 241, 0.4);
+}
+
+/* 底部输入栏 */
+.copilot-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding-top: 10rpx;
+}
+
+.copilot-text-input {
+  flex: 1;
+  background: #1e293b;
+  border: 1rpx solid rgba(148, 163, 184, 0.3);
+  border-radius: 32rpx;
+  padding: 12rpx 24rpx;
+  color: #ffffff;
+  font-size: 26rpx;
+  height: 68rpx;
+  box-sizing: border-box;
+}
+
+.copilot-send-btn {
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 700;
+  border-radius: 32rpx;
+  padding: 0 32rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  margin: 0;
+}
+
+.copilot-send-btn[disabled] {
+  opacity: 0.5;
+  background: #475569 !important;
+  color: #94a3b8 !important;
+}

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bg4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF5EC" />
+    </linearGradient>
+    <linearGradient id="orange4" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5000" />
+      <stop offset="50%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA843" />
+    </linearGradient>
+    <linearGradient id="green4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#143D30" />
+    </linearGradient>
+    <linearGradient id="wood4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B8A490" />
+      <stop offset="100%" stop-color="#8F7A66" />
+    </linearGradient>
+    <filter id="shadow4" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#553F2E" flood-opacity="0.10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bg4)" />
+
+  <!-- 1. 圆润餐盘底座 (象牙白瓷盘 + 墨绿盘边) -->
+  <g filter="url(#shadow4)">
+    <circle cx="400" cy="355" r="230" fill="#FFFFFF" />
+    <circle cx="400" cy="355" r="226" fill="none" stroke="#EDE2D2" stroke-width="3" />
+    <circle cx="400" cy="355" r="185" fill="#FAF6EF" />
+    <!-- 墨绿清爽下盘缘 -->
+    <path d="M 230 355 C 230 450, 310 525, 400 525 C 490 525, 570 450, 570 355" 
+          fill="none" 
+          stroke="url(#green4)" 
+          stroke-width="12" 
+          stroke-linecap="round" />
+  </g>
+
+  <!-- 2. 一双温润木筷 (左上方斜切而下，极具烟火开饭现场感) -->
+  <g>
+    <!-- 第一支木筷 -->
+    <path d="M 200 160 L 320 350" stroke="url(#wood4)" stroke-width="13" stroke-linecap="round" />
+    <!-- 第二支木筷 -->
+    <path d="M 225 150 L 335 345" stroke="url(#wood4)" stroke-width="11" stroke-linecap="round" />
+  </g>
+
+  <!-- 3. 木筷夹起金黄灿烂的【美味笑弧对勾】 -->
+  <!-- 从筷尖顺势滑落盘心，挑起一个大大的开心微笑与利落勾选！ -->
+  <path d="M 320 350 
+           C 325 435, 365 475, 415 475 
+           C 475 475, 530 420, 565 330 
+           L 585 270" 
+        fill="none" 
+        stroke="url(#orange4)" 
+        stroke-width="32" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+
+  <!-- 筷尖挑起的智能美食小丸子 / AI 核心节点 -->
+  <circle cx="585" cy="270" r="22" fill="url(#orange4)" />
+  <circle cx="585" cy="270" r="10" fill="#FFFFFF" />
+
+  <!-- 智能口味微星 -->
+  <line x1="585" y1="270" x2="645" y2="225" stroke="#FF7520" stroke-width="3.5" stroke-dasharray="4 4" />
+  <circle cx="645" cy="225" r="13" fill="url(#green4)" />
+  <circle cx="645" cy="225" r="6" fill="#FAF6EE" />
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="64" font-weight="900" letter-spacing="14" fill="#143D30">智味</text>
+    <text y="46" font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" letter-spacing="4" fill="#756150">筷动心动 · 点你想吃</text>
+    <text y="74" font-family="'Montserrat', sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#FF7520">CHOPSTICKS &amp; BOWL · SMART FOOD</text>
+  </g>
+</svg>

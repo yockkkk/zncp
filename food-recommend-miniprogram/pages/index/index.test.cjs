@@ -172,3 +172,117 @@ test('handleWaiterRealtimeEvent handles CUSTOMER_ORDER and alerts waiter', async
   assert.ok(page.data.latestAlertOrder)
   assert.equal(getOrdersCalled, true)
 })
+
+test('toggleCopilot toggles drawer visibility and clearTableHighlight resets highlight', () => {
+  const definition = loadIndexPage({}, { checkSession: () => ({ userId: 2 }) })
+  const page = createPageInstance(definition)
+
+  assert.equal(page.data.copilotVisible, false)
+  page.toggleCopilot()
+  assert.equal(page.data.copilotVisible, true)
+  page.toggleCopilot()
+  assert.equal(page.data.copilotVisible, false)
+
+  page.setData({ highlightedTableStatus: 2 })
+  assert.equal(page.data.highlightedTableStatus, 2)
+  page.clearTableHighlight()
+  assert.equal(page.data.highlightedTableStatus, null)
+})
+
+test('sendWaiterCopilotCommand handles FILTER_TABLES and highlights dirty tables', async () => {
+  let postCalled = false
+  let postUrl = ''
+  let postBody = null
+
+  const apiMock = {
+    get: async (url) => {
+      if (url.startsWith('/waiter/tables')) {
+        return [
+          { id: 1, tableNumber: 'A01', status: 1 },
+          { id: 2, tableNumber: 'A02', status: 2 }
+        ]
+      }
+      return []
+    },
+    post: async (url, body) => {
+      postCalled = true
+      postUrl = url
+      postBody = body
+      return {
+        intent: 'FILTER_DIRTY_TABLES',
+        executed: true,
+        actionType: 'FILTER_TABLES',
+        actionData: {
+          targetStatus: 2,
+          tables: [{ id: 2, tableNumber: 'A02', status: 2 }]
+        },
+        reply: '当前共有 1 张桌位待清理（A02），已在上方全景视图为您高亮标出！',
+        suggestions: ['查看所有就餐中桌位', '催一下3号桌所有未上菜品']
+      }
+    }
+  }
+
+  const authMock = {
+    checkSession: () => ({ userId: 2, storeId: 1 }),
+    getToken: () => 'fake-token'
+  }
+
+  const definition = loadIndexPage(apiMock, authMock)
+  const page = createPageInstance(definition)
+
+  await page.sendWaiterCopilotCommand('查看待清台桌位')
+
+  assert.equal(postCalled, true)
+  assert.equal(postUrl, '/waiter/copilot/command')
+  assert.equal(postBody.commandText, '查看待清台桌位')
+  assert.equal(page.data.highlightedTableStatus, 2)
+  assert.equal(page.data.copilotMessages.length, 3) // initial greeting + user msg + assistant reply
+  assert.match(page.data.copilotMessages[2].content, /高亮标出/)
+  assert.equal(page.data.copilotSuggestions.length, 2)
+})
+
+test('sendWaiterCopilotCommand handles RUSH_TABLE_ORDERS and refreshes orders/tables', async () => {
+  let fetchTablesCalled = false
+  let fetchOrdersCalled = false
+
+  const apiMock = {
+    get: async (url) => {
+      if (url.startsWith('/waiter/tables')) {
+        fetchTablesCalled = true
+        return []
+      }
+      if (url.startsWith('/waiter/orders')) {
+        fetchOrdersCalled = true
+        return []
+      }
+      return []
+    },
+    post: async (url) => {
+      if (url === '/waiter/copilot/command') {
+        return {
+          intent: 'RUSH_TABLE_ORDERS',
+          executed: true,
+          actionType: 'RUSH_ORDER',
+          actionData: { tableNumber: '3', rushedDishesCount: 2, message: '已成功为 3 号桌催单 2 道菜品！' },
+          reply: '已成功为 3 号桌催单 2 道菜品！后厨已优先加急制作。',
+          suggestions: ['查看3号桌订单详情', '查看所有待清台桌位']
+        }
+      }
+      return {}
+    }
+  }
+
+  const authMock = {
+    checkSession: () => ({ userId: 2, storeId: 1 }),
+    getToken: () => 'fake-token'
+  }
+
+  const definition = loadIndexPage(apiMock, authMock)
+  const page = createPageInstance(definition)
+
+  await page.sendWaiterCopilotCommand('催一下3号桌所有未上菜品')
+
+  assert.equal(fetchTablesCalled, true)
+  assert.equal(fetchOrdersCalled, true)
+  assert.match(page.data.copilotMessages[2].content, /优先加急制作/)
+})

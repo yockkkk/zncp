@@ -15,6 +15,11 @@ DROP TABLE IF EXISTS prompt_template;
 DROP TABLE IF EXISTS recommendation_record;
 DROP TABLE IF EXISTS sys_user;
 DROP TABLE IF EXISTS dish;
+DROP TABLE IF EXISTS dish_anomaly_log;
+DROP TABLE IF EXISTS dish_tag_evolution;
+DROP TABLE IF EXISTS dish_review_tag;
+DROP TABLE IF EXISTS dish_review;
+DROP TABLE IF EXISTS dish_tag;
 
 CREATE TABLE dish (
     id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '菜品ID',
@@ -216,5 +221,104 @@ CREATE TABLE abnormal_table_clear_log (
     order_summary TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ====================================================================
+-- Milestone M1: 5 Review, Evolution & Anomaly Tables (H2 Compatible)
+-- ====================================================================
+
+CREATE TABLE dish_tag (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    tag_name VARCHAR(50) NOT NULL,
+    category VARCHAR(20) NOT NULL,
+    polarity TINYINT NOT NULL,
+    synonyms VARCHAR(500) DEFAULT NULL,
+    description VARCHAR(255) DEFAULT NULL,
+    status TINYINT DEFAULT 1,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_dish_tag_name (tag_name),
+    INDEX idx_dish_tag_category_polarity (category, polarity)
+);
+
+CREATE TABLE dish_review (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    session_id VARCHAR(50) DEFAULT NULL,
+    order_id BIGINT DEFAULT NULL,
+    store_id BIGINT NOT NULL,
+    table_id BIGINT DEFAULT NULL,
+    openid VARCHAR(100) DEFAULT NULL,
+    dish_id BIGINT NOT NULL,
+    rating TINYINT NOT NULL,
+    content TEXT,
+    audit_status VARCHAR(20) DEFAULT 'PENDING',
+    feedback_type VARCHAR(20) DEFAULT 'CULINARY',
+    filtered_reason VARCHAR(255) DEFAULT NULL,
+    cleaned_content TEXT DEFAULT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_dish_review_dish_time (dish_id, create_time),
+    INDEX idx_dish_review_session (session_id),
+    INDEX idx_dish_review_audit (audit_status, feedback_type),
+    INDEX idx_dish_review_store (store_id, create_time)
+);
+
+CREATE TABLE dish_review_tag (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    review_id BIGINT NOT NULL,
+    dish_id BIGINT NOT NULL,
+    tag_id BIGINT NOT NULL,
+    tag_name VARCHAR(50) NOT NULL,
+    category VARCHAR(20) NOT NULL,
+    polarity TINYINT NOT NULL,
+    confidence DECIMAL(4,3) NOT NULL DEFAULT 1.000,
+    snippet VARCHAR(255) DEFAULT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_review_tag_review (review_id),
+    INDEX idx_review_tag_dish (dish_id, tag_id),
+    INDEX idx_review_tag_tag (tag_id)
+);
+
+CREATE TABLE dish_tag_evolution (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    dish_id BIGINT NOT NULL,
+    tag_id BIGINT NOT NULL,
+    tag_name VARCHAR(50) NOT NULL,
+    category VARCHAR(20) NOT NULL,
+    polarity TINYINT NOT NULL,
+    raw_count INT DEFAULT 0,
+    positive_count INT DEFAULT 0,
+    negative_count INT DEFAULT 0,
+    recent_7d_count INT DEFAULT 0,
+    decayed_weight DECIMAL(10,4) DEFAULT 0.0000,
+    confidence_score DECIMAL(4,3) DEFAULT 0.000,
+    last_review_time DATETIME DEFAULT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_dish_tag_evolution (dish_id, tag_id),
+    INDEX idx_evolution_dish_weight (dish_id, decayed_weight),
+    INDEX idx_evolution_dish_category (dish_id, category)
+);
+
+CREATE TABLE dish_anomaly_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    store_id BIGINT NOT NULL,
+    dish_id BIGINT NOT NULL,
+    dish_name VARCHAR(100) NOT NULL,
+    anomaly_type VARCHAR(50) NOT NULL,
+    severity VARCHAR(20) DEFAULT 'MEDIUM',
+    metric_name VARCHAR(50) DEFAULT NULL,
+    metric_value DECIMAL(10,2) DEFAULT NULL,
+    threshold_value DECIMAL(10,2) DEFAULT NULL,
+    trigger_reason VARCHAR(255) NOT NULL,
+    chef_recommendation TEXT NOT NULL,
+    status VARCHAR(20) DEFAULT 'UNRESOLVED',
+    resolved_by BIGINT DEFAULT NULL,
+    resolution_note VARCHAR(500) DEFAULT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    resolve_time DATETIME DEFAULT NULL,
+    INDEX idx_anomaly_store_status (store_id, status, create_time),
+    INDEX idx_anomaly_dish (dish_id, create_time)
+);
+
 
 

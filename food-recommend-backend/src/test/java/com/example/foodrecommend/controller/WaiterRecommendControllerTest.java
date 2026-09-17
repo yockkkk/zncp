@@ -136,6 +136,21 @@ class WaiterRecommendControllerTest {
     @MockBean
     private com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
 
+    @MockBean
+    private com.example.foodrecommend.mapper.DishAnomalyLogMapper dishAnomalyLogMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DishReviewMapper dishReviewMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DishReviewTagMapper dishReviewTagMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DishTagEvolutionMapper dishTagEvolutionMapper;
+
+    @MockBean
+    private com.example.foodrecommend.mapper.DishTagMapper dishTagMapper;
+
     /**
      * Configure the JwtAuthenticationFilter mock to pass requests through the filter chain.
      * Without this, the Mockito mock swallows the request and MockMvc gets no response.

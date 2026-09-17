@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400">
+  <defs>
+    <linearGradient id="bgH" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF5EC" />
+    </linearGradient>
+
+    <linearGradient id="orangeH" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5400" />
+      <stop offset="40%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA43B" />
+    </linearGradient>
+
+    <linearGradient id="forestH" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#225342" />
+      <stop offset="100%" stop-color="#0E2820" />
+    </linearGradient>
+
+    <filter id="shadowH" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#4A3828" flood-opacity="0.10" />
+    </filter>
+    <filter id="glowH" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#FF7520" flood-opacity="0.30" />
+    </filter>
+  </defs>
+
+  <rect width="1200" height="400" rx="40" fill="url(#bgH)" />
+
+  <!-- 左侧图形标志 (Scale & Center at x=230, y=200) -->
+  <g transform="translate(230, 200) scale(0.55)">
+    <!-- 装饰环 -->
+    <circle cx="0" cy="0" r="280" fill="none" stroke="#E6D7C5" stroke-width="2" stroke-dasharray="6 8" opacity="0.85" />
+    <!-- 餐盘 -->
+    <g filter="url(#shadowH)">
+      <circle cx="0" cy="0" r="230" fill="#FFFFFF" />
+      <circle cx="0" cy="0" r="185" fill="#FAF6EF" />
+      <circle cx="0" cy="0" r="180" fill="#FCFAF5" stroke="#EAE0D2" stroke-width="1.5" />
+    </g>
+    <!-- 墨绿餐盖弧 -->
+    <path d="M -165 0 C -165 -95, -90 -170, 0 -170 C 90 -170, 165 -95, 165 0" 
+          fill="none" 
+          stroke="url(#forestH)" 
+          stroke-width="18" 
+          stroke-linecap="round" />
+    <line x1="0" y1="-170" x2="0" y2="-205" stroke="url(#forestH)" stroke-width="8" stroke-linecap="round" />
+    <circle cx="0" cy="-215" r="18" fill="url(#forestH)" />
+    <circle cx="0" cy="-215" r="8" fill="#FFFDF9" />
+    <!-- 核心微笑勾选 -->
+    <path d="M -115 20 
+             C -105 85, -55 123, 0 123 
+             C 60 123, 115 70, 155 -25 
+             L 175 -80" 
+          fill="none" 
+          stroke="url(#orangeH)" 
+          stroke-width="32" 
+          stroke-linecap="round" 
+          stroke-linejoin="round"
+          filter="url(#glowH)" />
+    <!-- 勾尖节点 -->
+    <circle cx="175" cy="-80" r="22" fill="url(#orangeH)" filter="url(#glowH)" />
+    <circle cx="175" cy="-80" r="10" fill="#FFFFFF" />
+    <!-- 卫星节点 -->
+    <line x1="175" y1="-80" x2="240" y2="-125" stroke="#FF7520" stroke-width="3.5" stroke-dasharray="4 4" />
+    <circle cx="245" cy="-129" r="15" fill="url(#forestH)" />
+    <circle cx="245" cy="-129" r="6.5" fill="#FAF6EE" />
+  </g>
+
+  <!-- 中间优雅细分隔线 -->
+  <line x1="440" y1="90" x2="440" y2="310" stroke="#DFD3C3" stroke-width="2" stroke-linecap="round" />
+
+  <!-- 右侧品牌标准字与品牌体系 -->
+  <g transform="translate(480, 145)">
+    <!-- 品牌大字 -->
+    <text x="0" y="70" 
+          font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" 
+          font-size="88" 
+          font-weight="900" 
+          letter-spacing="16" 
+          fill="#163E32">智味</text>
+    
+    <!-- AI 标牌徽章 -->
+    <rect x="250" y="8" width="68" height="38" rx="10" fill="url(#orangeH)" filter="url(#glowH)" />
+    <text x="284" y="34" 
+          font-family="'Montserrat', -apple-system, sans-serif" 
+          font-size="22" 
+          font-weight="900" 
+          fill="#FFFFFF" 
+          text-anchor="middle">AI</text>
+
+    <!-- 中文副标题 -->
+    <text x="4" y="132" 
+          font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" 
+          font-size="24" 
+          font-weight="600" 
+          letter-spacing="8" 
+          fill="#6B5949">餐饮智能点菜系统</text>
+
+    <!-- 英文副标题 -->
+    <text x="6" y="170" 
+          font-family="'Montserrat', 'Segoe UI', sans-serif" 
+          font-size="15" 
+          font-weight="700" 
+          letter-spacing="5" 
+          fill="#FF7520">SMART DINING · WARM SERVICE EXPERIENCE</text>
+  </g>
+</svg>

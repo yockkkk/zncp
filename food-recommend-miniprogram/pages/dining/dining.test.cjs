@@ -257,3 +257,88 @@ test('voice inputs are locked while menu is generating', async () => {
   await page.submitVoiceText()
   assert.equal(calls.length, 0, 'generating 期间不得提交偏好/语音')
 })
+
+test('Customer Copilot parses "减5份五花肉" and applies Action Preview Card to cart', async () => {
+  const api = {
+    async post(path, data) {
+      if (path === '/customer/copilot/chat') {
+        return {
+          intent: 'CART_MUTATION',
+          reply: '已为您找到【精品五花肉】，请确认减少5份：',
+          actionCard: {
+            action: 'CART_UPDATE',
+            cardId: 'card-1',
+            dishId: 102,
+            dishName: '精品五花肉',
+            delta: -5,
+            currentQty: 8,
+            targetQty: 3,
+            priceDelta: -160.00,
+            requireConfirm: true
+          }
+        }
+      }
+      return {}
+    }
+  }
+
+  const initialCart = {
+    '102': { dishId: 102, name: '精品五花肉', price: 32, quantity: 8 }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    sessionId: 'sess_test',
+    openid: 'openid-1',
+    cart: initialCart,
+    cartCount: 8,
+    cartTotal: '256.00',
+    copilotInput: '帮我减5份五花肉'
+  })
+
+  // 1. 发送消息
+  await page.sendCopilotMessage()
+  assert.equal(page.data.copilotLoading, false)
+  assert.notEqual(page.data.currentActionCard, null)
+  assert.equal(page.data.currentActionCard.dishId, 102)
+  assert.equal(page.data.currentActionCard.targetQty, 3)
+
+  // 2. 确认 Action Card
+  page.confirmCopilotActionCard()
+  assert.equal(page.data.cart['102'].quantity, 3, '购物车五花肉份数必须准确更新为 3 份')
+  assert.equal(page.data.cartCount, 3)
+  assert.equal(page.data.cartTotal, '96.00')
+  assert.equal(page.data.currentActionCard, null, '确认后卡片应关闭')
+})
+
+test('Customer Copilot rejects out-of-scope question without modifying cart', async () => {
+  const api = {
+    async post(path, data) {
+      if (path === '/customer/copilot/chat') {
+        return {
+          intent: 'OUT_OF_BOUNDS',
+          reply: '抱歉，我是餐厅助手，仅支持点餐相关服务。',
+          actionCard: null
+        }
+      }
+      return {}
+    }
+  }
+
+  const initialCart = {
+    '102': { dishId: 102, name: '精品五花肉', price: 32, quantity: 8 }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    sessionId: 'sess_test',
+    openid: 'openid-1',
+    cart: initialCart,
+    copilotInput: '买一张火车票'
+  })
+
+  await page.sendCopilotMessage()
+  assert.equal(page.data.currentActionCard, null)
+  assert.equal(page.data.cart['102'].quantity, 8, '越界问题绝不擅自变动购物车')
+  const lastMsg = page.data.copilotMessages[page.data.copilotMessages.length - 1]
+  assert.match(lastMsg.content, /抱歉/)
+})
+

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bg3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF4EA" />
+    </linearGradient>
+    <linearGradient id="orange3" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5000" />
+      <stop offset="50%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA843" />
+    </linearGradient>
+    <linearGradient id="green3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#143D30" />
+    </linearGradient>
+    <filter id="shadow3" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#553F2E" flood-opacity="0.10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bg3)" />
+
+  <!-- 1. 蓬松可爱的大厨帽 (戴在盘子上方偏左) -->
+  <g transform="translate(350, 150)" filter="url(#shadow3)">
+    <!-- 厨师帽三个云朵大褶皱 -->
+    <path d="M -110 30 
+             C -150 -20, -110 -90, -45 -70 
+             C -25 -130, 55 -130, 75 -70 
+             C 130 -85, 160 -10, 115 30 
+             Z" 
+          fill="#FFFFFF" 
+          stroke="#E8DAC8" 
+          stroke-width="5" 
+          stroke-linejoin="round" />
+    <!-- 厨师帽底带 (奶油白) -->
+    <rect x="-105" y="25" width="220" height="38" rx="10" fill="#FAF5EB" stroke="#DFD2C0" stroke-width="3" />
+    <!-- 帽檐中央的智能推荐勋章 -->
+    <circle cx="5" cy="44" r="11" fill="url(#orange3)" />
+    <circle cx="5" cy="44" r="5" fill="#FFFFFF" />
+    <!-- 帽子顶端的智慧天线与小星光 -->
+    <line x1="15" y1="-105" x2="25" y2="-140" stroke="url(#green3)" stroke-width="6" stroke-linecap="round" />
+    <circle cx="28" cy="-148" r="14" fill="url(#orange3)" />
+    <circle cx="28" cy="-148" r="6" fill="#FFFFFF" />
+  </g>
+
+  <!-- 2. 圆盘身躯 (干净白瓷大圆盘 + 墨绿小领结托底) -->
+  <g filter="url(#shadow3)">
+    <circle cx="400" cy="385" r="215" fill="#FFFFFF" stroke="#ECE2D2" stroke-width="3.5" />
+    <circle cx="400" cy="385" r="175" fill="#FAF6EE" />
+  </g>
+
+  <!-- 墨绿小围巾/托盘底弧 -->
+  <path d="M 235 385 C 235 480, 310 550, 400 550 C 490 550, 565 480, 565 385" 
+        fill="none" 
+        stroke="url(#green3)" 
+        stroke-width="14" 
+        stroke-linecap="round" />
+  <circle cx="400" cy="550" r="13" fill="url(#green3)" />
+
+  <!-- 3. 盘中核心：微笑大圆弧 + 点单对勾！ -->
+  <path d="M 285 370 
+           C 295 445, 350 480, 405 480 
+           C 465 480, 515 430, 555 340 
+           L 580 280" 
+        fill="none" 
+        stroke="url(#orange3)" 
+        stroke-width="34" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+
+  <!-- 勾尖智能推荐节点 -->
+  <circle cx="580" cy="280" r="22" fill="url(#orange3)" />
+  <circle cx="580" cy="280" r="10" fill="#FFFFFF" />
+  
+  <!-- 厨神美味闪光 -->
+  <path d="M 625 245 Q 635 245 635 235 Q 635 245 645 245 Q 635 245 635 255 Q 635 245 625 245 Z" fill="#FFA43B" />
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="64" font-weight="900" letter-spacing="14" fill="#143D30">智味</text>
+    <text y="46" font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" letter-spacing="4" fill="#756150">有大厨手艺 · 更有贴心算力</text>
+    <text y="74" font-family="'Montserrat', sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#FF7520">CHEF AI · SMART ORDERING</text>
+  </g>
+</svg>

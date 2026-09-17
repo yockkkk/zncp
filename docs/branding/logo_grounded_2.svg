@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF5EC" />
+    </linearGradient>
+    <linearGradient id="orange2" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5000" />
+      <stop offset="50%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA843" />
+    </linearGradient>
+    <linearGradient id="green2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#143D30" />
+    </linearGradient>
+    <filter id="shadow2" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#553F2E" flood-opacity="0.12" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bg2)" />
+
+  <!-- 1. 蒸腾而上的美味热气与点菜勾选 (✓) -->
+  <!-- 左侧轻盈热气 -->
+  <path d="M 270 270 Q 245 220 270 170 Q 295 125 280 85" fill="none" stroke="url(#green2)" stroke-width="9" stroke-linecap="round" opacity="0.6" />
+  <circle cx="280" cy="80" r="8" fill="url(#green2)" opacity="0.7" />
+
+  <!-- 中间核心超级热气：点菜大勾选 (✓) 与智能节点 -->
+  <path d="M 335 250 
+           C 365 305, 415 305, 450 250 
+           C 490 190, 545 120, 595 55" 
+        fill="none" 
+        stroke="url(#orange2)" 
+        stroke-width="26" 
+        stroke-linecap="round" />
+  <!-- 热气顶端的智能大肉丸/核心推荐节点 -->
+  <circle cx="595" cy="55" r="22" fill="url(#orange2)" />
+  <circle cx="595" cy="55" r="10" fill="#FFFFFF" />
+  <line x1="595" y1="55" x2="645" y2="35" stroke="#FF7520" stroke-width="4" stroke-dasharray="4 4" />
+  <circle cx="645" cy="35" r="12" fill="url(#green2)" />
+  <circle cx="645" cy="35" r="5" fill="#FAF6EE" />
+
+  <!-- 右侧浅咖香气 -->
+  <path d="M 480 260 Q 510 210 495 160 Q 480 120 500 85" fill="none" stroke="#C4B09E" stroke-width="8" stroke-linecap="round" opacity="0.75" />
+
+  <!-- 2. 人间烟火大碗 (圆润敦厚，墨绿主体 + 白瓷沿) -->
+  <g filter="url(#shadow2)">
+    <!-- 碗足 -->
+    <ellipse cx="400" cy="525" rx="100" ry="18" fill="#BAA590" />
+    <!-- 墨绿大碗腹部 -->
+    <path d="M 170 330 
+             C 170 480, 275 530, 400 530 
+             C 525 530, 630 480, 630 330 
+             Z" 
+          fill="url(#green2)" />
+    <!-- 碗沿白瓷包口 -->
+    <ellipse cx="400" cy="330" rx="230" ry="38" fill="#FFFFFF" stroke="#EAE0D0" stroke-width="3" />
+    <ellipse cx="400" cy="330" rx="205" ry="26" fill="#FAF5EC" />
+
+    <!-- 碗身上的开怀大笑脸 (暖橙大圆弧) -->
+    <path d="M 275 400 
+             C 320 475, 480 475, 525 400" 
+          fill="none" 
+          stroke="url(#orange2)" 
+          stroke-width="22" 
+          stroke-linecap="round" />
+    <!-- 碗身可爱小酒窝 -->
+    <circle cx="270" cy="395" r="10" fill="url(#orange2)" />
+    <circle cx="530" cy="395" r="10" fill="url(#orange2)" />
+  </g>
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="64" font-weight="900" letter-spacing="14" fill="#143D30">智味</text>
+    <text y="46" font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" letter-spacing="4" fill="#756150">热腾腾的一碗 · 懂你的人间滋味</text>
+    <text y="74" font-family="'Montserrat', sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#FF7520">WARM BOWL · HEARTY TASTE</text>
+  </g>
+</svg>

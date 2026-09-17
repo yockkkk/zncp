@@ -25,7 +25,21 @@ Page({
     quickReasons: ['顾客跑单/漏买单', '系统测试/误占用', '现场换桌未结', '顾客长时间离座未归', '其他异常'],
     selectedReason: '顾客跑单/漏买单',
     clearRemark: '',
-    clearSubmitting: false
+    clearSubmitting: false,
+
+    // 服务员智能副驾 (Waiter Copilot)
+    copilotVisible: false,
+    copilotInput: '',
+    copilotLoading: false,
+    copilotMessages: [
+      {
+        role: 'assistant',
+        content: '您好！我是服务台智能助理。您可以直接输入或点击快捷指令，支持：全店查台、未上菜催单、跨桌迁移及异常清台审批。'
+      }
+    ],
+    copilotSuggestions: ['查看待清台桌位', '查看所有就餐中桌位', '催一下3号桌所有未上菜品'],
+    copilotScrollTarget: '',
+    highlightedTableStatus: null
   },
 
   onLoad(options) {
@@ -496,6 +510,84 @@ Page({
       if (!this._isDestroyed) {
         this.setData({ clearSubmitting: false })
       }
+    }
+  },
+
+  // ===== 服务员智能副驾 (Waiter Copilot) 交互 =====
+  toggleCopilot() {
+    this.setData({
+      copilotVisible: !this.data.copilotVisible
+    })
+  },
+
+  onCopilotInput(e) {
+    this.setData({ copilotInput: e.detail.value })
+  },
+
+  clearTableHighlight() {
+    this.setData({ highlightedTableStatus: null })
+  },
+
+  sendCopilotPreset(e) {
+    const text = e.currentTarget.dataset.text
+    if (text) {
+      this.sendWaiterCopilotCommand(text)
+    }
+  },
+
+  sendCopilotMessage() {
+    this.sendWaiterCopilotCommand(this.data.copilotInput)
+  },
+
+  async sendWaiterCopilotCommand(text) {
+    const query = (text || '').trim()
+    if (!query || this.data.copilotLoading) return
+
+    const messages = [...(this.data.copilotMessages || []), { role: 'user', content: query }]
+    this.setData({
+      copilotMessages: messages,
+      copilotInput: '',
+      copilotLoading: true,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+
+    const storeId = (this.data.userInfo && (this.data.userInfo.storeId || this.data.userInfo.store_id)) || 1
+    try {
+      const res = await api.post('/waiter/copilot/command', {
+        storeId,
+        commandText: query
+      })
+
+      const reply = res && res.reply ? res.reply : '指令已处理。'
+      const updatedMessages = [...messages, { role: 'assistant', content: reply }]
+      const suggestions = (res && res.suggestions) || []
+
+      // 联动操作执行
+      if (res && res.actionType === 'FILTER_TABLES') {
+        const targetStatus = res.actionData && typeof res.actionData.targetStatus === 'number'
+          ? res.actionData.targetStatus
+          : null
+        this.setData({ highlightedTableStatus: targetStatus })
+        this.fetchTables()
+      } else if (res && (res.actionType === 'RUSH_ORDER' || res.actionType === 'TABLE_TRANSFER' || res.actionType === 'ABNORMAL_CLEAR')) {
+        this.fetchTables()
+        this.fetchOrders()
+      }
+
+      this.setData({
+        copilotMessages: updatedMessages,
+        copilotSuggestions: suggestions,
+        copilotLoading: false,
+        copilotScrollTarget: 'copilot-bottom-anchor'
+      })
+    } catch (err) {
+      const errMsg = (err && err.message) || '助理指令响应失败，请重试'
+      const updatedMessages = [...messages, { role: 'assistant', content: `❌ ${errMsg}` }]
+      this.setData({
+        copilotMessages: updatedMessages,
+        copilotLoading: false,
+        copilotScrollTarget: 'copilot-bottom-anchor'
+      })
     }
   },
 

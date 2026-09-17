@@ -79,6 +79,8 @@
         </router-view>
       </el-main>
     </el-container>
+    <!-- 老板端 AI 专属顾问 (Owner Copilot Drawer) -->
+    <OwnerCopilotDrawer v-if="auth.isOwner" />
   </el-container>
 </template>
 
@@ -98,6 +100,7 @@ import {
 import { useAuthStore } from '../stores/auth'
 import { ROLE_LABELS } from '../utils/roles'
 import { computed } from 'vue'
+import OwnerCopilotDrawer from '../components/copilot/OwnerCopilotDrawer.vue'
 
 const route = useRoute()
 const router = useRouter()

@@ -228,3 +228,107 @@ CREATE TABLE IF NOT EXISTS abnormal_table_clear_log (
     INDEX idx_clear_log_session (session_id)
 ) COMMENT='异常清台审计与损失追溯日志表';
 
+-- ====================================================================
+-- Milestone M1: 5 Review, Evolution & Anomaly Tables (MySQL 8.0)
+-- ====================================================================
+
+-- 1. 标准化菜品标签本体表
+CREATE TABLE IF NOT EXISTS dish_tag (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '标签ID',
+    tag_name VARCHAR(50) NOT NULL COMMENT '规范标签名称',
+    category VARCHAR(20) NOT NULL COMMENT '维度类别：FLAVOR/TEXTURE/SPICE/PORTION/TEMP/FRESH',
+    polarity TINYINT NOT NULL COMMENT '情感极性：1正向，-1负向，0中性',
+    synonyms VARCHAR(500) DEFAULT NULL COMMENT '同义词/分词关键词（逗号分隔）',
+    description VARCHAR(255) DEFAULT NULL COMMENT '标签描述',
+    status TINYINT DEFAULT 1 COMMENT '状态：1启用，0停用',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uq_dish_tag_name (tag_name),
+    INDEX idx_dish_tag_category_polarity (category, polarity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='菜品标准化标签本体库';
+
+-- 2. 顾客就餐后菜品评价表
+CREATE TABLE IF NOT EXISTS dish_review (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '评价ID',
+    session_id VARCHAR(50) DEFAULT NULL COMMENT '就餐会话ID',
+    order_id BIGINT DEFAULT NULL COMMENT '关联通知事件/订单ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    table_id BIGINT DEFAULT NULL COMMENT '餐桌ID',
+    openid VARCHAR(100) DEFAULT NULL COMMENT '顾客微信OpenID',
+    dish_id BIGINT NOT NULL COMMENT '菜品ID',
+    rating TINYINT NOT NULL COMMENT '评分：1-5星',
+    content TEXT COMMENT '顾客原始评价文本',
+    audit_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '审核/降噪状态：PENDING/APPROVED/REJECTED',
+    feedback_type VARCHAR(20) DEFAULT 'CULINARY' COMMENT '反馈类型：CULINARY(菜品)/SERVICE(服务)/ENVIRONMENT(环境)/HYBRID(混合)/SPAM(垃圾广告)',
+    filtered_reason VARCHAR(255) DEFAULT NULL COMMENT '降噪拦截原因',
+    cleaned_content TEXT DEFAULT NULL COMMENT '去噪清洗后纯菜品评价内容',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '评价时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_dish_review_dish_time (dish_id, create_time),
+    INDEX idx_dish_review_session (session_id),
+    INDEX idx_dish_review_audit (audit_status, feedback_type),
+    INDEX idx_dish_review_store (store_id, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='顾客就餐后菜品评价表';
+
+-- 3. 评价-规范标签提取明细表
+CREATE TABLE IF NOT EXISTS dish_review_tag (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '关联ID',
+    review_id BIGINT NOT NULL COMMENT '评价ID',
+    dish_id BIGINT NOT NULL COMMENT '菜品ID',
+    tag_id BIGINT NOT NULL COMMENT '规范标签ID',
+    tag_name VARCHAR(50) NOT NULL COMMENT '规范标签名称快照',
+    category VARCHAR(20) NOT NULL COMMENT '维度类别：FLAVOR/TEXTURE/SPICE/PORTION/TEMP/FRESH',
+    polarity TINYINT NOT NULL COMMENT '情感极性：1正向，-1负向',
+    confidence DECIMAL(4,3) NOT NULL DEFAULT 1.000 COMMENT '置信度评分：0.000~1.000',
+    snippet VARCHAR(255) DEFAULT NULL COMMENT '评价原文抽取证据片段',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '抽取时间',
+    INDEX idx_review_tag_review (review_id),
+    INDEX idx_review_tag_dish (dish_id, tag_id),
+    INDEX idx_review_tag_tag (tag_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='评价抽取标签关联明细表';
+
+-- 4. 菜品动态标签演化画像表
+CREATE TABLE IF NOT EXISTS dish_tag_evolution (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '演化记录ID',
+    dish_id BIGINT NOT NULL COMMENT '菜品ID',
+    tag_id BIGINT NOT NULL COMMENT '规范标签ID',
+    tag_name VARCHAR(50) NOT NULL COMMENT '标签名称快照',
+    category VARCHAR(20) NOT NULL COMMENT '维度分类',
+    polarity TINYINT NOT NULL COMMENT '情感极性：1正向，-1负向',
+    raw_count INT DEFAULT 0 COMMENT '历史累计提及次数',
+    positive_count INT DEFAULT 0 COMMENT '正向评价提及次数',
+    negative_count INT DEFAULT 0 COMMENT '负向评价提及次数',
+    recent_7d_count INT DEFAULT 0 COMMENT '近7天提及次数',
+    decayed_weight DECIMAL(10,4) DEFAULT 0.0000 COMMENT '时间衰减动态综合权重',
+    confidence_score DECIMAL(4,3) DEFAULT 0.000 COMMENT '平均置信度',
+    last_review_time DATETIME DEFAULT NULL COMMENT '最近一次评价时间',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uq_dish_tag_evolution (dish_id, tag_id),
+    INDEX idx_evolution_dish_weight (dish_id, decayed_weight),
+    INDEX idx_evolution_dish_category (dish_id, category)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='菜品动态标签演化画像表';
+
+-- 5. 菜品异常监测与主厨改进建议日志表
+CREATE TABLE IF NOT EXISTS dish_anomaly_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '异常日志ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    dish_id BIGINT NOT NULL COMMENT '菜品ID',
+    dish_name VARCHAR(100) NOT NULL COMMENT '菜品名称快照',
+    anomaly_type VARCHAR(50) NOT NULL COMMENT '异常类型：NEGATIVE_SURGE(负向激增)/RATING_PLUNGE(评分骤降)/TASTE_DRIFT(口味漂移)',
+    severity VARCHAR(20) DEFAULT 'MEDIUM' COMMENT '严重度：LOW/MEDIUM/HIGH/CRITICAL',
+    metric_name VARCHAR(50) DEFAULT NULL COMMENT '指标名称',
+    metric_value DECIMAL(10,2) DEFAULT NULL COMMENT '触发时指标数值',
+    threshold_value DECIMAL(10,2) DEFAULT NULL COMMENT '告警阈值',
+    trigger_reason VARCHAR(255) NOT NULL COMMENT '告警触发原因详情',
+    chef_recommendation TEXT NOT NULL COMMENT '主厨调优改进建议',
+    status VARCHAR(20) DEFAULT 'UNRESOLVED' COMMENT '状态：UNRESOLVED(待处理)/RESOLVED(已优化)/IGNORED(已忽略)',
+    resolved_by BIGINT DEFAULT NULL COMMENT '处理人用户ID',
+    resolution_note VARCHAR(500) DEFAULT NULL COMMENT '处理反馈备注',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '触发时间',
+    resolve_time DATETIME DEFAULT NULL COMMENT '解决时间',
+    INDEX idx_anomaly_store_status (store_id, status, create_time),
+    INDEX idx_anomaly_dish (dish_id, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='菜品异常监测与主厨改进建议日志表';
+
+

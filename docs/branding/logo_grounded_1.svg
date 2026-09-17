@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <linearGradient id="bg1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF9" />
+      <stop offset="100%" stop-color="#FAF4EA" />
+    </linearGradient>
+    <linearGradient id="orange1" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5000" />
+      <stop offset="40%" stop-color="#FF7520" />
+      <stop offset="100%" stop-color="#FFA43B" />
+    </linearGradient>
+    <linearGradient id="green1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#245847" />
+      <stop offset="100%" stop-color="#143D30" />
+    </linearGradient>
+    <filter id="shadow1" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#553F2E" flood-opacity="0.10" />
+    </filter>
+  </defs>
+
+  <rect width="800" height="800" rx="140" fill="url(#bg1)" />
+
+  <!-- 环形烟火氛围环 -->
+  <circle cx="400" cy="355" r="275" fill="none" stroke="#E6D7C5" stroke-width="2.5" stroke-dasharray="6 10" opacity="0.75" />
+
+  <!-- 1. 餐盘主体 (饱满大白盘 + 墨绿盘沿) -->
+  <g filter="url(#shadow1)">
+    <!-- 浅咖厚底盘 -->
+    <circle cx="400" cy="355" r="230" fill="#ECE0D0" />
+    <!-- 象牙白主盘身 -->
+    <circle cx="400" cy="355" r="224" fill="#FFFFFF" />
+    <!-- 墨绿精致盘沿圆弧 -->
+    <circle cx="400" cy="355" r="218" fill="none" stroke="url(#green1)" stroke-width="12" />
+    <!-- 盘内浅奶油心 -->
+    <circle cx="400" cy="355" r="190" fill="#FAF6EE" />
+  </g>
+
+  <!-- 2. 头顶的 AI 智慧小萌芽 / 智能天线节点 -->
+  <path d="M 400 137 Q 385 110 370 115 Q 375 90 400 95 Q 400 137 400 137 Z" fill="url(#green1)" />
+  <line x1="400" y1="137" x2="425" y2="85" stroke="#FF7520" stroke-width="6" stroke-linecap="round" />
+  <circle cx="430" cy="78" r="16" fill="url(#orange1)" />
+  <circle cx="430" cy="78" r="7" fill="#FFFFFF" />
+
+  <!-- 3. 拟人五官 (极具亲和力与喜感) -->
+  <!-- 左眼：开怀大笑的弯弯月牙眼 (⌒) -->
+  <path d="M 290 295 C 305 270, 340 270, 355 295" fill="none" stroke="url(#green1)" stroke-width="14" stroke-linecap="round" />
+
+  <!-- 右眼：元气满满的眨眼圆睛 (●) + 高光星芒 -->
+  <circle cx="485" cy="285" r="22" fill="url(#green1)" />
+  <circle cx="478" cy="278" r="7" fill="#FFFFFF" />
+  <circle cx="493" cy="292" r="3.5" fill="#FFFFFF" />
+  <!-- 眨眼小睫毛 -->
+  <line x1="510" y1="275" x2="525" y2="265" stroke="url(#green1)" stroke-width="5" stroke-linecap="round" />
+
+  <!-- 两个元气暖橙红晕 (像刚吃完热饭红扑扑的脸庞) -->
+  <ellipse cx="265" cy="360" rx="26" ry="16" fill="#FF7520" opacity="0.28" />
+  <ellipse cx="535" cy="360" rx="26" ry="16" fill="#FF7520" opacity="0.28" />
+
+  <!-- 4. 核心大嘴巴：大微笑 + 点菜勾选！ -->
+  <path d="M 285 375 
+           C 295 450, 350 482, 410 482 
+           C 475 482, 530 425, 565 330 
+           L 585 275" 
+        fill="none" 
+        stroke="url(#orange1)" 
+        stroke-width="36" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+
+  <!-- 勾尖核心节点 (点单成功的小欢喜) -->
+  <circle cx="585" cy="275" r="22" fill="url(#orange1)" />
+  <circle cx="585" cy="275" r="10" fill="#FFFFFF" />
+
+  <!-- 品牌文字 -->
+  <g transform="translate(400, 665)" text-anchor="middle">
+    <text font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="64" font-weight="900" letter-spacing="14" fill="#143D30">智味</text>
+    <text y="46" font-family="'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" letter-spacing="4" fill="#756150">眨眼笑开颜 · 点菜真方便</text>
+    <text y="74" font-family="'Montserrat', sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#FF7520">SMILEY PLATE · SMART AI</text>
+  </g>
+</svg>
