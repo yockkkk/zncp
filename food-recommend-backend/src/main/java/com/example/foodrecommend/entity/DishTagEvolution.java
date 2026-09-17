@@ -1,6 +1,7 @@
 package com.example.foodrecommend.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
@@ -34,6 +35,7 @@ public class DishTagEvolution {
     /** 负向评价提及次数 */
     private Integer negativeCount;
     /** 近7天提及次数 */
+    @TableField("recent_7d_count")
     private Integer recent7dCount;
     /** 时间衰减动态综合权重 */
     private BigDecimal decayedWeight;
