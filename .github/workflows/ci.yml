@@ -35,6 +35,17 @@ jobs:
           cache: maven
       - name: Initialize Database Schema and Data
         run: |
+          if ! command -v mysql >/dev/null 2>&1; then
+            sudo apt-get update -y && sudo apt-get install -y default-mysql-client
+          fi
+          for i in $(seq 1 30); do
+            if mysqladmin ping -h 127.0.0.1 -P 3306 -u root -ptestpass --silent; then
+              echo "MySQL is ready"
+              break
+            fi
+            echo "Waiting for MySQL... attempt $i"
+            sleep 2
+          done
           mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/schema-mysql.sql
           mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/data-mysql.sql
       - name: Run tests
