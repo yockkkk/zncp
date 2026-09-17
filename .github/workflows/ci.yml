@@ -33,6 +33,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Initialize Database Schema and Data
+        run: |
+          mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/schema-mysql.sql
+          mysql -h 127.0.0.1 -P 3306 -u root -ptestpass food_recommend < food-recommend-backend/src/main/resources/db/data-mysql.sql
       - name: Run tests
         working-directory: food-recommend-backend
         env:
@@ -82,3 +86,6 @@ jobs:
       - name: Lint
         working-directory: food-recommend-miniprogram
         run: npm run lint
+      - name: Test
+        working-directory: food-recommend-miniprogram
+        run: npm test
