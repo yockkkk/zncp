@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -79,7 +79,7 @@ public class AgentA4MerchantAdvisory {
 
         for (DishReview rev : allReviews) {
             long epochMs = rev.getCreateTime() != null
-                    ? rev.getCreateTime().toInstant(ZoneOffset.ofHours(8)).toEpochMilli()
+                    ? rev.getCreateTime().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                     : now;
             if (epochMs >= sevenDaysAgo) {
                 recent7dReviews.add(rev);

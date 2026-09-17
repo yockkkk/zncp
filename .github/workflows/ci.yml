@@ -21,6 +21,8 @@ jobs:
         run: cp src/main/resources/application-template.yml src/main/resources/application.yml
       - name: Run tests
         working-directory: food-recommend-backend
+        env:
+          TZ: Asia/Shanghai
         run: mvn -B verify
       - name: Upload surefire reports
         if: always()

@@ -24,8 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -126,7 +127,7 @@ public class AgentA3DynamicEvolution {
         Map<Long, Long> reviewTimeMap = new HashMap<>();
         for (DishReview rev : reviews) {
             long epochMs = rev.getCreateTime() != null
-                    ? rev.getCreateTime().toInstant(ZoneOffset.ofHours(8)).toEpochMilli()
+                    ? rev.getCreateTime().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
                     : now;
             reviewTimeMap.put(rev.getId(), epochMs);
         }
@@ -207,7 +208,7 @@ public class AgentA3DynamicEvolution {
             evo.setDecayedWeight(BigDecimal.valueOf(decayedWeight).setScale(4, RoundingMode.HALF_UP));
             evo.setConfidenceScore(BigDecimal.valueOf(avgConfidence).setScale(3, RoundingMode.HALF_UP));
             if (acc.lastReviewTime > 0) {
-                evo.setLastReviewTime(LocalDateTime.ofEpochSecond(acc.lastReviewTime / 1000, 0, ZoneOffset.ofHours(8)));
+                evo.setLastReviewTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(acc.lastReviewTime), ZoneId.systemDefault()));
             }
             evo.setUpdateTime(LocalDateTime.now());
 
