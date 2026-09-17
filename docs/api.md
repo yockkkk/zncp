@@ -1,4 +1,4 @@
-# 智味AI——API 接口速查手册
+# 智味AI · API 接口速查手册
 
 > 完整交互式文档见 Swagger UI: `http://<host>:8080/swagger-ui/index.html` (或 `/doc.html`)
 
@@ -19,12 +19,14 @@
 ## 目录
 1. [认证与账户模块 `/api/auth/**`](#1-认证与账户模块-apiauth)
 2. [顾客堂食与点单会话 `/api/customer/session/**`](#2-顾客堂食与点单会话-apicustomersession)
-3. [服务员工作台与点单管理 `/api/waiter/**`](#3-服务员工作台与点单管理-apiwaiter)
-4. [餐桌全景与清台管理 `/api/owner/tables/**` & `/api/waiter/tables/**`](#4-餐桌全景与清台管理-apiownertables--apiwaitertables)
-5. [店主管理与数字化营收 `/api/owner/**`](#5-店主管理与数字化营收-apiowner)
-6. [菜品与向量知识库 `/api/owner/dishes/**`](#6-菜品与向量知识库-apiownerdishes)
-7. [文件上传与多媒体 `/api/upload`](#7-文件上传与多媒体-apiupload)
-8. [WebSocket 实时通讯协议 `/ws/waiter`](#8-websocket-实时通讯协议-wswaiter)
+3. [三端 Copilot 智能助手接口 `/api/*/copilot/**`](#3-三端-copilot-智能助手接口-apicopilot)
+4. [顾客就餐后评价与多智能体动态演化 `/api/customer/reviews/**` & `/api/owner/dishes/evolution/**`](#4-顾客就餐后评价与多智能体动态演化)
+5. [主厨调优改良与菜品异常预警 `/api/owner/dishes/anomalies/**`](#5-主厨调优改良与菜品异常预警)
+6. [服务员工作台与点单调度 `/api/waiter/**`](#6-服务员工作台与点单调度-apiwaiter)
+7. [餐桌全景与异常清台审计 `/api/owner/tables/**` & `/api/waiter/tables/**`](#7-餐桌全景与异常清台审计)
+8. [店主数字化经营大屏与对账 `/api/owner/**`](#8-店主数字化经营大屏与对账-apiowner)
+9. [菜品与向量知识库 `/api/owner/dishes/**`](#9-菜品与向量知识库-apiownerdishes)
+10. [WebSocket STOMP 实时通讯协议 `/ws/waiter`](#10-websocket-stomp-实时通讯协议-wswaiter)
 
 ---
 
@@ -38,7 +40,9 @@
 
 #### 示例: 账号密码登录
 ```bash
-curl -X POST http://localhost:8080/api/auth/login   -H "Content-Type: application/json"   -d '{"username":"admin","password":"admin123"}'
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'
 ```
 
 ---
@@ -49,126 +53,128 @@ curl -X POST http://localhost:8080/api/auth/login   -H "Content-Type: applicatio
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（餐桌状态确立为 `1 OCCUPIED`） |
+| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（餐桌确立为 `1 OCCUPIED`） |
 | POST | `/api/customer/session/voice-text` | 公开 | 提交文字偏好或语音转写文本，Agent 0 解析抽取多维标签 |
 | POST | `/api/customer/session/voice` | 公开 | 上传语音音频文件（SenseVoice 智能转写并抽取标签） |
 | POST | `/api/customer/session/tags/reset` | 公开 | 重置当前会话偏好标签，支持重新输入 |
 | POST | `/api/customer/session/recommend/trigger` | 公开 | 触发 5-Agent 推荐管线，生成个性化推荐菜单与话术 |
 | POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（硬性锁定餐桌占用状态 1、扣减库存、推送到服务员工作台） |
-| POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，保留会话引用，广播 `TABLE_DIRTY`） |
-| GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING` / `PENDING` / `COOKING` / `SERVED` / `CHECKED_OUT`） |
+| POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`） |
+| GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |
 | GET | `/api/customer/session/dishes` | 公开 | 获取全店菜品分类列表（按分类分组，供自选加菜） |
 
-#### 示例: 顾客提交点单
-```bash
-curl -X POST http://localhost:8080/api/customer/session/order/submit   -H "Content-Type: application/json"   -d '{
-    "sessionId": "sess_live_20260916_001",
-    "openid": "wx_user_123",
-    "items": [
-      {"dishId": 9, "name": "番茄炒蛋", "price": 16.0, "quantity": 1}
-    ]
-  }'
-```
-
 ---
 
-## 3. 服务员工作台与点单管理 `/api/waiter/**`
+## 3. 三端 Copilot 智能助手接口 `/api/*/copilot/**`
 
+智味AI三端全覆盖的对话即操作与多轮澄清中枢。
+
+### 3.1 顾客端 Customer Copilot
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| GET | `/api/waiter/orders` | WAITER | 获取堂食点单列表（支持 `status` 过滤：`PENDING`/`CONFIRMED`/`SERVED`/`COMPLETED`/`CANCELLED`/`ALL`，解除截断支持至 500 条） |
-| PUT | `/api/waiter/orders/{id}/status` | WAITER | 订单状态流转（`CONFIRMED` 制作中 / `SERVED` 完成上菜 / `CANCELLED` 取消回补库存） |
-| GET | `/api/waiter/orders/session/{sessionId}` | WAITER | 查询指定会话的所有点单批次明细 |
-| POST | `/api/waiter/recommend` | WAITER | 服务员端 5-Agent 智能推荐（标签 + 现场场景图片） |
-| POST | `/api/waiter/recommend/voice` | WAITER | 服务员端语音输入推荐（Agent 0 + 5-Agent） |
-| GET | `/api/waiter/customer/profile` | WAITER | 根据手机号查询熟客长期口味偏好轨迹与忌口 |
-| GET | `/api/waiter/history` | WAITER | 服务员个人推荐历史记录 |
-| GET | `/api/waiter/history/{id}` | WAITER | 单条推荐记录详情与采纳分析 |
-| POST | `/api/waiter/feedback/{recordId}` | WAITER | 提交推荐菜品采纳结果 |
-| GET | `/api/waiter/revenue` | WAITER | 查询服务员本人累计出餐营业额与服务单数 |
+| POST | `/api/customer/copilot/chat` | 公开 | 自然语言点菜、增减调量、查购物车、查出餐催单、店内服务、买单引导、多轮槽位澄清及越界拒答 |
+| POST | `/api/customer/copilot/dish-return-request` | 公开 | 后厨防卫拦截后生成的退菜申请，推送至服务员端审批 |
 
----
-
-## 4. 餐桌全景与清台管理 `/api/owner/tables/**` & `/api/waiter/tables/**`
-
-| Method | Path | 权限 | 业务说明 |
-|---|---|---|---|
-| GET | `/api/owner/tables` | OWNER/WAITER | 获取全店餐桌列表（**强一致性保障**：反查未结活动单与活跃会话，动态保真为 `1 OCCUPIED` 并自愈纠偏） |
-| GET | `/api/owner/tables/{id}` | OWNER/WAITER | 获取单张餐桌详情与当前会话绑定信息 |
-| POST | `/api/owner/tables` | OWNER | 新建餐桌 |
-| PUT | `/api/owner/tables/{id}` | OWNER | 修改餐桌信息（桌号等） |
-| DELETE | `/api/owner/tables/{id}` | OWNER | 删除餐桌 |
-| POST | `/api/owner/tables/{id}/clean` | OWNER/WAITER | **完成清台**：桌台恢复 `0 IDLE`，解除会话引用，关联订单终态确立为 `COMPLETED` |
-| POST | `/api/owner/tables/{id}/reset` | OWNER | 一键清台重置餐桌（取消残留活动单） |
-| POST | `/api/owner/tables/init-default` | OWNER | 一键初始化标准餐桌体系 (A01 - V01) |
-| GET | `/api/owner/tables/{id}/qrcode` | OWNER | 获取/生成桌台专用小程序菊花码 |
-| GET | `/api/waiter/tables` | WAITER | 服务员工作台就餐全景监控列表 |
-| POST | `/api/waiter/tables/{id}/clean` | WAITER | 服务员端【完成清台】接口 |
-| POST | `/api/waiter/tables/{id}/abnormal-clear` | WAITER | **异常清台**（跑单/现场换桌未结等登记，记录未付损失） |
-| GET | `/api/owner/tables/abnormal-clear/logs` | OWNER | 查看全店异常清台与跑单损失监控日志 |
-
----
-
-## 5. 店主管理与数字化营收 `/api/owner/**`
-
-| Method | Path | 权限 | 业务说明 |
-|---|---|---|---|
-| GET | `/api/owner/analytics/overview` | OWNER | 核心营收看板（总销售额、实收营业额、跑单损失金额、热门菜品、服务员业绩排行榜） |
-| GET | `/api/owner/records` | OWNER | 全局推荐记录溯源（多维过滤：时间、服务员、采纳状态） |
-| GET | `/api/owner/records/{id}` | OWNER | 推荐记录画像与智能分析明细 |
-| GET | `/api/owner/staff` | OWNER | 员工列表与账号状态 |
-| POST | `/api/owner/staff` | OWNER | 添加服务员账号 |
-| PUT | `/api/owner/staff/{id}/status` | OWNER | 启用/禁用员工账号 |
-| DELETE | `/api/owner/staff/{id}` | OWNER | 删除员工账号 |
-
-> 📌 **核心财务对账等式**：
-> $$\text{总销售额 (¥4800.00)} = \text{阿强 (¥2797.00)} + \text{小李 (¥2003.00)}$$
-> $$\text{总销售额 (¥4800.00)} - \text{跑单异常损失 (¥177.00)} = \text{实收营业额 (¥4623.00)}$$
-
----
-
-## 6. 菜品与向量知识库 `/api/owner/dishes/**`
-
-| Method | Path | 权限 | 业务说明 |
-|---|---|---|---|
-| GET | `/api/owner/dishes` | OWNER | 查询全店菜品（含库存、价格、营养、上下架状态与向量状态） |
-| GET | `/api/owner/dishes/{id}` | OWNER | 获取单个菜品详情 |
-| POST | `/api/owner/dishes` | OWNER | 添加新菜品（自动触发 1024 维 Embedding 构建并入库 Qdrant） |
-| PUT | `/api/owner/dishes/{id}` | OWNER | 编辑菜品属性或切换上下架状态 |
-| DELETE | `/api/owner/dishes/{id}` | OWNER | 删除菜品并同步清空向量索引 |
-| POST | `/api/owner/dishes/vector/batch-rebuild` | OWNER | 全量重新生成所有在架菜品的向量索引 |
-| POST | `/api/owner/dishes/{id}/vector/rebuild` | OWNER | 单菜品重新构建向量索引 |
-
----
-
-## 7. 文件上传与多媒体 `/api/upload`
-
-| Method | Path | 权限 | 业务说明 |
-|---|---|---|---|
-| POST | `/api/upload` | 登录用户 | 上传图片到阿里云 OSS（或本地 Mock 存储），返回可公开访问的 URL |
-
----
-
-## 8. WebSocket 实时通讯协议 `/ws/waiter`
-
-- **协议标准**：WebSocket + STOMP
-- **连接端点**：`ws://<host>:8080/ws/waiter` (原生 WebSocket) 或 `http://<host>:8080/ws/waiter` (SockJS 兜底)
-- **客户端订阅频道**：`/topic/store/{storeId}/waiters`
-- **消息 Payload 格式**：
+#### 示例请求: 顾客要求减份数
 ```json
 {
-  "type": "TABLE_DIRTY",
-  "storeId": 1,
-  "tableId": 2,
-  "tableNumber": "A02",
-  "sessionId": "sess_live_20260916_001",
-  "message": "A02 桌 顾客已结账，请前往清桌！",
-  "timestamp": "2026-09-16T18:40:00"
+  "sessionId": "sess_20260916_001",
+  "message": "10多个人点菜点多了，帮我减5份五花肉",
+  "cart": [
+    {"dishId": 102, "name": "精品五花肉", "price": 32.0, "quantity": 8}
+  ]
 }
 ```
 
-### 广播事件类型清单：
-1. `CUSTOMER_ORDER`：顾客提交新批次点单，服务员端收到语音/振动提醒并刷新订单列表；
-2. `TABLE_DIRTY`：顾客结账买单，餐桌转为待清理，服务员端高亮提示【完成清台】；
-3. `ORDER_STATUS_UPDATE`：订单状态更新（接单/出餐/取消/完成）；
-4. `RECOMMENDATION_READY`：顾客就餐会话 AI 推荐菜单已生成就绪。
+### 3.2 服务员端 Waiter Copilot
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| POST | `/api/waiter/copilot/command` | WAITER | 服务员自然语言/语音指令解析执行（查台、加急催单、跨桌换桌、清台释放、异常清台审批、出餐业绩统计） |
+| POST | `/api/waiter/copilot/transfer-table` | WAITER | 换桌调度执行（会话与未完结点单原子迁移） |
+| POST | `/api/waiter/copilot/audit-dish-return` | WAITER | 审核顾客退菜申请（批准回补库存/拒绝记录原因） |
+| POST | `/api/waiter/copilot/rush-order` | WAITER | 加急向后厨广播指定桌位未上菜催单通知 |
+
+### 3.3 店主端 Owner BI Copilot
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| POST | `/api/owner/copilot/chat` | OWNER | 店主自然语言经营问答，输出思考过程手风琴、生成式UI组件（图表/词云/指标卡）与全站带参深链接 |
+
+---
+
+## 4. 顾客就餐后评价与多智能体动态演化
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| POST | `/api/customer/reviews` | 公开 | 顾客就餐后提交菜品评价（触发 Agent A1 降噪 -> Agent A2 标签抽取 -> Agent A3 14天半衰期衰减演化 -> Agent A4 异常预警闭环） |
+| GET | `/api/customer/reviews/session/{sessionId}` | 公开 | 查询指定就餐会话下所有菜品的已评状态与评语 |
+| GET | `/api/owner/dishes/evolution/{dishId}` | OWNER | 查询指定菜品的动态风味画像（成熟度、近7天提及数、半衰期衰减正负标签列表） |
+| GET | `/api/owner/dishes/evolution/batch` | OWNER | 批量获取全店菜品的动态标签摘要与演化状态 |
+
+---
+
+## 5. 主厨调优改良与菜品异常预警
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/dishes/anomalies` | OWNER | 查询全店或指定菜品的异常监测日志（负向激增、评分骤降、口味漂移及主厨建议） |
+| PUT | `/api/owner/dishes/anomalies/{id}/resolve` | OWNER | 标记主厨调优改良建议为已处理（RESOLVED），录入配方调优说明 |
+
+---
+
+## 6. 服务员工作台与点单调度 `/api/waiter/**`
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/waiter/orders` | WAITER | 获取堂食点单列表（支持 `status` 过滤：`PENDING`/`CONFIRMED`/`SERVED`/`COMPLETED`/`CANCELLED`/`ALL`） |
+| PUT | `/api/waiter/orders/{id}/status` | WAITER | 订单状态流转（`CONFIRMED` 制作中 / `SERVED` 完成上菜 / `CANCELLED` 取消回补库存） |
+| POST | `/api/waiter/tables/{id}/clean` | WAITER | 完成餐桌清台（桌台从 `2 DIRTY` 释放为 `0 IDLE`，订单确立为 `COMPLETED`） |
+
+---
+
+## 7. 餐桌全景与异常清台审计
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/tables` | OWNER/WAITER | 获取全店餐桌全景状态列表（0空闲、1就餐中、2待清理，附带活跃会话与自愈保障） |
+| POST | `/api/owner/tables/{id}/reset` | OWNER | 强制重置桌台状态为空闲 0（清理异常卡死会话） |
+| POST | `/api/owner/tables/{id}/abnormal-clear` | OWNER/WAITER | 审批异常清台（登记逃单跑单/现场换桌未结，追溯损失金额 ¥177.00 基准） |
+| GET | `/api/owner/tables/abnormal-clear-logs` | OWNER | 查阅异常清台损失审计日志与明细摘要 |
+| GET | `/api/owner/tables/abnormal-clear-summary` | OWNER | 获取异常清台损失聚合看板（损失总额、原因分布） |
+
+---
+
+## 8. 店主数字化经营大屏与对账 `/api/owner/**`
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（总出餐流水 ¥4,800.00、实收净营收 ¥4,623.00、异常损失 ¥177.00） |
+| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献及异常责任统计 |
+| GET | `/api/owner/analytics/top-dishes` | OWNER | 获取出餐量 TOP 10 菜品明细与销售额占比 |
+
+---
+
+## 9. 菜品与向量知识库 `/api/owner/dishes/**`
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/dishes` | OWNER | 菜品知识库分页列表（支持分类、口味、上下架状态查询） |
+| POST | `/api/owner/dishes` | OWNER | 新增菜品（录入价格、营养成分、毛利率 `gross_margin`、配方及标签） |
+| PUT | `/api/owner/dishes/{id}` | OWNER | 修改菜品信息（更新后自动标记 `vector_status=0` 待同步） |
+| DELETE | `/api/owner/dishes/{id}` | OWNER | 下架或删除菜品 |
+| POST | `/api/owner/dishes/{id}/vector` | OWNER | 单品语义向量重建（调用 DashScope 生成 1024 维向量写入 Qdrant） |
+| POST | `/api/owner/dishes/vectors/batch` | OWNER | 全量菜品语义向量批量重建与知识库更新 |
+
+---
+
+## 10. WebSocket STOMP 实时通讯协议 `/ws/waiter`
+
+端点：`ws://<host>:8080/ws/waiter` (基于 SockJS + STOMP)
+
+### 订阅主题
+- `/topic/store/{storeId}/waiters`：接收全店实时广播通知：
+  - `CUSTOMER_ORDER`：新顾客点单提醒
+  - `TABLE_DIRTY`：结账完毕待清理提示（服务员工作台常驻高亮）
+  - `DISH_RUSH`：后厨催单加急通知
+  - `TABLE_TRANSFER`：顾客跨桌换桌同步事件
+  - `DISH_RETURN_REQUEST`：顾客退菜申请待审批
+  - `DISH_RETURN_AUDIT_RESULT`：退菜审批结果广播

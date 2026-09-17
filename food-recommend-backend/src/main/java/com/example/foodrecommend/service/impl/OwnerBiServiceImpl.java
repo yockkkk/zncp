@@ -47,13 +47,75 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                 .status("SUCCESS")
                 .build());
 
+        // 0. 越界与非经营外部请求友好兜底
+        if (msg.contains("天气") || msg.contains("股票") || msg.contains("写代码") || msg.contains("诗")
+                || msg.contains("飞机") || msg.contains("火车") || msg.contains("机票") || msg.contains("酒店")
+                || msg.contains("买票") || msg.contains("电影") || msg.contains("游戏") || msg.contains("北京") || msg.contains("打车")) {
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("业务边界安全校验")
+                    .description("识别到非餐饮经营管理指令，执行友好礼貌边界兜底")
+                    .status("SUCCESS")
+                    .executionDurationMs(1L)
+                    .build());
+
+            return OwnerCopilotChatResponse.builder()
+                    .conversationId(convId)
+                    .thoughtSteps(thoughtSteps)
+                    .narrative("抱歉，我是店主专属智能经营决策助手，专注于全店数字化营收对账、菜品口碑动态标签画像、餐桌周转及主厨品控改良分析。系统暂无此类非餐饮经营业务。请问需要为您分析今日营收、畅销菜品或顾客评价吗？")
+                    .generativeWidgets(Collections.emptyList())
+                    .deepLinks(List.of(
+                            DeepLinkVO.builder().title("前往数字化经营大屏").path("/owner/analytics").description("查阅全店营收与销售分析").icon("DataAnalysis").build(),
+                            DeepLinkVO.builder().title("前往菜品管理").path("/owner/dishes").description("查阅全店在售菜单").icon("Food").build()
+                    ))
+                    .build();
+        }
+
+        // 0.1 意图过于宽泛时的主动追问澄清 (CLARIFICATION_NEEDED)
+        if (msg.equals("分析一下") || msg.equals("查数据") || msg.equals("帮我看下") || msg.equals("看一下") || msg.equals("经营情况")) {
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("意图多轮澄清追问")
+                    .description("检测到店主诉求宽泛，主动列出五大多维经营切入点供快速选择")
+                    .status("SUCCESS")
+                    .executionDurationMs(2L)
+                    .build());
+
+            return OwnerCopilotChatResponse.builder()
+                    .conversationId(convId)
+                    .thoughtSteps(thoughtSteps)
+                    .narrative("店主您好！我是您的智能经营决策助手。请问您想深入分析哪一个维度的经营数据呢？您可以直接告诉我：\n" +
+                            "• **全店营收对账**：出餐流水、实收营业额、异常跑单损失追溯\n" +
+                            "• **菜品与毛利**：爆款畅销排行、高/低毛利率诊断（gross_margin）\n" +
+                            "• **顾客与风味**：动态标签演化画像、差评去噪分析\n" +
+                            "• **后厨与品控**：主厨配方改良建议与异常预警\n" +
+                            "• **餐桌与员工**：全店翻台率、服务员出餐提成与异常清台责任")
+                    .generativeWidgets(List.of(GenerativeWidgetVO.builder()
+                            .id("widget_clarify_menu")
+                            .type("KPI_CARD")
+                            .title("多维经营洞察维度选择")
+                            .data(Map.of(
+                                    "kpi1", "1. 营收与对账",
+                                    "kpi2", "2. 畅销与毛利",
+                                    "kpi3", "3. 口碑与标签演化",
+                                    "kpi4", "4. 主厨改良预警",
+                                    "kpi5", "5. 餐桌与员工绩效"
+                            ))
+                            .build()))
+                    .deepLinks(List.of(
+                            DeepLinkVO.builder().title("前往数字化经营大屏").path("/owner/analytics").description("查看综合经营大屏").icon("DataAnalysis").build(),
+                            DeepLinkVO.builder().title("前往餐桌全景视图").path("/owner/tables").description("查看餐桌运行状态").icon("Grid").build()
+                    ))
+                    .build();
+        }
+
         // 语义关键词识别
-        boolean matchSales = msg.contains("销量") || msg.contains("热销") || msg.contains("卖得好") || msg.contains("爆款") || msg.contains("菜品");
-        boolean matchReview = msg.contains("评论") || msg.contains("评价") || msg.contains("口碑") || msg.contains("风味") || msg.contains("差评") || msg.contains("好评");
+        boolean matchSales = msg.contains("销量") || msg.contains("热销") || msg.contains("卖得好") || msg.contains("爆款") || msg.contains("菜品") || msg.contains("毛利") || msg.contains("利润");
+        boolean matchReview = msg.contains("评论") || msg.contains("评价") || msg.contains("口碑") || msg.contains("风味") || msg.contains("差评") || msg.contains("好评") || msg.contains("标签");
         boolean matchRevenue = msg.contains("营收") || msg.contains("营业额") || msg.contains("销售额") || msg.contains("实收") || msg.contains("跑单") || msg.contains("损失") || msg.contains("对账");
         boolean matchChef = msg.contains("主厨") || msg.contains("建议") || msg.contains("改良") || msg.contains("后厨") || msg.contains("配方") || msg.contains("预警") || msg.contains("异常");
-        boolean matchTable = msg.contains("桌") || msg.contains("台") || msg.contains("就餐") || msg.contains("待清理") || msg.contains("空闲");
-        boolean matchWaiter = msg.contains("服务员") || msg.contains("员工") || msg.contains("阿强") || msg.contains("小李") || msg.contains("业绩");
+        boolean matchTable = msg.contains("桌") || msg.contains("台") || msg.contains("就餐") || msg.contains("待清理") || msg.contains("空闲") || msg.contains("翻台");
+        boolean matchWaiter = msg.contains("服务员") || msg.contains("员工") || msg.contains("阿强") || msg.contains("小李") || msg.contains("业绩") || msg.contains("提成");
 
         // 若店主问题为复合长句或未匹配任何明显词，则激活综合经营看板（TopDishes + Review + Revenue）
         if (!matchSales && !matchReview && !matchRevenue && !matchChef && !matchTable && !matchWaiter) {

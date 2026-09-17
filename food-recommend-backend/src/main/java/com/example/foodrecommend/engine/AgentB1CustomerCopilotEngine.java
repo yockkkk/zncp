@@ -5,10 +5,15 @@ import com.example.foodrecommend.dto.CustomerOrderItemDTO;
 import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.copilot.*;
 import com.example.foodrecommend.entity.Dish;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -189,7 +194,7 @@ public class AgentB1CustomerCopilotEngine {
     }
 
     /**
-     * 确定性规则引擎分析
+     * 确定性规则引擎分析（覆盖全系统业务、槽位澄清与明确业务边界）
      */
     private CustomerCopilotChatResponse deterministicRuleAnalyze(
             CustomerCopilotChatRequest request,
@@ -198,19 +203,21 @@ public class AgentB1CustomerCopilotEngine {
 
         String msg = request.getMessage().trim();
 
-        // 1. 呼叫服务员与店内服务 (SERVICE_ASSISTANCE)
-        if (msg.contains("服务员") || msg.contains("呼叫") || msg.contains("倒水") || msg.contains("加水")
-                || msg.contains("纸巾") || msg.contains("餐巾纸") || msg.contains("筷子") || msg.contains("碗")
-                || msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码") || msg.contains("催单") || msg.contains("打包")) {
+        // 1. 越界与非餐饮请求友好边界兜底 (OUT_OF_SCOPE_FALLBACK)
+        // 涵盖：天气、股票、写代码、诗歌、电影、音乐、机票、火车票、打车、酒店、游戏、闲聊、外部生活服务等
+        if (msg.contains("天气") || msg.contains("股票") || msg.contains("写代码") || msg.contains("写诗") || msg.contains("作诗")
+                || msg.contains("你是谁") || msg.contains("飞机") || msg.contains("火车") || msg.contains("机票") || msg.contains("酒店")
+                || msg.contains("买票") || msg.contains("电影") || msg.contains("游戏") || msg.contains("北京") || msg.contains("打车")
+                || msg.contains("快递") || msg.contains("算命") || msg.contains("翻译") || msg.contains("新闻")) {
             return CustomerCopilotChatResponse.builder()
-                    .reply("收到您的需求！已为您呼叫值班服务员，服务员正前往您所在的 " + (request.getTableNumber() != null ? request.getTableNumber() : "当前") + " 桌位，请稍候~")
-                    .intent(CustomerCopilotIntent.SERVICE_ASSISTANCE.name())
-                    .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
+                    .reply("抱歉，我是您的堂食点餐管家，专注于帮您选菜配餐、管理购物车、呼叫服务员、后厨催单或查询账单进度。本系统暂无此项业务哦~ 请问需要为您推荐本店招牌菜或查看购物车吗？")
+                    .intent(CustomerCopilotIntent.OUT_OF_SCOPE_FALLBACK.name())
+                    .suggestionChips(List.of("减1份五花肉", "推荐招牌菜", "呼叫服务员", "清空购物车"))
                     .build();
         }
 
         // 2. 清空购物车 (CART_MUTATION: CLEAR)
-        if (msg.contains("清空购物车") || msg.contains("全都不要了") || msg.contains("清空选菜")) {
+        if (msg.contains("清空购物车") || msg.contains("全都不要了") || msg.contains("清空选菜") || msg.contains("重选")) {
             CopilotActionCardDTO clearCard = CopilotActionCardDTO.builder()
                     .type("ACTION_CARD")
                     .action("CART_CLEAR")
@@ -229,7 +236,164 @@ public class AgentB1CustomerCopilotEngine {
                     .build();
         }
 
-        // 3. 匹配菜品进行购物车变动 (CART_MUTATION)
+        // 3. 购物车状态与明细查询 (CART_QUERY)
+        // 例如："购物车有什么", "选了多少钱", "一共几道菜", "购物车明细", "看看我点了什么菜"
+        if ((msg.contains("购物车") || msg.contains("选了什么") || msg.contains("点了什么菜") || msg.contains("已选")
+                || msg.contains("一共多少钱") || msg.contains("消费了多少钱") || msg.contains("购物车明细"))
+                && !msg.contains("加") && !msg.contains("减") && !msg.contains("退") && !msg.contains("清空")) {
+            List<CustomerCartItemDTO> cart = request.getCart();
+            if (cart == null || cart.isEmpty()) {
+                return CustomerCopilotChatResponse.builder()
+                        .reply("当前购物车空空如也，您可以直接吩咐我“来一份招牌菜”或选择推荐菜品加入购物车~")
+                        .intent(CustomerCopilotIntent.CART_QUERY.name())
+                        .suggestionChips(List.of("推荐招牌菜", "有哪些不辣的菜", "呼叫服务员"))
+                        .build();
+            }
+            int totalQty = cart.stream().mapToInt(c -> c.getQuantity() != null ? c.getQuantity() : 0).sum();
+            BigDecimal totalAmt = cart.stream()
+                    .map(c -> (c.getPrice() != null ? c.getPrice() : BigDecimal.ZERO).multiply(BigDecimal.valueOf(c.getQuantity() != null ? c.getQuantity() : 1)))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            StringBuilder sb = new StringBuilder();
+            sb.append("当前购物车共有 ").append(totalQty).append(" 份菜品，总计 ¥").append(String.format("%.2f", totalAmt)).append("：\n");
+            for (CustomerCartItemDTO item : cart) {
+                sb.append("• ").append(item.getName()).append(" × ").append(item.getQuantity())
+                        .append(" (¥").append(item.getPrice()).append("/份)\n");
+            }
+            sb.append("您可以直接吩咐我调整某道菜数量（如“减1份五花肉”），或直接在页面右下角提交点单！");
+
+            return CustomerCopilotChatResponse.builder()
+                    .reply(sb.toString().trim())
+                    .intent(CustomerCopilotIntent.CART_QUERY.name())
+                    .suggestionChips(List.of("清空购物车", "我要买单", "呼叫服务员"))
+                    .build();
+        }
+
+        // 4. 订单与出餐制作进度查询 (ORDER_STATUS_QUERY)
+        // 例如："做好了吗", "菜齐了吗", "催单", "催一下", "后厨进度", "出餐", "菜怎么还没上", "快点上菜"
+        if (msg.contains("做好了吗") || msg.contains("菜齐了吗") || msg.contains("催单") || msg.contains("催一下")
+                || msg.contains("后厨进度") || msg.contains("出餐") || msg.contains("菜怎么还没上") || msg.contains("等很久了")
+                || msg.contains("快点上菜") || (msg.contains("已点") && msg.contains("单"))) {
+            if (activeOrders == null || activeOrders.isEmpty()) {
+                return CustomerCopilotChatResponse.builder()
+                        .reply("您当前桌位暂未提交后厨订单哦~ 选好菜品后点击【提交点单】即可送入后厨烹饪制作！")
+                        .intent(CustomerCopilotIntent.ORDER_STATUS_QUERY.name())
+                        .suggestionChips(List.of("查看购物车", "推荐招牌菜", "呼叫服务员"))
+                        .build();
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("您所在的 ").append(request.getTableNumber() != null ? request.getTableNumber() : "当前").append(" 桌已提交订单出餐进度如下：\n");
+            for (WaiterOrderDTO o : activeOrders) {
+                String stText = "PENDING".equalsIgnoreCase(o.getStatus()) ? "后厨待备菜" :
+                        ("CONFIRMED".equalsIgnoreCase(o.getStatus()) ? "后厨制作中" : "已出餐送达");
+                sb.append("• 订单 #").append(o.getId()).append("（").append(stText).append("）：");
+                if (o.getItems() != null) {
+                    List<String> names = o.getItems().stream().map(i -> i.getName() + "×" + i.getQuantity()).toList();
+                    sb.append(String.join("、", names));
+                }
+                sb.append("\n");
+            }
+            sb.append("已为您向后厨服务台加急催促出餐，请您稍候片刻~");
+            return CustomerCopilotChatResponse.builder()
+                    .reply(sb.toString().trim())
+                    .intent(CustomerCopilotIntent.ORDER_STATUS_QUERY.name())
+                    .suggestionChips(List.of("加水", "我要买单", "呼叫服务员"))
+                    .build();
+        }
+
+        // 5. 结账与买单服务 (CHECKOUT_QUERY)
+        // 例如："买单", "结账", "我要买单", "付款", "算账", "结算"
+        if (msg.contains("买单") || msg.contains("结账") || msg.contains("我要买单") || msg.contains("付款")
+                || msg.contains("算账") || msg.contains("结算")) {
+            BigDecimal totalSpent = BigDecimal.ZERO;
+            if (activeOrders != null) {
+                for (WaiterOrderDTO o : activeOrders) {
+                    if (o.getItems() != null) {
+                        for (CustomerOrderItemDTO it : o.getItems()) {
+                            BigDecimal p = it.getPrice() != null ? it.getPrice() : BigDecimal.ZERO;
+                            int q = it.getQuantity() != null ? it.getQuantity() : 1;
+                            totalSpent = totalSpent.add(p.multiply(BigDecimal.valueOf(q)));
+                        }
+                    }
+                }
+            }
+            String amtStr = totalSpent.compareTo(BigDecimal.ZERO) > 0 ? "，当前累计消费 ¥" + String.format("%.2f", totalSpent) : "";
+            return CustomerCopilotChatResponse.builder()
+                    .reply("收到您的买单诉求" + amtStr + "！待后厨菜品全部出餐上齐后，您可在页面下方点击【立即买单】在线支付，或稍候由值班服务员为您送上账单与扫码收银台。")
+                    .intent(CustomerCopilotIntent.CHECKOUT_QUERY.name())
+                    .suggestionChips(List.of("我要评价菜品", "呼叫服务员", "打包剩菜"))
+                    .build();
+        }
+
+        // 6. 就餐后菜品评价反馈 (REVIEW_FEEDBACK)
+        // 例如："我要评价", "评价菜品", "给个好评", "差评", "太咸", "很好吃", "味道好"
+        if (msg.contains("评价") || msg.contains("打分") || msg.contains("好评") || msg.contains("差评")
+                || msg.contains("不好吃") || msg.contains("太咸") || msg.contains("太淡") || msg.contains("很好吃")) {
+            return CustomerCopilotChatResponse.builder()
+                    .reply("感谢您的宝贵用餐反馈！消费结账完成后，您可以在订单列表中为每一道菜打分并留言。系统多智能体将自动提取风味标签（如“咸鲜爽口”、“过咸”），融合14天时间衰减权重更新菜品动态标签，并实时向主厨反馈改良建议！")
+                    .intent(CustomerCopilotIntent.REVIEW_FEEDBACK.name())
+                    .suggestionChips(List.of("推荐招牌菜", "呼叫服务员", "我要买单"))
+                    .build();
+        }
+
+        // 7. 店内呼叫与餐桌服务协助 (SERVICE_ASSISTANCE)
+        // 例如："加水", "餐巾纸", "筷子", "WiFi密码", "打包盒"
+        if (msg.contains("服务员") || msg.contains("呼叫") || msg.contains("倒水") || msg.contains("加水")
+                || msg.contains("纸巾") || msg.contains("餐巾纸") || msg.contains("筷子") || msg.contains("碗")
+                || msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码") || msg.contains("打包") || msg.contains("餐盒")) {
+            String reply;
+            if (msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码")) {
+                reply = "本店无线网络账号为：**ZhiWei_Guest**，密码为：**zhiwei8888**。已同时为您通知服务员，请稍候~";
+            } else if (msg.contains("打包") || msg.contains("餐盒")) {
+                reply = "收到打包需求！已通知值班服务员为您送来环保打包盒与手提餐袋，请稍候~";
+            } else if (msg.contains("纸巾") || msg.contains("餐巾纸")) {
+                reply = "收到！已通知值班服务员为您送来餐巾纸，请稍候~";
+            } else if (msg.contains("筷子") || msg.contains("碗")) {
+                reply = "收到！已通知值班服务员为您增添餐具（筷子/小碗），请稍候~";
+            } else if (msg.contains("水")) {
+                reply = "收到！已通知值班服务员前往您所在的桌位为您斟水，请稍候~";
+            } else {
+                reply = "收到您的需求！已为您呼叫值班服务员，正前往您所在的 " + (request.getTableNumber() != null ? request.getTableNumber() : "当前") + " 桌位，请稍候~";
+            }
+            return CustomerCopilotChatResponse.builder()
+                    .reply(reply)
+                    .intent(CustomerCopilotIntent.SERVICE_ASSISTANCE.name())
+                    .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
+                    .build();
+        }
+
+        // 8. 菜品单品信息/价格咨询 (DISH_INQUIRY)
+        // 例如："五花肉多少钱", "西瓜汁怎么卖", "有水煮鱼吗", "红烧肉有什么配料", "番茄炒蛋热量高吗"
+        if (msg.contains("多少钱") || msg.contains("怎么卖") || msg.contains("有吗") || msg.contains("有没有")
+                || msg.contains("配料") || msg.contains("原料") || msg.contains("热量") || msg.contains("卡路里")) {
+            Dish matched = matchDishFromText(msg, availableDishes, request.getCart());
+            if (matched != null) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("【").append(matched.getName()).append("】单价为 ¥").append(matched.getPrice())
+                        .append("，属于【").append(matched.getCategory() != null ? matched.getCategory() : "特色菜").append("】品类。");
+                if (matched.getTaste() != null) sb.append("口味风格：").append(matched.getTaste()).append("。");
+                if (matched.getCalories() != null) sb.append("热量约 ").append(matched.getCalories()).append(" kcal。");
+                if (matched.getDescription() != null && !matched.getDescription().isEmpty()) {
+                    sb.append("菜品特色：").append(matched.getDescription());
+                }
+                sb.append(" 您可以直接说“来一份").append(matched.getName()).append("”加入购物车！");
+
+                return CustomerCopilotChatResponse.builder()
+                        .reply(sb.toString())
+                        .intent(CustomerCopilotIntent.DISH_INQUIRY.name())
+                        .suggestionChips(List.of("来一份" + matched.getName(), "查看购物车", "推荐其他菜"))
+                        .build();
+            }
+        }
+
+        // 9. 模糊菜名多歧义识别与多轮追问 (CLARIFICATION_NEEDED)
+        // 用户仅说 "来份鸡" / "点个鱼" / "来份肉" / "要份面" 等粗粒度品类
+        CustomerCopilotChatResponse ambiguityCheck = checkAmbiguousDishChoice(msg, availableDishes);
+        if (ambiguityCheck != null) {
+            return ambiguityCheck;
+        }
+
+        // 10. 匹配菜品进行购物车变动 (CART_MUTATION)
         Dish matchedDish = matchDishFromText(msg, availableDishes, request.getCart());
         if (matchedDish != null) {
             // 检查多轮澄清槽位：例如冷饮未指定冰热
@@ -270,41 +434,37 @@ public class AgentB1CustomerCopilotEngine {
                     .build();
         }
 
-        // 4. 菜品推荐咨询 (RECOMMENDATION_QUERY)
+        // 11. 多维菜品推荐咨询 (RECOMMENDATION_QUERY)
+        // 覆盖：不辣、清淡、微辣、麻辣、酸甜、老人、小孩、健身、减脂、高蛋白、素食、海鲜、饮品、主食、招牌等
         if (msg.contains("推荐") || msg.contains("招牌") || msg.contains("特色") || msg.contains("清淡")
-                || msg.contains("不辣") || msg.contains("老人") || msg.contains("小孩") || msg.contains("好吃的")) {
+                || msg.contains("不辣") || msg.contains("微辣") || msg.contains("麻辣") || msg.contains("老人")
+                || msg.contains("小孩") || msg.contains("儿童") || msg.contains("好吃的") || msg.contains("素食")
+                || msg.contains("素菜") || msg.contains("减脂") || msg.contains("低卡") || msg.contains("高蛋白")
+                || msg.contains("海鲜") || msg.contains("主食") || msg.contains("面") || msg.contains("饮品")
+                || msg.contains("饮料") || msg.contains("甜品") || msg.contains("便宜") || msg.contains("性价比")) {
+
+            List<Dish> filtered = filterDishesByQuery(msg, availableDishes);
             List<String> recs = new ArrayList<>();
-            if (availableDishes != null) {
-                for (Dish d : availableDishes) {
-                    if (recs.size() < 3) {
-                        recs.add(d.getName() + " (¥" + d.getPrice() + ")");
-                    }
+            for (Dish d : filtered) {
+                if (recs.size() < 3) {
+                    recs.add(d.getName() + " (¥" + d.getPrice() + ")");
                 }
             }
-            String topRec = (availableDishes != null && !availableDishes.isEmpty()) ? availableDishes.get(0).getName() : "招牌菜";
+            String topRec = !filtered.isEmpty() ? filtered.get(0).getName() : "招牌菜";
+            String dimensionDesc = describeRecommendationDimension(msg);
+
             return CustomerCopilotChatResponse.builder()
-                    .reply("本店热评招牌菜推荐：" + String.join("、", recs) + "。您可以直接告诉我“来一份" + topRec + "”加入购物车哦~")
+                    .reply("为您精选" + dimensionDesc + "推荐：" + String.join("、", recs) + "。您可以直接告诉我“来一份" + topRec + "”加入购物车哦~")
                     .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
-                    .suggestionChips(availableDishes != null ? availableDishes.stream().limit(3).map(d -> "来一份" + d.getName()).toList() : List.of("推荐招牌菜"))
+                    .suggestionChips(filtered.stream().limit(3).map(d -> "来一份" + d.getName()).toList())
                     .build();
         }
 
-        // 5. 越界与无关请求兜底 (OUT_OF_SCOPE_FALLBACK)
-        if (msg.contains("天气") || msg.contains("股票") || msg.contains("写代码") || msg.contains("诗")
-                || msg.contains("你是谁") || msg.contains("飞机") || msg.contains("火车") || msg.contains("机票")
-                || msg.contains("买票") || msg.contains("电影") || msg.contains("游戏") || msg.contains("北京")) {
-            return CustomerCopilotChatResponse.builder()
-                    .reply("抱歉，我是餐厅点餐助手，专注于帮您选菜配餐、增减购物车或呼叫服务员服务。无法协助其他非餐饮需求哦~")
-                    .intent(CustomerCopilotIntent.OUT_OF_SCOPE_FALLBACK.name())
-                    .suggestionChips(List.of("减1份五花肉", "推荐招牌菜", "呼叫服务员", "清空购物车"))
-                    .build();
-        }
-
-        // 6. 默认引导兜底
+        // 12. 默认引导兜底
         return CustomerCopilotChatResponse.builder()
-                .reply("您好！我是您的就餐管家。您可以直接吩咐我点菜、加减菜品份数或提供用餐服务。请问有什么可以帮您？")
+                .reply("您好！我是您的就餐管家。您可以直接吩咐我选菜配餐、加减购物车份数、呼叫服务员或查看订单出餐进度。请问有什么可以帮您？")
                 .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
-                .suggestionChips(List.of("推荐招牌菜", "减1份五花肉", "呼叫服务员"))
+                .suggestionChips(List.of("推荐招牌菜", "减1份五花肉", "查看购物车", "呼叫服务员"))
                 .build();
     }
 
@@ -466,8 +626,178 @@ public class AgentB1CustomerCopilotEngine {
                 || name.contains("奶茶") || name.contains("茶") || cat.contains("饮料") || cat.contains("酒水") || cat.contains("冷饮");
     }
 
+    private CustomerCopilotChatResponse checkAmbiguousDishChoice(String msg, List<Dish> availableDishes) {
+        if (availableDishes == null || availableDishes.isEmpty()) return null;
+        boolean wantsOrder = msg.contains("来") || msg.contains("要") || msg.contains("点") || msg.contains("吃") || msg.contains("一份") || msg.contains("个");
+        if (!wantsOrder) return null;
+
+        List<String> keywords = List.of("鸡", "鱼", "牛肉", "排骨", "面", "饭", "沙拉", "粥");
+        for (String kw : keywords) {
+            // 如果用户消息简短且包含粗粒度关键词，但未精确匹配任一单品
+            if (msg.contains(kw) && msg.length() <= 8) {
+                // 检查是否已有完全匹配的单品
+                boolean exactMatch = availableDishes.stream()
+                        .anyMatch(d -> d.getName() != null && msg.contains(d.getName()));
+                if (exactMatch) continue;
+
+                List<Dish> matches = availableDishes.stream()
+                        .filter(d -> d.getName() != null && d.getName().contains(kw))
+                        .limit(3)
+                        .toList();
+
+                if (matches.size() >= 2) {
+                    List<String> names = matches.stream().map(Dish::getName).toList();
+                    ClarificationContextDTO ctx = ClarificationContextDTO.builder()
+                            .originalQuery(msg)
+                            .pendingIntent(CustomerCopilotIntent.CART_MUTATION.name())
+                            .missingSlot("DISH_CHOICE")
+                            .candidateQuantity(parseQuantity(msg, 1))
+                            .build();
+
+                    return CustomerCopilotChatResponse.builder()
+                            .reply("为您在菜单中找到多道【" + kw + "】相关菜品：" + String.join("、", names) + "，请问您想点哪一道呢？")
+                            .intent(CustomerCopilotIntent.CLARIFICATION_NEEDED.name())
+                            .clarificationOptions(names)
+                            .clarificationContext(ctx)
+                            .suggestionChips(names)
+                            .build();
+                }
+            }
+        }
+        return null;
+    }
+
+    private List<Dish> filterDishesByQuery(String msg, List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+
+        List<Dish> result = new ArrayList<>();
+        if (msg.contains("不辣") || msg.contains("清淡")) {
+            result = dishes.stream()
+                    .filter(d -> (d.getTaste() != null && (d.getTaste().contains("清淡") || d.getTaste().contains("酸甜") || d.getTaste().contains("原味")))
+                            && (d.getTaste() == null || !d.getTaste().contains("辣")))
+                    .toList();
+        } else if (msg.contains("微辣")) {
+            result = dishes.stream()
+                    .filter(d -> d.getTaste() != null && d.getTaste().contains("微辣"))
+                    .toList();
+        } else if (msg.contains("麻辣") || msg.contains("香辣") || msg.contains("重口味")) {
+            result = dishes.stream()
+                    .filter(d -> d.getTaste() != null && (d.getTaste().contains("麻辣") || d.getTaste().contains("香辣") || d.getTaste().contains("辣")))
+                    .toList();
+        } else if (msg.contains("老人") || msg.contains("小孩") || msg.contains("儿童")) {
+            result = dishes.stream()
+                    .filter(d -> (d.getSuitablePeople() != null && (d.getSuitablePeople().contains("儿童") || d.getSuitablePeople().contains("老人") || d.getSuitablePeople().contains("家庭")))
+                            || (d.getCategory() != null && d.getCategory().contains("儿童")))
+                    .toList();
+        } else if (msg.contains("减脂") || msg.contains("低卡")) {
+            result = dishes.stream()
+                    .filter(d -> (d.getCategory() != null && d.getCategory().contains("减脂"))
+                            || (d.getCalories() != null && d.getCalories() <= 350))
+                    .toList();
+        } else if (msg.contains("高蛋白")) {
+            result = dishes.stream()
+                    .filter(d -> (d.getCategory() != null && d.getCategory().contains("高蛋白"))
+                            || (d.getProtein() != null && d.getProtein().doubleValue() >= 30.0))
+                    .toList();
+        } else if (msg.contains("素食") || msg.contains("素菜")) {
+            result = dishes.stream()
+                    .filter(d -> (d.getCategory() != null && d.getCategory().contains("素食"))
+                            || (d.getName() != null && (d.getName().contains("时蔬") || d.getName().contains("西兰花") || d.getName().contains("豆腐"))))
+                    .toList();
+        } else if (msg.contains("饮品") || msg.contains("饮料") || msg.contains("喝") || msg.contains("水")) {
+            result = dishes.stream()
+                    .filter(d -> d.getCategory() != null && (d.getCategory().contains("饮品") || d.getCategory().contains("饮料") || d.getCategory().contains("冷饮")))
+                    .toList();
+        } else if (msg.contains("甜品") || msg.contains("甜点")) {
+            result = dishes.stream()
+                    .filter(d -> d.getCategory() != null && d.getCategory().contains("甜品"))
+                    .toList();
+        } else if (msg.contains("主食") || msg.contains("面") || msg.contains("饭")) {
+            result = dishes.stream()
+                    .filter(d -> d.getCategory() != null && (d.getCategory().contains("面食") || d.getCategory().contains("米饭")))
+                    .toList();
+        }
+
+        if (result.isEmpty()) {
+            // 默认按销量排行推荐热门畅销菜品
+            result = dishes.stream()
+                    .sorted((a, b) -> Integer.compare(b.getSales() != null ? b.getSales() : 0, a.getSales() != null ? a.getSales() : 0))
+                    .toList();
+        }
+
+        return result;
+    }
+
+    private String describeRecommendationDimension(String msg) {
+        if (msg.contains("不辣") || msg.contains("清淡")) return "【清淡不辣】";
+        if (msg.contains("微辣")) return "【微辣鲜香】";
+        if (msg.contains("麻辣") || msg.contains("重口味")) return "【川湘麻辣】";
+        if (msg.contains("老人") || msg.contains("小孩") || msg.contains("儿童")) return "【老少皆宜·营养亲子】";
+        if (msg.contains("减脂") || msg.contains("低卡")) return "【低卡减脂轻食】";
+        if (msg.contains("高蛋白")) return "【高蛋白健身优选】";
+        if (msg.contains("素食") || msg.contains("素菜")) return "【健康素食】";
+        if (msg.contains("饮品") || msg.contains("饮料")) return "【清爽解渴饮品】";
+        if (msg.contains("甜品")) return "【美味餐后甜品】";
+        if (msg.contains("主食") || msg.contains("面") || msg.contains("饭")) return "【饱腹暖胃主食】";
+        return "【热评口碑招牌】";
+    }
+
     private CustomerCopilotChatResponse tryLlmAnalyze(CustomerCopilotChatRequest request, List<Dish> dishes) {
-        // 当模型配置不完整或调用超时，平滑返回 null 进入确定性规则引擎
+        if (aiModelConfig == null || httpClient == null) return null;
+        var config = aiModelConfig.getParse();
+        if (config == null || config.getApiKey() == null || config.getApiKey().trim().isEmpty() || config.getApiKey().contains("placeholder")) {
+            config = aiModelConfig.getScript();
+        }
+        if (config == null || config.getApiKey() == null || config.getApiKey().trim().isEmpty() || config.getApiKey().contains("placeholder")) {
+            return null;
+        }
+
+        try {
+            // 轻量快速模型尝试解析结构化意图（超时保护 1200ms）
+            Map<String, Object> body = new HashMap<>();
+            body.put("model", config.getModel());
+            body.put("messages", List.of(
+                    Map.of("role", "system", "content", "You are an intelligent restaurant customer copilot. Extract user intent into JSON: " +
+                            "{\"intent\":\"CART_MUTATION|CART_QUERY|RECOMMENDATION_QUERY|DISH_INQUIRY|ORDER_STATUS_QUERY|CHECKOUT_QUERY|SERVICE_ASSISTANCE|REVIEW_FEEDBACK|CLARIFICATION_NEEDED|OUT_OF_SCOPE_FALLBACK\"," +
+                            "\"reply\":\"chinese reply\",\"candidateDish\":\"dish name\",\"delta\":0,\"missingSlot\":\"TEMPERATURE|SPICE_LEVEL|DISH_CHOICE\"}"),
+                    Map.of("role", "user", "content", request.getMessage())
+            ));
+            body.put("max_tokens", 300);
+            body.put("temperature", 0.2);
+            body.put("response_format", Map.of("type", "json_object"));
+
+            Request okReq = new Request.Builder()
+                    .url(config.getBaseUrl() + "/chat/completions")
+                    .addHeader("Authorization", "Bearer " + config.getApiKey())
+                    .addHeader("Content-Type", "application/json")
+                    .post(RequestBody.create(objectMapper.writeValueAsString(body), MediaType.parse("application/json")))
+                    .build();
+
+            try (Response response = httpClient.newCall(okReq).execute()) {
+                if (response.isSuccessful() && response.body() != null) {
+                    JsonNode root = objectMapper.readTree(response.body().string());
+                    JsonNode choices = root.path("choices");
+                    if (choices.isArray() && choices.size() > 0) {
+                        String content = choices.get(0).path("message").path("content").asText();
+                        if (!content.isEmpty()) {
+                            JsonNode json = objectMapper.readTree(content);
+                            String intent = json.path("intent").asText();
+                            String reply = json.path("reply").asText();
+                            if (intent != null && !intent.isEmpty() && reply != null && !reply.isEmpty()) {
+                                log.info("[CustomerCopilot-LLM] Resolved intent={}, reply={}", intent, reply);
+                                return CustomerCopilotChatResponse.builder()
+                                        .intent(intent)
+                                        .reply(reply)
+                                        .suggestionChips(List.of("推荐招牌菜", "减1份五花肉", "呼叫服务员"))
+                                        .build();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.debug("[CustomerCopilot-LLM] Fallback to deterministic rules: {}", e.getMessage());
+        }
         return null;
     }
 }

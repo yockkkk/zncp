@@ -1,120 +1,214 @@
-# 智能餐饮推荐系统 · 产品技术白皮书
+# 智味AI（ZhiWei AI）多智能体协同餐饮与自进化推荐系统 · 产品技术白皮书
 
-> **多人口味 + 忌口/过敏 + 疾病三合一智能配餐 AI**  
-> 定位："不是推荐'最好吃'，是推荐'最适合这一桌人'"
-
----
-
-## 一、产品定位
-
-本系统是一套面向线下堂食场景的智能餐饮推荐毕业设计项目。系统针对多人聚餐口味冲突、食品安全风险、服务效率低等痛点，提供标签输入或语音输入两条路径，由 6-Agent AI 管线自动生成兼顾全桌安全与长期偏好的定制配餐方案及服务员口语化推荐话术。
+> **首创餐饮行业“全链路多智能体协同 + 顾客评价驱动动态进化 + 三端多模态 Copilot”架构**  
+> 核心定位：“不仅是全桌千人千面的极致安全配餐，更是具备自我演进能力与全域业务赋能的餐饮智能体中枢”
 
 ---
 
-## 二、双角色 + 三端入口
+## 一、项目愿景与背景痛点
 
-系统支持两类登录角色：
+传统餐饮数字化系统多停留在“扫码点单 + 静态列表展示 + 基础报表统计”的孤岛状态，存在四大行业深层痛点：
+1. **多人口味与安全防线冲突**：聚餐时多人忌口、过敏源（海鲜、坚果等）、基础疾病（高血压、高血糖、痛风）与宗教信仰（清真、素食）交织，人工翻找核对极易出现食品安全纰漏。
+2. **菜品生命周期静态固化**：菜品评价沉淀为死数据，无法实时反哺配餐策略；新口味趋势与差评反馈滞后数月才能被后厨与店主感知。
+3. **多人点餐交互成本极高**：面对十几人聚餐的大规模点餐场景，修改多份菜品、核对菜品分量往往需要在冗长列表中手动翻查，耗时费力。
+4. **管理与一线服务割裂**：服务员对菜品知识与库存不熟练，店主缺乏穿透式的自然语言业务洞察，报表系统复杂难用。
 
-| 角色 | 端入口 | 主要功能 |
-|---|---|---|
-| **店主（OWNER）** | 店主 Web（Vue） | 菜品管理、全局营收看板、推荐溯源 |
-| **服务员（WAITER）** | 服务员 Web（Vue） | 标签面板推荐、历史记录、个人业绩看板 |
-| **服务员（WAITER）** | 服务员微信小程序（语音） | 语音输入 → Agent 0 → 同一 6-Agent 管线 |
-
-三端共用同一后端，微信小程序通过 `wx.login()` 换取 `openid` 后由 JWT 鉴权接入。
+**智味AI（ZhiWei AI）** 针对上述问题构建了**分层多智能体协同生态**：由面向前端交互的 3 端 Copilot 智能助手、多模态全桌推荐流水线、以及基于顾客评价自演进闭环与异常审计的后台智能体群构成，打造从一线服务到后厨决策的端到端自进化餐饮中枢。
 
 ---
 
-## 三、6-Agent 推荐管线架构图
+## 二、三端协同矩阵与角色入口
+
+系统构建了面向顾客、服务员、店主三维角色的立体交互网络：
+
+| 角色 | 交互入口 | 核心能力与承载载体 | 专属 Copilot 智能助手 |
+|---|---|---|---|
+| **顾客（Customer）** | 微信小程序（堂食端） | 扫码入座、多人购物车协同、菜品全维详情、超时催菜、消费评价与标签反馈 | **B1 顾客伴随式 Copilot（全屏悬浮球）**：全业务意图识别、复杂购物车自然语言批处理、菜品答疑、澄清追问与兜底导流 |
+| **服务员（Waiter）** | 微信小程序（语音端）<br/>服务员 Web 控制台 | 现场语音录入、全桌标签极速配餐、实时桌台翻台监控、退菜打折服务、个人绩效溯源 | **B2 服务员作业 Copilot**：支持口语化翻台清台、转台、催菜、退换菜两阶段确认卡片与个人业绩穿透查询 |
+| **店主（Owner）** | PC 响应式决策大屏（Vue 3 + ECharts） | 菜品全维生命周期管理、动态演化标签监控、菜品异常智能审计、财务四金核算看板 | **B3 店主决策 BI Copilot**：自然语言语义解析为 SQL，动态流式生成结构化统计图表与下钻诊断卡片 |
+
+---
+
+## 三、4 层多智能体协同拓扑（Multi-Agent Ecosystem）
+
+系统将原本单向线性的推荐流程，彻底升级为 **4 层共 13 个智能体** 紧密协同的自演进拓扑生态：
 
 ```mermaid
 flowchart TD
-  Input["标签面板输入 / 语音描述"] --> A0
-  A0["Agent 0<br/>语音理解<br/>VoiceUnderstandingService<br/>输入: 语音文本 → 输出: TagInputDTO"] --> A2
-  SceneImg["可选场景图片"] --> A1
-  A1["Agent 1<br/>场景感知<br/>ScenePerceptionService<br/>输入: 场景图片URL → 输出: SceneContextDTO"] --> A2
-  A2["Agent 2<br/>用户画像构建<br/>UserProfileService<br/>输入: TagInputDTO + SceneContextDTO<br/>输出: UserProfileDTO + queryText"] --> A3
-  A3["Agent 3<br/>菜品匹配<br/>DishMatchingService<br/>向量检索 + 安全规则过滤<br/>输出: 过滤后Dish列表"] --> A4
-  A4["Agent 4<br/>智能排序<br/>RecommendationRankingService<br/>LLM重排 + 高毛利加权<br/>输出: RerankResultDTO"] --> A5
-  A5["Agent 5<br/>话术生成<br/>ScriptGenerationService<br/>输出: ScriptResultDTO"]
+  subgraph L1["第一层：一线交互与伴随式 Copilot 群 (Tier 1)"]
+    direction LR
+    B1["Agent B1<br/>顾客伴随式 Copilot<br/>(Miniprogram Floating)"]
+    B2["Agent B2<br/>服务员作业 Copilot<br/>(Voice/Text Frontline)"]
+    B3["Agent B3<br/>店主决策 BI Copilot<br/>(Web Generative BI)"]
+    A0["Agent 0<br/>多模态语音理解<br/>(VoiceUnderstanding)"]
+  end
+
+  subgraph L2["第二层：多人口味实时配餐管线 (Tier 2)"]
+    direction LR
+    A1["Agent 1<br/>场景感知 Agent"] --> A2["Agent 2<br/>画像合成 Agent"]
+    A2 --> A3["Agent 3<br/>向量召回与安全防护"]
+    A3 --> A4["Agent 4<br/>高毛利权重重排"]
+    A4 --> A5["Agent 5<br/>推荐话术生成"]
+  end
+
+  subgraph L3["第三层：评价洞察与标签自演进闭环 (Tier 3)"]
+    direction LR
+    C_Review["顾客消费真实评价"] --> AgentA1["Agent A1<br/>评论语义解析 Agent<br/>(维度提取 & 情感极性)"]
+    AgentA1 --> AgentA2["Agent A2<br/>标签动态演化 Agent<br/>(时间衰减 + 冷启动拦截)"]
+    AgentA2 --> TagDB[("演化标签库 & 菜品动态绑定")]
+  end
+
+  subgraph L4["第四层：异常风控与商业经营智能体 (Tier 4)"]
+    direction LR
+    AgentA3["Agent A3<br/>菜品异常审计 Agent<br/>(差评聚集 & 退菜风控)"]
+    AgentA4["Agent A4<br/>持续优化协调 Agent<br/>(菜品淘汰 & 配方改良建议)"]
+  end
+
+  %% 联动闭环
+  B1 -.->|"加入/修改购物车/下单"| L2
+  A0 -->|"语音转标签 DTO"| A2
+  TagDB ==>|"动态标签实时注水"| A3
+  L3 ==>|"高危预警 & 差评下钻"| AgentA3
+  AgentA3 ==>|"生成整改报告"| B3
+  AgentA4 ==>|"推荐权重动态惩罚"| A4
 ```
 
-标签推荐路径跳过 Agent 0，直接从 Agent 1 开始。
+---
+
+## 四、核心智能体职责与模型矩阵
+
+| 智能体标识 | 智能体名称 | 核心职责 | 输入载荷 | 输出产物 | 驱动引擎 / 模型 |
+|---|---|---|---|---|---|
+| **Agent 0** | 语音理解智能体 | 服务员一线语音极速解析为结构化标签参数 | 微信语音录音流（Base64 / 文本） | `TagInputDTO` (人数/口味/疾病/忌口) | MiMo `mimo-v2.5-pro` |
+| **Agent 1** | 视觉场景感知智能体 | 分析就餐包厢/卡座环境、氛围及商务/家庭属性 | 现场场景快照 URL | `SceneContextDTO` (环境标签/聚餐类型) | MiMo `mimo-v2-omni` (多模态) |
+| **Agent 2** | 画像动态合成智能体 | 融合多人口味偏好、长期历史点餐记忆与当前场景 | `TagInputDTO` + `SceneContextDTO` + 手机号 | `UserProfileDTO` + 向量检索检索词 | 混合画像规则引擎 |
+| **Agent 3** | 向量召回与安全防护 | 1024 维高维向量相似度初筛，执行**四大安全硬隔离** | 检索向量 + 疾病忌口标签 | Top-20 安全无违禁候选菜品集 | DashScope `text-embedding-v3` + Qdrant |
+| **Agent 4** | 收益权衡与智能重排 | 结合顾客偏好契合度与菜品毛利率动态综合调优 | 候选菜品列表 + 画像画像 + 实时毛利率 | `RerankResultDTO` (Top-N 精准推荐单) | MiMo `mimo-v2.5-pro` |
+| **Agent 5** | 场景化话术生成智能体 | 生成服务员直接口述的推介金句与菜品卖点话术 | 推荐菜品组合 + 顾客群体特征 | `ScriptResultDTO` (开场白 + 逐菜话术) | MiMo `mimo-v2.5-pro` |
+| **Agent A1** | 评论情感与维度提取智能体 | 细粒度拆解评价内容，提炼口感、分量、服务等关键特征 | 顾客提交的自然语言评论与星级 | 结构化候选标签集 + 情感极性分值 | MiMo `mimo-v2.5-pro` / NLP 流水线 |
+| **Agent A2** | 标签时序动态演化智能体 | 执行半衰期时间衰减算法，动态调整菜品演化标签热度与绑定 | 候选标签流 + 历史标签分值 + 时间差 | 激活/下沉后的菜品关联动态标签表 | 指数半衰期数值计算引擎 |
+| **Agent A3** | 菜品质量异常审计智能体 | 扫描差评突增、高退菜率菜品，定位异物、变质等安全缺陷 | 差评日志 + 退菜审计流水 | `DishAnomalyVO` (异常等级/证据链/整改方案) | 规则专家系统 + 审计大模型 |
+| **Agent A4** | 持续优化协调智能体 | 闭环驱动推荐管线更新、低分菜品降权与后厨改良排期 | 异常审计报告 + 长期销售数据 | 经营改良策略建议 + 推荐惩罚因子 | 综合决策引擎 |
+| **Agent B1** | 顾客伴随式 Copilot | 小程序全局业务代理，支持整桌点餐自然语言复杂批处理 | 顾客日常提问（文本/语音） + 购物车快照 | 意图识别/批量操作指令/澄清选项/兜底导流 | 深度规则提取器 + MiMo 大模型 |
+| **Agent B2** | 服务员实操作业 Copilot | 移动/Web 端服务员操作自动化，执行清台、催菜、绩效穿透 | 服务员自然语言指令 | 高危动作两阶段确认卡片 / 业务执行结果 | 状态机命令解析器 + 业务执行层 |
+| **Agent B3** | 店主决策 BI Copilot | 经营数据自然语言下钻、Text-to-SQL 实时查询与图表生成 | 店主经营质询自然语言 | `OwnerCopilotChatResponse` + 动态图表卡片 | MiMo `mimo-v2.5-pro` + ECharts 驱动 |
 
 ---
 
-## 四、每个 Agent 的输入/输出/调用模型
+## 五、核心创新机制与闭环算法
 
-| Agent | 服务类 | 输入 | 输出 | 调用模型 |
-|---|---|---|---|---|
-| Agent 0 — 语音理解 | `VoiceUnderstandingService` | 服务员语音转文本（String） | `TagInputDTO` | MiMo mimo-v2.5-pro |
-| Agent 1 — 场景感知 | `ScenePerceptionService` | 场景图片 URL | `SceneContextDTO` | MiMo mimo-v2-omni（多模态） |
-| Agent 2 — 用户画像 | `UserProfileService` | `TagInputDTO` + `SceneContextDTO` | `UserProfileDTO` + queryText | 无外部模型（规则拼接） |
-| Agent 3 — 菜品匹配 | `DishMatchingService` | queryText + `UserProfileDTO` | `List<Dish>` | DashScope text-embedding-v3 + Qdrant |
-| Agent 4 — 智能排序 | `RecommendationRankingService` | `UserProfileDTO` + `List<Dish>` | `RerankResultDTO` | MiMo mimo-v2.5-pro |
-| Agent 5 — 话术生成 | `ScriptGenerationService` | `UserProfileDTO` + 推荐菜品 | `ScriptResultDTO` | MiMo mimo-v2.5-pro |
+### 5.1 顾客评价驱动的标签动态自演化闭环（Dynamic Continuous Evolution）
 
----
+系统打破传统系统评价“沉睡在数据库”的死循环，形成“**消费体验 → 真实评价 → 情感维度解构 → 动态演化衰减 → 菜品自动绑定 → 推荐向量注水 → 顾客更优体验**”的持续增强回路：
 
-## 五、核心业务流
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer as 顾客 (微信小程序)
+    participant B1 as 顾客端 Copilot
+    participant AgentA1 as Agent A1 评论解析
+    participant AgentA2 as Agent A2 标签演化
+    participant MySQL as MySQL / Qdrant
+    participant Owner as 店主端 (Web大屏)
+    participant A3 as Agent 3 推荐检索
 
-### 5.1 标签推荐流程
+    Customer->>B1: 提交就餐评价 (五花肉肥瘦适中，蒜香味很浓，外焦里嫩！)
+    B1->>AgentA1: 触发异步评论解析事件
+    AgentA1->>AgentA1: 提炼标签: ["蒜香浓郁", "外焦里嫩", "肥瘦适中"]，极性: 正向 (+1.0)
+    AgentA1->>AgentA2: 提交待演化标签事件
+    AgentA2->>AgentA2: 执行时间衰减模型计算分值，校验冷启动门槛 (>=3次有效评价)
+    AgentA2->>MySQL: 写入/更新 dynamic_dish_tag 记录
+    AgentA2->>MySQL: 绑定菜品，同步更新 dish.taste 与语义描述
+    AgentA2->>Owner: 实时推送标签变动通知 (店主端看板可见演化标签轨迹)
+    Note over MySQL,A3: 动态标签被自动追加到向量检索 query 与 Prompt 中
+    A3->>Customer: 下一位顾客偏好蒜香时，精准命中该演化标签并优先推荐
+```
 
-1. 服务员在标签面板勾选人数、口味偏好、忌口、过敏源、疾病等标签，可选上传场景图片。
-2. Agent 1（可选）分析场景图片，补充环境信息。
-3. Agent 2 合并标签与场景信息，生成结构化 `UserProfileDTO` 及向量检索文本 `queryText`。
-4. Agent 3 通过 DashScope Embedding 将 queryText 向量化，在 Qdrant 中检索 top-20 候选菜品，再经安全规则过滤。
-5. Agent 4 将候选菜品送入 LLM 重排序，结合毛利率隐形加权。
-6. Agent 5 生成服务员可直接朗读的开场白与每道菜推荐话术。
-7. 推荐结果保存至 `recommendation_record` 表，服务员确认采纳后扣减库存并记录反馈。
+#### 标签演化时间衰减数学公式
+为防止陈旧评价永久影响菜品画像，系统采用**指数时间衰减模型**：
 
-### 5.2 语音推荐流程
+$$S_{new} = S_{old} \times e^{-\lambda \Delta t} + \alpha \cdot \text{SentimentScore}$$
 
-服务员在微信小程序按住录音按钮，语音经微信 RecorderManager 录制并通过 `POST /api/waiter/recommend/voice` 发送给后端 Agent 0。Agent 0 将语音描述解析为与标签面板等价的 `TagInputDTO`，之后走与标签推荐完全相同的 Agent 1-5 管线。
-
-### 5.3 反馈采纳与库存扣减
-
-服务员提交 `POST /api/waiter/feedback/{recordId}`，指定采纳的菜品 ID 与数量。后端更新 `recommendation_feedback` 表、扣减 `dish.stock`，并计算该服务员当次推荐产生的销售额（价格 × 数量），累计进营收看板。
-
-### 5.4 营收统计
-
-- 服务员视图（`GET /api/waiter/revenue`）：显示个人历史推荐次数、采纳率、累计销售额。
-- 店主看板（`GET /api/owner/analytics/overview`）：显示全局总销售额、今日推荐数、在岗服务员人数及服务员销售额排行榜。
-
----
-
-## 六、关键创新点
-
-### 6.1 多人配菜安全过滤（Agent 3 硬规则）
-
-`DishMatchingService.isSafeForAtLeastOne()` 实现以下硬拦截：
-- **清真防线**：整桌任意一人要求清真时，含猪/排骨/大肠/培根/火腿等成分的菜品全部拦截。
-- **过敏源防线**：海鲜过敏者自动屏蔽含鱼/虾/蟹/贝/蚝的菜品（"鱼香"类菜名例外）；花生过敏者屏蔽花生/坚果。
-- **疾病防线**：糖尿病患者屏蔽甜/糖醋/蜜汁/双皮奶/红豆类菜品；痛风患者屏蔽海鲜/内脏/浓汤；高血压患者屏蔽腌腊/炸/麻辣类菜品。
-- **素食防线**：标注素食的顾客，含肉/禽/鱼/蟹等动物性原料的菜品全部拦截。
-
-只要候选菜品对至少一位顾客安全，该菜品才保留进入排序阶段。
-
-### 6.2 长期记忆与口味偏好学习
-
-服务员输入顾客手机号后，系统查询 `recommendation_record` 表中该手机号的历史采纳菜品，通过分析菜品口感特征（酸/甜/麻/辣/嫩等维度）推导出顾客的长期口味偏好，并自动注入当次推荐的 `UserProfileDTO`。
-
-### 6.3 向量检索 + AI 重排两层架构
-
-- **第一层：Qdrant 向量检索**：菜品描述文本通过 DashScope `text-embedding-v3` 生成 1024 维向量存储至 Qdrant，推荐时 queryText 同样 Embedding 后进行语义相似度检索，召回 top-20 候选菜品。
-- **第二层：LLM AI 重排**：Agent 4 调用 MiMo LLM，结合顾客画像、菜品毛利率（`dish.gross_margin` 字段）进行综合重排序，在保证推荐合理性的前提下自然提升高毛利菜品的排名。
+- $\lambda$：时间衰减系数（系统预设 $0.05 \text{ day}^{-1}$，即半衰期约为 14 天）。
+- $\Delta t$：距离上一次标签评分变动的天数差。
+- $\alpha$：单次评价权重系数（结合评价者信誉度与内容详实度动态取值 $0.8 \sim 1.2$）。
+- **冷启动防刷门槛**：标签首次激活需满足在滑动窗口内累计被独立顾客提及 $\ge 3$ 次且净好评得分 $\ge 1.0$，有效杜绝单次恶意刷分或无效噪音词。
 
 ---
 
-## 七、技术选型理由
+### 5.2 3 端 Copilot 全域能力矩阵与澄清兜底机制
 
-| 技术 | 选型理由 |
-|---|---|
-| Spring Boot 3.2.5 / Java 17 | 生态成熟，MyBatis Plus 简化 CRUD，Spring Security + JWT 提供双角色权限隔离 |
-| Vue 3 + Vite + Element Plus | 现代前端框架，SPA 单页应用，响应式看板开发效率高 |
-| 微信小程序 | 服务员无需安装 App，扫码即用，RecorderManager 原生支持语音录制 |
-| MySQL 8 | 菜品、推荐记录、反馈等结构化业务数据存储 |
-| Qdrant | 高性能向量数据库，支持 payload 过滤，适合菜品语义检索场景 |
-| DashScope text-embedding-v3 | 阿里云 1024 维 Embedding 模型，中文语义理解好，按 token 计费低成本 |
-| MiMo LLM (mimo-v2-omni / mimo-v2.5-pro) | 小米 MiMo 平台，mimo-v2-omni 支持多模态场景分析，mimo-v2.5-pro 用于重排序与话术生成 |
-| 阿里云 OSS | 场景图片存储，本地开发可用 mock 地址跳过 |
+3 端 Copilot 绝非玩具式静态问答，而是具备**全功能覆盖、两阶段防误触卡片、槽位补全澄清追问、系统外友好拦截导流**的现代化协同智能体：
+
+```mermaid
+flowchart TD
+  UserIn["用户自然语言提问 / 语音输入"] --> IntentParser{"意图识别与槽位提取"}
+  
+  IntentParser -->|"系统内明确意图 (槽位完整)"| ExecFlow["执行业务动作 / 生成两阶段操作卡片"]
+  IntentParser -->|"系统内意图 (参数模糊 / 缺槽位)"| ClarifyFlow["生成追问话术 + 可选结构化芯片 (Clarification Chips)"]
+  IntentParser -->|"超出系统业务边界 (天气/股票/通用杂谈)"| OutOfScopeFlow["系统边界礼貌拒绝 + 推荐系统核心快捷入口"]
+
+  ClarifyFlow --> UserSelect["用户轻点候选芯片或补充说明"] --> IntentParser
+  ExecFlow --> ResponseCard["返回操作结果 / 动态图表 / 实时状态变更"]
+  OutOfScopeFlow --> QuickActions["提供：查看招牌菜 / 呼叫服务员 / 查排队"]
+```
+
+#### 典型高难度交互场景攻关：
+1. **十余人聚餐复杂购物车批处理（“我要减5份五花肉”）**：
+   - 顾客直接语音输入口语化减量要求，Agent B1 自动解析动作 `REDUCE`、目标菜品 `五花肉`、变动数值 `5`。
+   - 引擎毫秒级比对当前购物车实时数量，执行防御式递减（若当前只有3份则安全移除并友好告知），无缝同步到本地状态与 UI。
+2. **多重同义菜品澄清识别（“来份鸡”）**：
+   - 当用户指令同时匹配 `辣子鸡`、`口水鸡`、`小鸡炖蘑菇` 时，Copilot 不盲目下单，而是触发 `CLARIFICATION_NEEDED`，并动态下发选项按钮，顾客一键即可确认。
+3. **服务员高危操作安全护栏（“退掉3号桌的波士顿龙虾”）**：
+   - 服务员端 Agent B2 识别涉及退菜退款等财产损益动作时，生成带有金额提示的两阶段二次确认卡片，点击确认后方调用 `OrderService.refund()`。
+4. **店主端自由多维经营质询（“分析上周毛利前5的菜，对比上个月”）**：
+   - Agent B3 解析时间区间与分析维度，动态生成合规 SQL 聚合执行，向大屏前端流式返回包含趋势对比折线图、贡献率饼图的复合 Generative Widget。
+
+---
+
+### 5.3 多人配餐安全防线硬隔离（Hard Safety Invariants）
+
+系统在推荐管线（Agent 3）中内置工业级食品安全规则引擎，实行**一票否决制**：
+- **清真（Halal）防线**：全桌任意一人勾选“清真”，含猪肉、排骨、大肠、培根、猪油制品等成分的菜品全量强行拦截。
+- **重度过敏源防线**：海鲜过敏者自动屏蔽含鱼、虾、蟹、贝、生蚝等菜品（“鱼香”类传统调味除外）；坚果/花生过敏者屏蔽含花生油、碎坚果点缀菜品。
+- **三高/痛风慢性病防线**：糖尿病患者屏蔽糖醋、拔丝、高糖甜点饮品；痛风患者屏蔽高嘌呤海鲜浓汤、内脏类卤味；高血压患者屏蔽重盐腊味与强油炸品。
+- **素食防线**：全量拦截一切动物源性蛋白质成分。
+
+---
+
+### 5.4 财务核算一致性不变量（Financial Consistency Invariants）
+
+系统所有订单结算与营收看板严格遵循不可篡改的记账恒等式：
+
+$$\text{Gross Sales (总销售额)} = \text{Net Revenue (净营收)} + \text{Abnormal Loss (异常损失/退款)}$$
+
+- 实时入账校验规则：基准流水验证 $¥4,800.00 = ¥4,623.00 + ¥177.00$。
+- 退菜流水独立入账并打上责任人与原因标签，自动供 Agent A3 进行质量反向审计。
+
+---
+
+## 六、技术栈与工程化架构
+
+| 架构层级 | 技术选型 | 版本要求 | 选型技术考量 |
+|---|---|---|---|
+| **后端开发框架** | Spring Boot | 3.2.5 (Java 17) | 现代企业级框架，原生虚拟线程友好，高并发订单流处理稳定 |
+| **持久层与安全** | MyBatis Plus / Spring Security | 3.5.5 / 6.x | 极简高效 CRUD 操作，标准 JWT 无状态双角色权限隔离 |
+| **关系型数据库** | MySQL | 8.0+ | ACID 严苛事务支持，高精度 DECIMAL(10,2) 财务金额保障 |
+| **向量数据库** | Qdrant | 1.7+ | 纳秒级高性能向量检索，原生支持多条件 Payload 标量联合过滤 |
+| **大模型生态** | 小米 MiMo / 阿里 DashScope | mimo-v2.5-pro / omni / text-embedding-v3 | 顶尖多模态环境感知、高精度中文语义向量、超低延时推理重排 |
+| **前端 Web 端** | Vue 3 + Vite + Element Plus + Pinia | 3.4+ / 5.x | 响应式 SPA 单页应用，店主大屏 ECharts 60fps 丝滑渲染 |
+| **移动微信端** | 微信小程序原生框架 | 基础库 3.x+ | 原生性能极佳，深度集成 RecorderManager 语音与悬浮动效系统 |
+| **CI/CD 与质量体系** | GitHub Actions / Maven / Jest | Actions v4 / JUnit 5 | 全自动三端代码门禁、MySQL 容器化端到端集成测试、0-Warning 策略 |
+
+---
+
+## 七、文档导航与工程索引
+
+本工程所有技术细节与研发规范已归档于 `docs/` 目录，便于团队协作与二次开发：
+
+- [系统架构总览 (docs/architecture.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/architecture.md)：包含四层 Agent 拓扑、端到端时序图、状态机与 ER 实体关系。
+- [多智能体协同系统详解 (docs/multi-agent-system.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/multi-agent-system.md)：深入阐述 13 个 Agent 的协同契约、时序衰减公式与演化触发机制。
+- [三端 Copilot 智能助手体系 (docs/copilot-system.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/copilot-system.md)：覆盖顾客、服务员、店主三端的意图矩阵、槽位规范、澄清逻辑与兜底策略。
+- [接口规范与契约参考 (docs/api.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/api.md)：囊括 10 大核心业务模块的全部 RESTful / WebSocket 接口参数与错误码定义。
+- [开发规范与本地环境搭建 (docs/dev-guide.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/dev-guide.md)：开发调试指南、CI 门禁规范与三端测试执行步骤。
+- [生产环境部署与运维手册 (docs/deployment.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/deployment.md)：Nginx 配置反代、MySQL 迁移脚本及容器化部署说明。

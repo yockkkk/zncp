@@ -31,6 +31,8 @@ class AgentB1CustomerCopilotEngineTest {
         pork.setId(102L);
         pork.setName("精品五花肉");
         pork.setPrice(new BigDecimal("32.00"));
+        pork.setTaste("微甜咸香");
+        pork.setCalories(450);
 
         Dish tea = new Dish();
         tea.setId(103L);
@@ -38,7 +40,19 @@ class AgentB1CustomerCopilotEngineTest {
         tea.setPrice(new BigDecimal("15.00"));
         tea.setCategory("冷饮");
 
-        mockDishes = List.of(pork, tea);
+        Dish chicken1 = new Dish();
+        chicken1.setId(104L);
+        chicken1.setName("宫保鸡丁");
+        chicken1.setPrice(new BigDecimal("22.00"));
+        chicken1.setTaste("微辣");
+
+        Dish chicken2 = new Dish();
+        chicken2.setId(105L);
+        chicken2.setName("辣子鸡");
+        chicken2.setPrice(new BigDecimal("38.00"));
+        chicken2.setTaste("麻辣");
+
+        mockDishes = List.of(pork, tea, chicken1, chicken2);
     }
 
     @Test
@@ -136,5 +150,142 @@ class AgentB1CustomerCopilotEngineTest {
         assertEquals("TEMPERATURE", response.getClarificationContext().getMissingSlot());
         assertNotNull(response.getClarificationOptions());
         assertTrue(response.getClarificationOptions().contains("正常冰") || response.getClarificationOptions().contains("去冰"));
+    }
+
+    @Test
+    @DisplayName("购物车状态查询：查看购物车明细与总价 -> CART_QUERY")
+    void testCartQuery() {
+        CustomerCartItemDTO cartItem = CustomerCartItemDTO.builder()
+                .dishId(102L)
+                .name("精品五花肉")
+                .price(new BigDecimal("32.00"))
+                .quantity(2)
+                .build();
+
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_005")
+                .message("查看我的购物车明细，现在一共多少钱")
+                .cart(List.of(cartItem))
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_QUERY.name(), response.getIntent());
+        assertTrue(response.getReply().contains("精品五花肉"));
+        assertTrue(response.getReply().contains("64.00"));
+    }
+
+    @Test
+    @DisplayName("单品信息与价格咨询：五花肉多少钱一盘 -> DISH_INQUIRY")
+    void testDishInquiry() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_006")
+                .message("精品五花肉多少钱一盘，热量高吗")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.DISH_INQUIRY.name(), response.getIntent());
+        assertTrue(response.getReply().contains("精品五花肉"));
+        assertTrue(response.getReply().contains("32.00"));
+        assertTrue(response.getReply().contains("450"));
+    }
+
+    @Test
+    @DisplayName("后厨出餐制作进度查询：菜做好了吗催一下 -> ORDER_STATUS_QUERY")
+    void testOrderStatusQuery() {
+        CustomerOrderItemDTO kitchenItem = new CustomerOrderItemDTO();
+        kitchenItem.setDishId(102L);
+        kitchenItem.setName("精品五花肉");
+        kitchenItem.setQuantity(1);
+
+        WaiterOrderDTO order = new WaiterOrderDTO();
+        order.setId(999L);
+        order.setStatus("CONFIRMED");
+        order.setItems(List.of(kitchenItem));
+
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_007")
+                .tableNumber("A01")
+                .message("催一下菜，后厨做好了吗？快点上菜")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, List.of(order));
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.ORDER_STATUS_QUERY.name(), response.getIntent());
+        assertTrue(response.getReply().contains("A01"));
+        assertTrue(response.getReply().contains("后厨制作中"));
+    }
+
+    @Test
+    @DisplayName("结账买单意图：我要买单 -> CHECKOUT_QUERY")
+    void testCheckoutQuery() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_008")
+                .message("我们吃好了，我要买单结账")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CHECKOUT_QUERY.name(), response.getIntent());
+        assertTrue(response.getReply().contains("买单") || response.getReply().contains("结算"));
+    }
+
+    @Test
+    @DisplayName("店内服务呼叫：请帮我们加水拿纸巾 -> SERVICE_ASSISTANCE")
+    void testServiceAssistance() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_009")
+                .tableNumber("A03")
+                .message("服务员，麻烦加水并拿几张纸巾")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.SERVICE_ASSISTANCE.name(), response.getIntent());
+        assertTrue(response.getReply().contains("服务员") || response.getReply().contains("纸巾"));
+    }
+
+    @Test
+    @DisplayName("顾客用餐评价意图：我要评价菜品 -> REVIEW_FEEDBACK")
+    void testReviewFeedback() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_010")
+                .message("菜品味道很好吃，我要评价")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.REVIEW_FEEDBACK.name(), response.getIntent());
+        assertTrue(response.getReply().contains("反馈") || response.getReply().contains("评价"));
+    }
+
+    @Test
+    @DisplayName("模糊粗粒度菜品歧义：来份鸡 -> 触发多轮澄清 CLARIFICATION_NEEDED 并在选项中提供宫保鸡丁与辣子鸡")
+    void testAmbiguousDishChoiceClarification() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_011")
+                .message("来份鸡")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CLARIFICATION_NEEDED.name(), response.getIntent());
+        assertEquals("DISH_CHOICE", response.getClarificationContext().getMissingSlot());
+        assertTrue(response.getClarificationOptions().contains("宫保鸡丁"));
+        assertTrue(response.getClarificationOptions().contains("辣子鸡"));
     }
 }

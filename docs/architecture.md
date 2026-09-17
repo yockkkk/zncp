@@ -1,107 +1,111 @@
-# 智能餐饮推荐系统 · 架构与技术方案
+# 智味AI · 架构设计与技术方案白皮书
 
 ---
 
-## 图一：三端全景拓扑图
+## 1. 系统全景拓扑图
 
 ```mermaid
-flowchart LR
-  subgraph 客户端接入层
-    OwnerWeb[店主 Web<br/>Vue 3 + Vite<br/>菜品知识库 / 数字化营收看板]
-    WaiterWeb[服务员 Web<br/>Vue 3 + Vite<br/>点单中心 / 餐桌全景监控 / 5-Agent推荐]
-    WaiterMini[服务员小程序<br/>微信原生<br/>移动接单 / 结账清台提醒 / 业绩统计]
-    CustomerMini[顾客就餐小程序<br/>微信原生<br/>扫码入桌 / 语音偏好 / 智能点单 / 自助结账]
+flowchart TD
+  subgraph Client_Access_Layer["客户端接入层（三端四端点）"]
+    CustomerMini["顾客微信小程序<br/>• 扫码开台与语音偏好<br/>• 智能购物车与两阶段卡片<br/>• Customer Copilot 专属管家<br/>• 自助结账与餐后风味评价"]
+    WaiterMini["服务员微信小程序<br/>• 移动接单与送餐流转<br/>• 脏台清理与催单处理<br/>• Waiter Copilot 智能调度助手"]
+    WaiterWeb["服务员工作台 Web<br/>• 餐桌全景高亮脉冲监控<br/>• 退菜审核与异常清台审批"]
+    OwnerWeb["店主数字化决策 Web<br/>• 数字化营收对账与损失追溯<br/>• 菜品动态标签演化画像与词云<br/>• Owner BI Copilot 经营决策大脑"]
   end
 
-  subgraph 后端核心服务
-    Spring[Spring Boot 3.2.5 (Java 17)<br/>• 6-Agent 推荐管线调度引擎<br/>• 餐桌-会话-订单生命周期状态机<br/>• 动态强一致性保真与自愈引擎<br/>• WebSocket STOMP 事件推送]
-    MySQL[(MySQL 8<br/>• store_table 餐桌<br/>• dining_session 就餐会话<br/>• waiter_notification_event 点单事件<br/>• dish 菜品 / record 推荐记录)]
-    Qdrant[(Qdrant 向量数据库<br/>1024 维菜品语义向量)]
+  subgraph Service_Core_Layer["后端核心服务层 (Spring Boot 3.2.5 + Java 17)"]
+    Gateway["Spring Security + JWT 鉴权 / RBAC 权限隔离"]
+    CopilotHub["三端 Copilot 智能中枢<br/>• Agent B1 顾客管家 (意图/槽位/后厨防卫)<br/>• Agent B2 服务员调度 (换桌/催单/清台)<br/>• Agent B3 店主BI (6个零SQL工具/生成式UI)"]
+    MultiAgentEngine["推荐决策多智能体管线<br/>• Agent 0: 语音理解与标签抽取<br/>• Agent 1: 视觉多模态场景感知<br/>• Agent 2: 向量知识库召回<br/>• Agent 3: 毛利加权与重排序<br/>• Agent 4: 个性化营销话术生成"]
+    EvolutionEngine["闭环动态演化智能体管线<br/>• Agent A1: 评价降噪与意图过滤<br/>• Agent A2: 规范标签本体归一抽取<br/>• Agent A3: 14天半衰期动态画像演化<br/>• Agent A4: 主厨配方调优与异常预警"]
+    StateMachine["餐桌-会话-订单生命周期强一致性状态机"]
+    WsHub["WebSocket STOMP 实时事件总线 (/ws/waiter)"]
   end
 
-  subgraph 外部 AI 与开放平台
-    SenseVoice[DashScope SenseVoice<br/>毫秒级语音转写识别]
-    VLMax[DashScope Qwen-VL-Max<br/>视觉多模态场景理解]
-    Embed[DashScope text-embedding-v3<br/>1024 维菜品语义 Embedding]
-    DeepSeek[DeepSeek LLM<br/>高毛利加权重排序 & AI 话术生成]
-    OSS[阿里云 OSS<br/>场景图片与多媒体存储]
-    WX[微信开放平台 API<br/>jscode2session / 小程序菊花码]
+  subgraph Persistence_Layer["持久化与基础设施"]
+    MySQL[("MySQL 8.0 关系数据库<br/>• 餐桌/会话/订单/菜品<br/>• 动态标签/评价/主厨预警/异常日志")]
+    Qdrant[("Qdrant 向量数据库<br/>1024维菜品语义向量库")]
   end
 
-  OwnerWeb -- JWT REST /api --> Spring
-  WaiterWeb -- JWT REST /api --> Spring
-  WaiterMini -- WebSocket STOMP /ws/waiter --> Spring
-  WaiterMini -- JWT REST /api --> Spring
-  CustomerMini -- REST /api --> Spring
-  CustomerMini -- wx.login --> WX
-  WX -- openid --> Spring
-  Spring --- MySQL
-  Spring --- Qdrant
-  Spring -- 语音识别 --> SenseVoice
-  Spring -- 视觉感知 --> VLMax
-  Spring -- 菜品检索 --> Embed
-  Spring -- 重排与话术 --> DeepSeek
-  Spring -- 场景存储 --> OSS
+  subgraph External_AI_Services["外部大模型与基础设施"]
+    DashScope["阿里百炼平台<br/>• SenseVoice 语音转写<br/>• Qwen-VL-Max 视觉场景感知<br/>• text-embedding-v3 向量编码<br/>• Qwen-Flash 槽位解析"]
+    DeepSeek["DeepSeek LLM<br/>• DeepSeek-Chat 高速排序<br/>• DeepSeek-V4-Pro 深度推理与话术"]
+    WeChatAPI["微信开放平台 API<br/>jscode2session / 小程序码"]
+  end
+
+  CustomerMini -- "REST /api + WebSocket" --> Gateway
+  WaiterMini -- "REST /api + STOMP" --> Gateway
+  WaiterWeb -- "REST /api + STOMP" --> Gateway
+  OwnerWeb -- "REST /api" --> Gateway
+
+  Gateway --> CopilotHub
+  Gateway --> MultiAgentEngine
+  Gateway --> EvolutionEngine
+  Gateway --> StateMachine
+
+  CopilotHub --> MySQL
+  CopilotHub --> WsHub
+  MultiAgentEngine --> Qdrant
+  MultiAgentEngine --> DashScope
+  MultiAgentEngine --> DeepSeek
+  EvolutionEngine --> MySQL
+  EvolutionEngine --> Qdrant
+  StateMachine --> MySQL
+  StateMachine --> WsHub
 ```
 
 ---
 
-## 图二：餐桌-会话-订单生命周期强一致性与结账清台闭环时序图
+## 2. 闭环协同机制：就餐-评价-动态演化-主厨调优
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor 顾客 as 顾客 (小程序)
-  participant 后端 as Spring Boot 核心引擎
-  participant 数据库 as MySQL 持久化
-  actor 服务员 as 服务员 (小程序/Web)
+  actor 顾客 as 顾客 (Customer Mini)
+  participant 后端 as Spring Boot 核心服务
+  participant 数据库 as MySQL 8.0
+  participant 向量库 as Qdrant 向量库
+  actor 服务员 as 服务员 (Waiter Mini/Web)
+  actor 店主 as 店主 (Owner Web)
 
-  Note over 顾客,服务员: 1. 扫码入座与点单即占用
-  顾客->>后端: POST /api/customer/session/bind (扫码入座)
-  后端->>数据库: 创建 session (ACTIVE), store_table status=1 (OCCUPIED)
-  顾客->>后端: POST /order/submit (提交点单)
-  后端->>数据库: 强制确保 table status=1, 插入 order (PENDING)
+  Note over 顾客,服务员: 阶段 1：扫码开台与智能点餐
+  顾客->>后端: 扫码入座建立就餐会话
+  后端->>数据库: 确立餐桌状态=1(OCCUPIED)
+  顾客->>后端: 吩咐 Copilot：“来一份招牌菜，加2份五花肉”
+  后端-->>顾客: 生成两阶段 Action Preview Card（含数量/单价/差价）
+  顾客->>后端: 点击确认，提交订单 (PENDING)
   后端-->>服务员: WebSocket 广播 CUSTOMER_ORDER
 
-  Note over 顾客,服务员: 2. 后厨接单与出餐就餐
-  服务员->>后端: PUT /orders/{id}/status (CONFIRMED) -> 制作中
-  服务员->>后端: PUT /orders/{id}/status (SERVED) -> 就餐中 · 菜品已上齐
-  后端->>数据库: 更新订单为 SERVED (所有菜齐，就餐中)
+  Note over 服务员,顾客: 阶段 2：后厨出餐与在线结账
+  服务员->>后端: 订单接单流转为 CONFIRMED -> SERVED
+  顾客->>后端: 在线买单结账 (session=PAID, table=2 待清理)
+  后端-->>服务员: 广播 TABLE_DIRTY，服务员完成清台 (table=0 空闲)
 
-  Note over 顾客,服务员: 3. 在线结账与待清提醒 (物理持久化)
-  顾客->>后端: POST /checkout (在线买单)
-  Note over 后端: 校验所有批次菜品已全部 SERVED
-  后端->>数据库: session 设为 PAID, table 设为 2 (DIRTY, 待清理), 严格保留 currentSessionId
-  后端-->>服务员: WebSocket 广播 TABLE_DIRTY (振动 + Toast 提醒)
-  Note over 服务员: 服务员工作台常驻高亮展示【完成清台】按钮
-
-  Note over 顾客,服务员: 4. 服务员清台与桌台释放闭环
-  服务员->>后端: POST /waiter/tables/{id}/clean (点击【完成清台】)
-  后端->>数据库: 关联订单确立为 COMPLETED (已完成 · 结账离店)
-  后端->>数据库: session 设为 COMPLETED, table 设为 0 (IDLE, 空闲), currentSessionId 置空
-  后端-->>服务员: 桌台恢复空闲，可接待下一桌新客
+  Note over 顾客,店主: 阶段 3：就餐评价与多智能体闭环演化
+  顾客->>后端: POST /api/customer/reviews 提交菜品评价
+  Note over 后端: Agent A1 评价降噪（过滤SPAM/纯服务抱怨，提取纯菜品评价）
+  Note over 后端: Agent A2 标签标准化本体对齐（抽取口味/口感/辣度，计算置信度）
+  Note over 后端: Agent A3 14天指数半衰期衰减加权计算
+  alt 菜品累计有效评价 >= 3条 (进入成熟期)
+    后端->>数据库: 动态覆写更新 dish.tags 动态风味标签
+    后端->>向量库: 同步重新生成 1024 维 Embedding 并写入 Qdrant
+  else 评价数 < 3条 (冷启动保护期)
+    后端->>数据库: 状态保持 ACCUMULATING，绝不静默覆写防止冷启动中毒
+  end
+  Note over 后端: Agent A4 异常监测（负向激增/评分骤降/口味漂移）
+  opt 触发异常阈值
+    后端->>数据库: 记录 dish_anomaly_log 并生成专家调优改良建议
+    后端-->>店主: 推送异常预警横幅与主厨对策
+  end
+  店主->>后端: 在 Owner Copilot 询问：“分析这两天菜品新增的评论与主厨改良建议”
+  后端-->>店主: 呈现动态标签词云与主厨调优对策卡片
 ```
 
 ---
 
-## 图三：订单生命周期五态流转状态机
+## 3. 餐桌-订单生命周期强一致性状态机
 
-```mermaid
-stateDiagram-v2
-  [*] --> PENDING: 顾客提交点单 (硬性锁定餐桌 status=1 OCCUPIED)
-  PENDING --> CONFIRMED: 服务员工作台接单 (后厨烹饪制作中)
-  PENDING --> CANCELLED: 取消订单
-  CONFIRMED --> SERVED: 服务员送餐完毕 (就餐中 · 菜品已上齐)
-  CONFIRMED --> CANCELLED: 取消订单 (自动回补菜品库存)
-  SERVED --> COMPLETED: 顾客买单且服务员清台 (已完成 · 结账离店)
-  CANCELLED --> [*]
-  COMPLETED --> [*]
-```
-
----
-
-## 图四：餐桌状态机与强一致性自愈机制
-
+### 3.1 餐桌三态流转与自愈机制
 ```mermaid
 stateDiagram-v2
   state "0: IDLE (空闲)" as IDLE
@@ -109,82 +113,111 @@ stateDiagram-v2
   state "2: DIRTY (待清理)" as DIRTY
 
   [*] --> IDLE
-  IDLE --> OCCUPIED: 顾客扫码入座 / 点单提交 (点单即占用)
-  OCCUPIED --> DIRTY: 顾客在线买单结账 (保留当前会话引用)
-  OCCUPIED --> IDLE: 服务员一键重置 / 异常清台
-  DIRTY --> IDLE: 服务员点击【完成清台】 (流转订单为 COMPLETED, 释放桌台)
+  IDLE --> OCCUPIED: 顾客扫码入座 / 提交点单 (强制点单即占用)
+  OCCUPIED --> DIRTY: 顾客结账买单 (物理持久化，严格保留会话引用)
+  OCCUPIED --> IDLE: 服务员异常清台审批 (追溯跑单损失)
+  DIRTY --> IDLE: 服务员点击【完成清台】 (流转订单为 COMPLETED，释放桌台)
 
   note right of OCCUPIED
-    动态强一致性与自愈：
-    查询桌台时若存在未结订单或活跃会话，
-    系统强制返回 OCCUPIED 并自愈回写数据库，
-    彻底根除状态倒挂。
+    动态强一致性自愈守卫：
+    查询餐桌时若存在未结订单或活跃就餐会话，
+    系统自动自愈回写数据库为 1(OCCUPIED)，
+    彻底杜绝状态倒挂。
   end note
+```
+
+### 3.2 订单五态流转状态机
+```mermaid
+stateDiagram-v2
+  [*] --> PENDING: 顾客提交点单 (硬性锁定餐桌占用)
+  PENDING --> CONFIRMED: 服务员接单确认 (后厨烹饪制作中)
+  PENDING --> CANCELLED: 取消订单
+  CONFIRMED --> SERVED: 服务员送餐完毕 (菜品已上齐)
+  CONFIRMED --> CANCELLED: 退菜审批同意 (自动回补菜品库存)
+  SERVED --> COMPLETED: 顾客买单且服务员清台 (完成离店)
+  CANCELLED --> [*]
+  COMPLETED --> [*]
 ```
 
 ---
 
-## 图五：实体关系模型 (ER Diagram)
+## 4. 实体关系模型 (ER Diagram)
 
 ```mermaid
 erDiagram
-  store ||--o{ store_table : "owns"
-  store ||--o{ dish : "manages"
-  store ||--o{ sys_user : "employs"
+  store ||--o{ store_table : "拥有餐桌"
+  store ||--o{ dish : "管理菜品"
+  store ||--o{ sys_user : "管理员工"
+  store ||--o{ abnormal_table_clear_log : "审计记录"
   
-  store_table ||--o{ dining_session : "hosts"
-  dining_session ||--o{ dining_session_member : "includes"
-  dining_session ||--o{ waiter_notification_event : "places"
+  store_table ||--o{ dining_session : "承载会话"
+  dining_session ||--o{ dining_session_member : "包含成员"
+  dining_session ||--o{ waiter_notification_event : "产生订单"
+  dining_session ||--o{ dish_review : "发表评价"
   
-  recommendation_record ||--o{ recommendation_feedback : "generates"
-  dish ||--o{ recommendation_feedback : "evaluates"
-  sys_user ||--o{ waiter_notification_event : "handles"
-  sys_user ||--o{ recommendation_feedback : "serves"
+  dish ||--o{ dish_tag_evolution : "演化动态标签"
+  dish ||--o{ dish_review : "接收顾客评价"
+  dish ||--o{ dish_anomaly_log : "触发改良建议"
+  
+  dish_tag ||--o{ dish_review_tag : "规范映射"
+  dish_review ||--o{ dish_review_tag : "抽取关联"
 
   store_table {
     bigint id PK
     bigint store_id FK
-    varchar table_number
-    tinyint status "0=IDLE, 1=OCCUPIED, 2=DIRTY"
-    varchar current_session_id
-    varchar qr_code_url
-  }
-
-  dining_session {
-    varchar id PK "sessionId"
-    bigint store_id FK
-    bigint table_id FK
-    varchar status "ACTIVE, PAID, COMPLETED, ABNORMAL_CLEARED"
-    text accumulated_tags_json
-    tinyint is_recommendation_ready
-    bigint recommendation_record_id
-  }
-
-  waiter_notification_event {
-    bigint id PK "orderId"
-    bigint store_id FK
-    varchar event_type "CUSTOMER_ORDER, TABLE_DIRTY"
-    varchar status "PENDING, CONFIRMED, SERVED, COMPLETED, CANCELLED"
-    bigint waiter_id FK
-    varchar session_id FK
-    text payload_json
-  }
-
-  recommendation_feedback {
-    bigint id PK
-    bigint record_id FK
-    bigint waiter_id FK
-    bigint adopted_dish_id FK
-    int quantity
-    varchar status "PENDING, CONFIRMED, SERVED, COMPLETED, CANCELLED"
+    varchar table_number "桌号(A01等)"
+    tinyint status "0=空闲, 1=就餐中, 2=待清理"
+    varchar current_session_id "当前就餐会话"
   }
 
   dish {
     bigint id PK
-    varchar name
-    decimal price
-    int stock
-    tinyint status "1=active, 0=inactive"
+    varchar name "菜品名称"
+    decimal price "单价"
     decimal gross_margin "毛利率"
+    varchar tags "静态+动态演化标签"
+    int sales "累计销量"
+    int stock "实时库存"
+  }
+
+  dish_review {
+    bigint id PK
+    varchar session_id FK
+    bigint dish_id FK
+    tinyint rating "1-5星评分"
+    text content "原始评价"
+    text cleaned_content "Agent A1去噪纯化评价"
+    varchar audit_status "PENDING/APPROVED/REJECTED"
+    varchar feedback_type "CULINARY/SERVICE/ENVIRONMENT/SPAM"
+  }
+
+  dish_tag_evolution {
+    bigint id PK
+    bigint dish_id FK
+    bigint tag_id FK
+    varchar tag_name "规范标签快照"
+    tinyint polarity "1正向, -1负向"
+    decimal decayed_weight "14天半衰期衰减综合权重"
+    int raw_count "历史累计提及数"
+    int recent_7d_count "近7天提及数"
+  }
+
+  dish_anomaly_log {
+    bigint id PK
+    bigint store_id FK
+    bigint dish_id FK
+    varchar anomaly_type "NEGATIVE_SURGE/RATING_PLUNGE/TASTE_DRIFT"
+    varchar severity "LOW/MEDIUM/HIGH/CRITICAL"
+    text chef_recommendation "主厨调优改良建议"
+    varchar status "UNRESOLVED/RESOLVED/IGNORED"
+  }
+
+  abnormal_table_clear_log {
+    bigint id PK
+    bigint store_id FK
+    bigint table_id FK
+    decimal unpaid_amount "关联未结账损失金额"
+    varchar reason "逃单跑单/换桌未结"
+    text order_summary "未付点餐明细"
   }
 ```

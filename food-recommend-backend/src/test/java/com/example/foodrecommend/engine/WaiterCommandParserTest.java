@@ -85,4 +85,52 @@ class WaiterCommandParserTest {
         assertEquals("QUERY_TABLES", cmd.getIntent());
         assertEquals(1, cmd.getTargetStatus());
     }
+
+    @Test
+    @DisplayName("解析清洁完成清台指令：A02完成清台 -> CLEAN_TABLE")
+    void testParseCleanTable() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "A02完成清台");
+        assertEquals("CLEAN_TABLE", cmd.getIntent());
+        assertEquals(2L, cmd.getTableId());
+        assertEquals("A02", cmd.getTableNumber());
+    }
+
+    @Test
+    @DisplayName("解析单桌详情洞察指令：查看3号桌状态 -> QUERY_TABLE_DETAIL")
+    void testParseQueryTableDetail() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "查看3号桌状态");
+        assertEquals("QUERY_TABLE_DETAIL", cmd.getIntent());
+        assertEquals(3L, cmd.getTableId());
+        assertEquals("A03", cmd.getTableNumber());
+    }
+
+    @Test
+    @DisplayName("解析出餐订单列表查询：查看所有待制作订单 -> QUERY_ORDERS")
+    void testParseQueryOrders() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "查看所有待制作订单");
+        assertEquals("QUERY_ORDERS", cmd.getIntent());
+    }
+
+    @Test
+    @DisplayName("解析服务员业绩查询：查看我的出餐业绩 -> QUERY_PERFORMANCE")
+    void testParseQueryPerformance() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "查看我的出餐业绩");
+        assertEquals("QUERY_PERFORMANCE", cmd.getIntent());
+    }
+
+    @Test
+    @DisplayName("模糊指令多轮追问：换桌未指定桌号 -> CLARIFICATION_NEEDED")
+    void testParseClarificationNeeded() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "帮我换桌");
+        assertEquals("CLARIFICATION_NEEDED", cmd.getIntent());
+        assertNotNull(cmd.getClarifyPrompt());
+        assertTrue(cmd.getClarifyPrompt().contains("未能识别完整的换桌桌号"));
+    }
+
+    @Test
+    @DisplayName("越界与越权指令拦截：修改菜品价格 -> OUT_OF_SCOPE_FALLBACK")
+    void testParseOutOfScopeFallback() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "帮我修改菜品价格");
+        assertEquals("OUT_OF_SCOPE_FALLBACK", cmd.getIntent());
+    }
 }

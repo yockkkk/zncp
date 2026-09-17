@@ -194,13 +194,137 @@ public class WaiterCopilotServiceImpl implements WaiterCopilotService {
                         .build();
             }
 
+            case "CLEAN_TABLE": {
+                if (parsed.getTableId() == null) {
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("CLEAN_TABLE")
+                            .executed(false)
+                            .actionType("NONE")
+                            .reply("未能识别需要清台的具体桌号，请说明如：'A01完成清台' 或 '清理3号桌'。")
+                            .suggestions(List.of("A01完成清台", "查看所有待清台桌位"))
+                            .build();
+                }
+                tableService.cleanTable(parsed.getTableId());
+                String reply = String.format("桌台【%s】已完成清台并释放为空闲状态，可接待下一桌新客！", parsed.getTableNumber());
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("CLEAN_TABLE")
+                        .executed(true)
+                        .actionType("CLEAN_TABLE")
+                        .actionData(Map.of("tableId", parsed.getTableId(), "tableNumber", parsed.getTableNumber(), "status", 0))
+                        .reply(reply)
+                        .suggestions(List.of("查看所有空闲桌位", "查看所有待清台桌位"))
+                        .build();
+            }
+
+            case "QUERY_TABLE_DETAIL": {
+                if (parsed.getTableId() == null) {
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("QUERY_TABLE_DETAIL")
+                            .executed(false)
+                            .actionType("NONE")
+                            .reply("未能识别您要查询的具体桌号，请说明如：'查看A01状态'。")
+                            .suggestions(List.of("查看A01状态", "查看所有就餐中桌位"))
+                            .build();
+                }
+                StoreTable table = storeTableMapper.selectById(parsed.getTableId());
+                if (table == null) {
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("QUERY_TABLE_DETAIL")
+                            .executed(false)
+                            .actionType("NONE")
+                            .reply("未找到桌位：" + parsed.getTableNumber())
+                            .build();
+                }
+                int st = table.getStatus() != null ? table.getStatus() : 0;
+                String stText = st == 0 ? "空闲" : (st == 1 ? "就餐中" : "待清理");
+                String reply = String.format("桌台【%s】当前状态为【%s】%s。",
+                        table.getTableNumber(), stText,
+                        table.getCurrentSessionId() != null ? "（当前就餐会话：" + table.getCurrentSessionId() + "）" : "");
+
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("QUERY_TABLE_DETAIL")
+                        .executed(true)
+                        .actionType("TABLE_DETAIL")
+                        .actionData(table)
+                        .reply(reply)
+                        .suggestions(List.of("催一下" + table.getTableNumber() + "所有未上菜品", "查看所有待清台桌位"))
+                        .build();
+            }
+
+            case "QUERY_ORDERS": {
+                List<WaiterNotificationEvent> pendingOrders = notificationEventMapper.selectList(
+                        new LambdaQueryWrapper<WaiterNotificationEvent>()
+                                .eq(WaiterNotificationEvent::getStoreId, storeId)
+                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER")
+                                .in(WaiterNotificationEvent::getStatus, List.of("PENDING", "CONFIRMED"))
+                                .orderByDesc(WaiterNotificationEvent::getCreateTime)
+                                .last("LIMIT 10"));
+
+                int count = pendingOrders.size();
+                String reply = count > 0
+                        ? String.format("当前全店共有 %d 笔待处理/制作中的顾客点单，请关注后厨制作进度与出餐状态！", count)
+                        : "当前暂无待出餐或待制作订单，后厨出餐运转顺畅。";
+
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("QUERY_ORDERS")
+                        .executed(true)
+                        .actionType("LIST_ORDERS")
+                        .actionData(Map.of("count", count, "orders", pendingOrders))
+                        .reply(reply)
+                        .suggestions(List.of("查看所有待清台桌位", "催一下3号桌所有未上菜品"))
+                        .build();
+            }
+
+            case "QUERY_PERFORMANCE": {
+                Long waiterId = principal != null ? principal.getUserId() : null;
+                String waiterName = principal != null ? principal.getUsername() : "当前服务员";
+
+                LambdaQueryWrapper<WaiterNotificationEvent> qw = new LambdaQueryWrapper<WaiterNotificationEvent>()
+                        .eq(WaiterNotificationEvent::getStoreId, storeId);
+                if (waiterId != null) qw.eq(WaiterNotificationEvent::getWaiterId, waiterId);
+                long totalServed = notificationEventMapper.selectCount(qw);
+
+                String reply = String.format("【%s】今日出餐与服务总计处理 %d 笔，请继续保持优质服务！", waiterName, totalServed);
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("QUERY_PERFORMANCE")
+                        .executed(true)
+                        .actionType("PERFORMANCE")
+                        .actionData(Map.of("waiterName", waiterName, "totalServed", totalServed))
+                        .reply(reply)
+                        .suggestions(List.of("查看所有待清台桌位", "查看所有就餐中桌位"))
+                        .build();
+            }
+
+            case "CLARIFICATION_NEEDED": {
+                String prompt = parsed.getClarifyPrompt() != null
+                        ? parsed.getClarifyPrompt()
+                        : "请提供更详细的桌号或指令要求。例如：'把2号桌换到5号桌' 或 '催一下3号桌所有未上菜品'。";
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("CLARIFICATION_NEEDED")
+                        .executed(false)
+                        .actionType("NONE")
+                        .reply(prompt)
+                        .suggestions(List.of("把2号桌换到5号桌", "催一下3号桌所有未上菜品", "查看所有待清台桌位"))
+                        .build();
+            }
+
+            case "OUT_OF_SCOPE_FALLBACK": {
+                return WaiterCopilotCommandResponse.builder()
+                        .intent("OUT_OF_SCOPE_FALLBACK")
+                        .executed(false)
+                        .actionType("NONE")
+                        .reply("抱歉，我是服务员专属工作助手。该功能超出服务员端操作权限或属于非餐饮外部业务。服务员助手专注于：餐桌全景监控、加急催单、跨桌换桌、退菜审核及异常清台审批。")
+                        .suggestions(List.of("查看所有待清台桌位", "催一下3号桌所有未上菜品", "把2号桌换到5号桌", "审批A02异常清台"))
+                        .build();
+            }
+
             default:
                 return WaiterCopilotCommandResponse.builder()
                         .intent("UNKNOWN")
                         .executed(false)
                         .actionType("NONE")
-                        .reply("我是服务员智能工作助手，未能识别该指令。您可以对我说：\n• '查看所有待清台桌位'\n• '催一下3号桌所有未上菜品'\n• '把2号桌换到5号桌'\n• '审批A02异常清台'")
-                        .suggestions(List.of("查看所有待清台桌位", "催一下3号桌所有未上菜品", "把2号桌换到5号桌", "审批A02异常清台"))
+                        .reply("我是服务员智能工作助手，未能识别该指令。您可以对我说：\n• '查看所有待清台桌位'\n• '催一下3号桌所有未上菜品'\n• '把2号桌换到5号桌'\n• 'A01完成清台'\n• '审批A02异常清台'")
+                        .suggestions(List.of("查看所有待清台桌位", "催一下3号桌所有未上菜品", "把2号桌换到5号桌", "A01完成清台", "审批A02异常清台"))
                         .build();
         }
     }

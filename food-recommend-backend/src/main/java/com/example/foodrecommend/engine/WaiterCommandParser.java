@@ -27,6 +27,11 @@ public class WaiterCommandParser {
     private static final Pattern ABNORMAL_CLEAR_PATTERN = Pattern.compile(".*(?:审批|批准|同意)?\\s*([A-Za-z0-9一二两三四五六七八九十]+号?桌?)\\s*(?:的)?\\s*异常清台.*");
     private static final Pattern OCCUPIED_TABLES_PATTERN = Pattern.compile(".*(就餐中|占用桌位|在吃|就餐桌位).*");
     private static final Pattern IDLE_TABLES_PATTERN = Pattern.compile(".*(空闲桌位|空桌|没人的桌).*");
+    private static final Pattern CLEAN_TABLE_PATTERN = Pattern.compile(".*(?:完成清台|已清台|清扫完成|清台完成|清理完|清理|打扫).*");
+    private static final Pattern TABLE_DETAIL_PATTERN = Pattern.compile(".*(?:状态|情况|有人吗|坐人了吗|信息).*");
+    private static final Pattern ORDERS_QUERY_PATTERN = Pattern.compile(".*(未完成订单|待制作|待出餐|待备菜|未上菜品|所有订单|查看订单|待接单).*");
+    private static final Pattern PERFORMANCE_QUERY_PATTERN = Pattern.compile(".*(我的业绩|出餐业绩|服务业绩|送了多少单|提成|绩效).*");
+    private static final Pattern OUT_OF_SCOPE_PATTERN = Pattern.compile(".*(修改.*价|改价|删除菜品|下架菜品|利润报表|店主设置|天气|股票|机票|电影|火车票|游戏).*");
 
     // 桌号提取正则
     private static final Pattern TABLE_EXTRACT_PATTERN = Pattern.compile("([A-Za-z]?\\d{1,3}|[一二两三四五六七八九十]+)号?桌|([a-zA-Z]\\d{1,3})");
@@ -50,6 +55,7 @@ public class WaiterCommandParser {
         private String toTableNumber;
         private Integer targetStatus;
         private String reason;
+        private String clarifyPrompt;
     }
 
     public ParsedCommand parse(Long storeId, String text) {
@@ -57,6 +63,14 @@ public class WaiterCommandParser {
             return ParsedCommand.builder().intent("UNKNOWN").rawText(text).build();
         }
         String clean = text.trim();
+
+        // 0. 越权管理与非餐饮业务越界拦截
+        if (OUT_OF_SCOPE_PATTERN.matcher(clean).matches()) {
+            return ParsedCommand.builder()
+                    .intent("OUT_OF_SCOPE_FALLBACK")
+                    .rawText(clean)
+                    .build();
+        }
 
         // 1. 换桌指令检测: "把2号桌换到5号桌", "A02换到A05"
         Matcher transferMatcher = TRANSFER_TABLE_PATTERN.matcher(clean);
@@ -73,6 +87,12 @@ public class WaiterCommandParser {
                     .toTableId(toTable != null ? toTable.getId() : null)
                     .toTableNumber(toTable != null ? toTable.getTableNumber() : toRaw)
                     .build();
+        } else if (clean.contains("换桌") || clean.contains("转桌")) {
+            return ParsedCommand.builder()
+                    .intent("CLARIFICATION_NEEDED")
+                    .rawText(clean)
+                    .clarifyPrompt("未能识别完整的换桌桌号，请说明如：'把2号桌换到5号桌'。")
+                    .build();
         }
 
         // 2. 审批异常清台: "审批A02异常清台", "A02异常清台"
@@ -86,6 +106,12 @@ public class WaiterCommandParser {
                     .tableId(table != null ? table.getId() : null)
                     .tableNumber(table != null ? table.getTableNumber() : tableRaw)
                     .build();
+        } else if (clean.contains("异常清台")) {
+            return ParsedCommand.builder()
+                    .intent("CLARIFICATION_NEEDED")
+                    .rawText(clean)
+                    .clarifyPrompt("未能识别需要审批异常清台的桌号，请说明如：'审批A02异常清台'。")
+                    .build();
         }
 
         // 3. 待清台过滤: "查看所有待清台桌位", "待清台桌位"
@@ -97,19 +123,77 @@ public class WaiterCommandParser {
                     .build();
         }
 
-        // 4. 催单指令: "催一下3号桌所有未上菜品", "给A03催单"
+        // 4. 正常清洁完成清台: "A01完成清台", "清理3号桌", "打扫2号桌"
+        if (CLEAN_TABLE_PATTERN.matcher(clean).matches()) {
+            String tableRaw = extractFirstTableNumber(clean);
+            if (tableRaw != null) {
+                StoreTable table = resolveTable(storeId, tableRaw);
+                return ParsedCommand.builder()
+                        .intent("CLEAN_TABLE")
+                        .rawText(clean)
+                        .tableId(table != null ? table.getId() : null)
+                        .tableNumber(table != null ? table.getTableNumber() : tableRaw)
+                        .build();
+            } else if (clean.equals("清台") || clean.equals("清理")) {
+                return ParsedCommand.builder()
+                        .intent("CLARIFICATION_NEEDED")
+                        .rawText(clean)
+                        .clarifyPrompt("请说明您需要清台的具体桌号，例如：'A01完成清台' 或 '清理3号桌'。")
+                        .build();
+            }
+        }
+
+        // 5. 催单指令: "催一下3号桌所有未上菜品", "给A03催单"
         if (RUSH_ORDER_PATTERN.matcher(clean).matches()) {
             String tableRaw = extractFirstTableNumber(clean);
-            StoreTable table = resolveTable(storeId, tableRaw);
+            if (tableRaw != null) {
+                StoreTable table = resolveTable(storeId, tableRaw);
+                return ParsedCommand.builder()
+                        .intent("RUSH_TABLE_ORDERS")
+                        .rawText(clean)
+                        .tableId(table != null ? table.getId() : null)
+                        .tableNumber(table != null ? table.getTableNumber() : tableRaw)
+                        .build();
+            } else {
+                return ParsedCommand.builder()
+                        .intent("CLARIFICATION_NEEDED")
+                        .rawText(clean)
+                        .clarifyPrompt("未能识别您要催单的具体桌号，请说明如：'催一下3号桌所有未上菜品'。")
+                        .build();
+            }
+        }
+
+        // 6. 查看单桌详情洞察: "查看A01状态", "3号桌情况", "A02有人吗"
+        if (TABLE_DETAIL_PATTERN.matcher(clean).matches()) {
+            String tableRaw = extractFirstTableNumber(clean);
+            if (tableRaw != null) {
+                StoreTable table = resolveTable(storeId, tableRaw);
+                return ParsedCommand.builder()
+                        .intent("QUERY_TABLE_DETAIL")
+                        .rawText(clean)
+                        .tableId(table != null ? table.getId() : null)
+                        .tableNumber(table != null ? table.getTableNumber() : tableRaw)
+                        .build();
+            }
+        }
+
+        // 7. 查看待出餐/未完成订单: "查看所有待出餐订单", "待制作订单"
+        if (ORDERS_QUERY_PATTERN.matcher(clean).matches()) {
             return ParsedCommand.builder()
-                    .intent("RUSH_TABLE_ORDERS")
+                    .intent("QUERY_ORDERS")
                     .rawText(clean)
-                    .tableId(table != null ? table.getId() : null)
-                    .tableNumber(table != null ? table.getTableNumber() : tableRaw)
                     .build();
         }
 
-        // 5. 查看就餐中桌位
+        // 8. 查看服务员业绩与任务: "查看我的出餐业绩", "今天送了多少单"
+        if (PERFORMANCE_QUERY_PATTERN.matcher(clean).matches()) {
+            return ParsedCommand.builder()
+                    .intent("QUERY_PERFORMANCE")
+                    .rawText(clean)
+                    .build();
+        }
+
+        // 9. 查看就餐中桌位
         if (OCCUPIED_TABLES_PATTERN.matcher(clean).matches()) {
             return ParsedCommand.builder()
                     .intent("QUERY_TABLES")
@@ -118,7 +202,7 @@ public class WaiterCommandParser {
                     .build();
         }
 
-        // 6. 查看空闲桌位
+        // 10. 查看空闲桌位
         if (IDLE_TABLES_PATTERN.matcher(clean).matches()) {
             return ParsedCommand.builder()
                     .intent("QUERY_TABLES")
