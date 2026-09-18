@@ -169,9 +169,15 @@ async function doLogin(username, password) {
  * 只接受站内绝对路径，拒绝 //evil.com、http(s):// 等开放重定向。
  */
 function resolveRedirect() {
-  const target = route.query.redirect
-  if (typeof target === 'string' && /^\/[^/\\]/.test(target) && target !== '/login') {
-    return target
+  let target = route.query.redirect
+  if (typeof target === 'string') {
+    const base = import.meta.env.BASE_URL || '/'
+    if (base !== '/' && target.startsWith(base)) {
+      target = '/' + target.slice(base.length)
+    }
+    if (/^\/[^/\\]/.test(target) && target !== '/login') {
+      return target
+    }
   }
   return auth.getDefaultPath()
 }

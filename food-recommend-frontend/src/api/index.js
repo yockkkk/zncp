@@ -45,9 +45,14 @@ api.interceptors.response.use(
           /* ignore */
         }
         // 已经在登录页就不再跳转，否则会自我循环
-        if (window.location.pathname !== '/login') {
+        const base = import.meta.env.BASE_URL || '/'
+        const loginPath = base.endsWith('/') ? `${base}login` : `${base}/login`
+        if (
+          window.location.pathname !== loginPath &&
+          !window.location.pathname.endsWith('/login')
+        ) {
           const redirect = encodeURIComponent(window.location.pathname + window.location.search)
-          window.location.href = `/login?redirect=${redirect}`
+          window.location.href = `${loginPath}?redirect=${redirect}`
         } else {
           handlingUnauthorized = false
         }
