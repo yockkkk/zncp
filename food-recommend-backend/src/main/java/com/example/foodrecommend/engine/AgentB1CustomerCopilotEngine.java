@@ -84,11 +84,22 @@ public class AgentB1CustomerCopilotEngine {
             }
             if (targetDish != null) {
                 int delta = ctx.getCandidateQuantity() != null ? ctx.getCandidateQuantity() : 1;
+                boolean isAutoOrder = isAutoOrderIntent(answer) || isAutoOrderIntent(ctx.getOriginalQuery());
                 CopilotActionCardDTO card = buildCartActionCard(targetDish, delta, request.getCart(), tempSpec);
+                if (isAutoOrder) {
+                    card.setAutoSubmit(true);
+                    card.setAction("CART_ADD_AND_SUBMIT");
+                    card.setConfirmText("确认点单并提交");
+                    card.setConfirmPrompt("已为您添加 " + card.getDelta() + " 份【" + targetDish.getName() + "】并自动提交点单。");
+                } else {
+                    card.setAutoSubmit(false);
+                }
+                List<String> actionTrace = buildActionTrace(targetDish.getName(), card.getDelta(), isAutoOrder);
                 return CustomerCopilotChatResponse.builder()
                         .reply("已为您选好 " + tempSpec + " " + targetDish.getName() + "，请确认加入购物车：")
                         .intent(CustomerCopilotIntent.CART_MUTATION.name())
                         .actionCard(card)
+                        .actionTrace(actionTrace)
                         .suggestionChips(List.of("确认添加", "取消"))
                         .build();
             }
@@ -109,11 +120,22 @@ public class AgentB1CustomerCopilotEngine {
             Dish matched = findDishByName(answer, availableDishes);
             if (matched != null) {
                 int delta = ctx.getCandidateQuantity() != null ? ctx.getCandidateQuantity() : 1;
+                boolean isAutoOrder = isAutoOrderIntent(answer) || isAutoOrderIntent(ctx.getOriginalQuery());
                 CopilotActionCardDTO card = buildCartActionCard(matched, delta, request.getCart(), "标准份");
+                if (isAutoOrder) {
+                    card.setAutoSubmit(true);
+                    card.setAction("CART_ADD_AND_SUBMIT");
+                    card.setConfirmText("确认点单并提交");
+                    card.setConfirmPrompt("已为您添加 " + card.getDelta() + " 份【" + matched.getName() + "】并自动提交点单。");
+                } else {
+                    card.setAutoSubmit(false);
+                }
+                List<String> actionTrace = buildActionTrace(matched.getName(), card.getDelta(), isAutoOrder);
                 return CustomerCopilotChatResponse.builder()
                         .reply("为您找到【" + matched.getName() + "】，请确认是否加入购物车：")
                         .intent(CustomerCopilotIntent.CART_MUTATION.name())
                         .actionCard(card)
+                        .actionTrace(actionTrace)
                         .suggestionChips(List.of("确认加入", "取消"))
                         .build();
             }
@@ -467,14 +489,27 @@ public class AgentB1CustomerCopilotEngine {
             }
 
             int addQty = delta > 0 ? delta : 1;
+            boolean isAutoOrder = isAutoOrderIntent(msg);
             CopilotActionCardDTO card = buildCartActionCard(matchedDish, addQty, request.getCart(), "标准");
-            String replyMsg = "已为您添加 " + card.getDelta() + " 份【" + matchedDish.getName() + "】至购物车~";
+            if (isAutoOrder) {
+                card.setAutoSubmit(true);
+                card.setAction("CART_ADD_AND_SUBMIT");
+                card.setConfirmText("确认点单并提交");
+                card.setConfirmPrompt("已为您添加 " + card.getDelta() + " 份【" + matchedDish.getName() + "】并自动提交点单。");
+            } else {
+                card.setAutoSubmit(false);
+            }
+            List<String> actionTrace = buildActionTrace(matchedDish.getName(), card.getDelta(), isAutoOrder);
+            String replyMsg = isAutoOrder
+                    ? "已为您添加 " + card.getDelta() + " 份【" + matchedDish.getName() + "】并提交点单~"
+                    : "已为您添加 " + card.getDelta() + " 份【" + matchedDish.getName() + "】至购物车~";
 
             return CustomerCopilotChatResponse.builder()
                     .reply(replyMsg)
                     .intent(CustomerCopilotIntent.CART_MUTATION.name())
                     .actionCard(card)
-                    .suggestionChips(List.of("查看购物车", "推荐其他菜", "呼叫服务员"))
+                    .actionTrace(actionTrace)
+                    .suggestionChips(isAutoOrder ? List.of("查看订单进度", "呼叫服务员", "我要加水") : List.of("查看购物车", "推荐其他菜", "呼叫服务员"))
                     .build();
         } else {
             // matchedDish == null
@@ -596,6 +631,31 @@ public class AgentB1CustomerCopilotEngine {
                 .cancelText("暂不修改")
                 .confirmPrompt(prompt)
                 .build();
+    }
+
+    public boolean isAutoOrderIntent(String text) {
+        if (text == null || text.trim().isEmpty()) return false;
+        if (text.contains("怎么下单") || text.contains("如何下单") || text.contains("不下单") || text.contains("未下单")) {
+            return false;
+        }
+        return text.contains("并下单")
+                || text.contains("直接下单")
+                || text.contains("帮我下单")
+                || text.contains("立即下单")
+                || text.contains("立刻下单")
+                || text.contains("提交点单")
+                || text.contains("直接落单")
+                || text.contains("帮我落单")
+                || text.contains("帮我点单")
+                || (text.contains("下单") && !text.contains("订单") && !text.contains("退单") && !text.contains("买单"));
+    }
+
+    public List<String> buildActionTrace(String dishName, int delta, boolean isAutoOrder) {
+        List<String> trace = new ArrayList<>();
+        trace.add("🔍 定位菜品: " + dishName);
+        trace.add("🛒 加入购物车: 数量 x" + delta);
+        trace.add(isAutoOrder ? "🧾 自动提交点单" : "⏳ 留存购物车待确认");
+        return trace;
     }
 
     private List<String> buildAlternativeSuggestionChips(List<CustomerCartItemDTO> cart, List<Dish> availableDishes) {
@@ -1093,13 +1153,26 @@ public class AgentB1CustomerCopilotEngine {
             }
             if (dish != null) {
                 int addQty = delta > 0 ? delta : 1;
+                boolean isAutoOrder = isAutoOrderIntent(request.getMessage());
                 CopilotActionCardDTO card = buildCartActionCard(dish, addQty, request.getCart(), "标准");
-                String responseReply = "已为您添加 " + card.getDelta() + " 份【" + dish.getName() + "】至购物车~";
+                if (isAutoOrder) {
+                    card.setAutoSubmit(true);
+                    card.setAction("CART_ADD_AND_SUBMIT");
+                    card.setConfirmText("确认点单并提交");
+                    card.setConfirmPrompt("已为您添加 " + card.getDelta() + " 份【" + dish.getName() + "】并自动提交点单。");
+                } else {
+                    card.setAutoSubmit(false);
+                }
+                List<String> actionTrace = buildActionTrace(dish.getName(), card.getDelta(), isAutoOrder);
+                String responseReply = isAutoOrder
+                        ? "已为您添加 " + card.getDelta() + " 份【" + dish.getName() + "】并提交点单~"
+                        : "已为您添加 " + card.getDelta() + " 份【" + dish.getName() + "】至购物车~";
                 return CustomerCopilotChatResponse.builder()
                         .intent(CustomerCopilotIntent.CART_MUTATION.name())
                         .reply(responseReply)
                         .actionCard(card)
-                        .suggestionChips(List.of("查看购物车", "推荐其他菜", "呼叫服务员"))
+                        .actionTrace(actionTrace)
+                        .suggestionChips(isAutoOrder ? List.of("查看订单进度", "呼叫服务员", "我要加水") : List.of("查看购物车", "推荐其他菜", "呼叫服务员"))
                         .build();
             } else {
                 return CustomerCopilotChatResponse.builder()

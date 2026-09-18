@@ -30,6 +30,9 @@ public class CustomerCopilotChatResponse implements Serializable {
     /** 多轮澄清上下文（下轮请求需带回） */
     private ClarificationContextDTO clarificationContext;
 
+    /** 执行步骤跟踪 (Action Trace) */
+    private List<String> actionTrace;
+
     /** 快捷提示建议标签 */
     private List<String> suggestionChips;
 }

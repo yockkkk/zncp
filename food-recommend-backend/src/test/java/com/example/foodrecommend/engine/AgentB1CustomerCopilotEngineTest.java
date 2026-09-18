@@ -437,5 +437,114 @@ class AgentB1CustomerCopilotEngineTest {
         assertNotNull(resp4.getActionCard());
         assertEquals("CART_ADD", resp4.getActionCard().getAction());
         assertEquals(2, resp4.getActionCard().getDelta());
+        assertNotNull(resp4.getActionTrace());
+        assertEquals("🔍 定位菜品: 宫保鸡丁", resp4.getActionTrace().get(0));
+        assertEquals("🛒 加入购物车: 数量 x2", resp4.getActionTrace().get(1));
+        assertEquals("⏳ 留存购物车待确认", resp4.getActionTrace().get(2));
+        assertFalse(resp4.getActionCard().getAutoSubmit());
+    }
+
+    @Test
+    @DisplayName("普通加菜指令：加2份精品五花肉 -> 生成 actionTrace (🔍 定位菜品 -> 🛒 加入购物车 -> ⏳ 留存购物车待确认) 且 autoSubmit=false")
+    void testNormalDishAddition_generatesActionTraceAndRetainsCartAdd() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_TRACE_001")
+                .message("加2份精品五花肉")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_MUTATION.name(), response.getIntent());
+        assertNotNull(response.getActionCard());
+        assertEquals("CART_ADD", response.getActionCard().getAction());
+        assertEquals(102L, response.getActionCard().getDishId());
+        assertEquals("精品五花肉", response.getActionCard().getDishName());
+        assertEquals(2, response.getActionCard().getDelta());
+        assertFalse(response.getActionCard().getAutoSubmit());
+
+        List<String> trace = response.getActionTrace();
+        assertNotNull(trace, "执行步骤跟踪列表不可为空");
+        assertEquals(3, trace.size());
+        assertEquals("🔍 定位菜品: 精品五花肉", trace.get(0));
+        assertEquals("🛒 加入购物车: 数量 x2", trace.get(1));
+        assertEquals("⏳ 留存购物车待确认", trace.get(2));
+    }
+
+    @Test
+    @DisplayName("自动下单指令：加2份精品五花肉并下单 -> 生成 actionTrace (🔍 定位菜品 -> 🛒 加入购物车 -> 🧾 自动提交点单) 且 autoSubmit=true")
+    void testAutoOrderDishAddition_generatesActionTraceAndSetsAutoSubmit() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_TRACE_002")
+                .message("加2份精品五花肉并下单")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_MUTATION.name(), response.getIntent());
+        assertNotNull(response.getActionCard());
+        assertEquals("CART_ADD_AND_SUBMIT", response.getActionCard().getAction());
+        assertEquals(102L, response.getActionCard().getDishId());
+        assertEquals("精品五花肉", response.getActionCard().getDishName());
+        assertEquals(2, response.getActionCard().getDelta());
+        assertTrue(response.getActionCard().getAutoSubmit());
+
+        List<String> trace = response.getActionTrace();
+        assertNotNull(trace, "执行步骤跟踪列表不可为空");
+        assertEquals(3, trace.size());
+        assertEquals("🔍 定位菜品: 精品五花肉", trace.get(0));
+        assertEquals("🛒 加入购物车: 数量 x2", trace.get(1));
+        assertEquals("🧾 自动提交点单", trace.get(2));
+    }
+
+    @Test
+    @DisplayName("自动下单变体指令：直接下单与下单短语测试")
+    void testAutoOrderDishAdditionVariants() {
+        // 变体 1: 来2份宫保鸡丁直接下单
+        CustomerCopilotChatRequest req1 = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_TRACE_003")
+                .message("来2份宫保鸡丁直接下单")
+                .cart(Collections.emptyList())
+                .build();
+        CustomerCopilotChatResponse resp1 = engine.analyze(req1, mockDishes, Collections.emptyList());
+        assertNotNull(resp1);
+        assertNotNull(resp1.getActionCard());
+        assertTrue(resp1.getActionCard().getAutoSubmit());
+        assertEquals("CART_ADD_AND_SUBMIT", resp1.getActionCard().getAction());
+        assertEquals(List.of("🔍 定位菜品: 宫保鸡丁", "🛒 加入购物车: 数量 x2", "🧾 自动提交点单"), resp1.getActionTrace());
+
+        // 变体 2: 点1份辣子鸡下单
+        CustomerCopilotChatRequest req2 = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_TRACE_004")
+                .message("点1份辣子鸡下单")
+                .cart(Collections.emptyList())
+                .build();
+        CustomerCopilotChatResponse resp2 = engine.analyze(req2, mockDishes, Collections.emptyList());
+        assertNotNull(resp2);
+        assertNotNull(resp2.getActionCard());
+        assertTrue(resp2.getActionCard().getAutoSubmit());
+        assertEquals("CART_ADD_AND_SUBMIT", resp2.getActionCard().getAction());
+        assertEquals(List.of("🔍 定位菜品: 辣子鸡", "🛒 加入购物车: 数量 x1", "🧾 自动提交点单"), resp2.getActionTrace());
+    }
+
+    @Test
+    @DisplayName("LLM 路径加菜自动下单支持：buildLlmActionResponse 生成 autoSubmit=true 与 actionTrace")
+    void testLlmActionResponse_autoSubmitOrder() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_TRACE_005")
+                .message("点2份精品五花肉并下单")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse resp = engine.buildLlmActionResponse(
+                "CART_MUTATION", null, "精品五花肉", 2, request, mockDishes, Collections.emptyList());
+        assertNotNull(resp);
+        assertNotNull(resp.getActionCard());
+        assertTrue(resp.getActionCard().getAutoSubmit());
+        assertEquals("CART_ADD_AND_SUBMIT", resp.getActionCard().getAction());
+        assertEquals(List.of("🔍 定位菜品: 精品五花肉", "🛒 加入购物车: 数量 x2", "🧾 自动提交点单"), resp.getActionTrace());
     }
 }

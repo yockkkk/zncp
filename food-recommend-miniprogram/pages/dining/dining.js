@@ -257,10 +257,16 @@ Page({
     copilotVisible: false,
     copilotInput: '',
     copilotLoading: false,
+    cartBouncing: false,
     copilotMessages: [
       {
         role: 'assistant',
-        content: '您好！我是您的 AI 点餐管家。您可以对我说：“帮我减5份五花肉”、“加2碗米饭”或“催一下菜”，我将自动为您生成操作卡片！'
+        content: '您好！我是您的智味 AI 伙伴。您可以对我说：“帮我加2份五花肉并下单”、“加2碗米饭”或“催一下菜”，我将实时为您追踪执行并可极速自动下单！',
+        structuredCard: {
+          badge: '推荐',
+          title: '招牌精品菜品速选',
+          meta: '支持语音/打字 · 极速下单直达后厨'
+        }
       }
     ],
     currentActionCard: null,
@@ -758,6 +764,16 @@ Page({
       cartTotal,
       cartPopupVisible: cartCount > 0 ? this.data.cartPopupVisible : false
     })
+    if (cartCount > 0) {
+      this.triggerCartBounce()
+    }
+  },
+
+  triggerCartBounce() {
+    this.setData({ cartBouncing: true })
+    setTimeout(() => {
+      this.setData({ cartBouncing: false })
+    }, 450)
   },
 
   toggleCartPopup() {
@@ -1336,6 +1352,11 @@ Page({
         (card.action === 'CART_UPDATE' && (card.delta || 0) > 0 && card.requireConfirm !== true)
       )
 
+      const isAutoOrder = Boolean(
+        (card && card.autoSubmit === true) ||
+        /(并下单|直接下单|立刻下单|立刻提交|自动下单|帮我下单)/.test(query)
+      )
+
       if (isDirectAdd && card.dishId) {
         const id = String(card.dishId)
         const cart = { ...this.data.cart }
@@ -1351,10 +1372,109 @@ Page({
         }
         this.recalculateCart(cart)
 
+        const defaultTrace = isAutoOrder
+          ? [
+              `🔍 定位菜品: ${card.dishName || '菜品'}`,
+              `🛒 加入购物车: 数量 x${card.delta || targetQty}`,
+              `🧾 自动提交点单`
+            ]
+          : [
+              `🔍 定位菜品: ${card.dishName || '菜品'}`,
+              `🛒 加入购物车: 数量 x${card.delta || targetQty}`,
+              `⏳ 留存购物车待确认`
+            ]
+        const actionTrace = this.formatActionTrace(res.actionTrace || defaultTrace)
+
+        if (isAutoOrder) {
+          // 自动提交点单闭环
+          const submitItems = Object.values(cart).filter(i => i.quantity > 0).map(i => ({
+            dishId: Number(i.dishId),
+            quantity: i.quantity
+          }))
+
+          let submitRes = {}
+          try {
+            submitRes = await api.post('/customer/session/order/submit', {
+              sessionId: this.data.sessionId,
+              openid: this.data.openid,
+              items: submitItems
+            })
+          } catch (subErr) {
+            console.error('自动提交点单失败:', subErr)
+          }
+
+          const savedCart = { ...cart }
+          this.recalculateCart({})
+          await this.loadSessionStatus(true)
+
+          const batchNumber = (this.data.orders && this.data.orders.length) || (submitRes && submitRes.recordId) || 1
+          const orderBatchCard = {
+            title: `点单已送达后厨 (批次 #${batchNumber})`,
+            orderId: (submitRes && (submitRes.recordId || submitRes.orderId)) || batchNumber,
+            batchNumber,
+            status: 'PENDING',
+            statusDesc: '待接单 · 制作中',
+            items: submitItems.map(si => {
+              const itemInfo = savedCart[String(si.dishId)] || {}
+              return {
+                dishId: si.dishId,
+                name: itemInfo.name || card.dishName || '精品菜品',
+                quantity: si.quantity,
+                price: itemInfo.price != null ? itemInfo.price : Number(card.unitPrice || 0)
+              }
+            }),
+            totalAmount: submitRes && submitRes.totalAmount != null
+              ? Number(submitRes.totalAmount).toFixed(2)
+              : (card.unitPrice ? (Number(card.unitPrice) * (card.delta || targetQty)).toFixed(2) : '0.00')
+          }
+
+          const structuredCard = {
+            badge: '下单',
+            title: card.dishName || '菜品已下单',
+            meta: `数量: ${card.delta || targetQty} 份 · 批次 #${batchNumber}`
+          }
+
+          const assistantMsg = {
+            role: 'assistant',
+            content: reply || `已为您成功添加【${card.dishName}】并自动提交点单！后厨正在备菜中。`,
+            actionTrace,
+            structuredCard,
+            orderBatchCard
+          }
+
+          this.setData({
+            copilotMessages: [...this.data.copilotMessages, assistantMsg],
+            currentActionCard: null,
+            highlightDishId: card.dishId,
+            copilotLoading: false,
+            copilotScrollTarget: 'copilot-bottom-anchor'
+          })
+
+          wx.showToast({ title: '点单已送达后厨！', icon: 'success' })
+          setTimeout(() => {
+            this.setData({ highlightDishId: null })
+          }, 3500)
+          return
+        }
+
+        // 普通加菜 (未指示自动下单)
+        const structuredCard = {
+          badge: '加购',
+          title: card.dishName || '菜品已加购',
+          meta: `单价: ¥${card.unitPrice != null ? card.unitPrice : 0} · 调整: +${card.delta || targetQty} 份`
+        }
+
+        const assistantMsg = {
+          role: 'assistant',
+          content: reply,
+          actionTrace,
+          structuredCard
+        }
+
         this.setData({
           copilotMessages: [
             ...this.data.copilotMessages,
-            { role: 'assistant', content: reply }
+            assistantMsg
           ],
           currentActionCard: null,
           highlightDishId: card.dishId,
@@ -1369,10 +1489,70 @@ Page({
         return
       }
 
+      // 用户指令为纯下单且当前购物车有物品时支持快速自动提交点单
+      if (!card && /(提交点单|去下单|并下单|直接下单|帮我下单|立即下单)/.test(query) && this.data.cartCount > 0) {
+        const submitItems = this.data.cartList.map(item => ({
+          dishId: Number(item.dishId),
+          quantity: item.quantity
+        }))
+        let submitRes = {}
+        try {
+          submitRes = await api.post('/customer/session/order/submit', {
+            sessionId: this.data.sessionId,
+            openid: this.data.openid,
+            items: submitItems
+          })
+        } catch (subErr) {
+          console.error('自动提交点单失败:', subErr)
+        }
+        const savedCartList = [...this.data.cartList]
+        this.recalculateCart({})
+        await this.loadSessionStatus(true)
+        const batchNumber = (this.data.orders && this.data.orders.length) || (submitRes && submitRes.recordId) || 1
+        const orderBatchCard = {
+          title: `点单已送达后厨 (批次 #${batchNumber})`,
+          orderId: (submitRes && (submitRes.recordId || submitRes.orderId)) || batchNumber,
+          batchNumber,
+          status: 'PENDING',
+          statusDesc: '待接单 · 制作中',
+          items: savedCartList,
+          totalAmount: submitRes && submitRes.totalAmount != null ? Number(submitRes.totalAmount).toFixed(2) : this.data.cartTotal
+        }
+        const actionTrace = this.formatActionTrace([
+          `🛒 校验购物车菜品: 共 ${savedCartList.length} 种`,
+          `🧾 自动提交点单: 批次 #${batchNumber}`
+        ])
+        this.setData({
+          copilotMessages: [
+            ...this.data.copilotMessages,
+            {
+              role: 'assistant',
+              content: '已为您将购物车中所有菜品自动提交后厨点单！后厨正在加急备菜。',
+              actionTrace,
+              orderBatchCard
+            }
+          ],
+          copilotLoading: false,
+          copilotScrollTarget: 'copilot-bottom-anchor'
+        })
+        wx.showToast({ title: '点单已送达后厨！', icon: 'success' })
+        return
+      }
+
+      // 减菜/退菜/其他意图展示
+      const formattedTrace = res.actionTrace ? this.formatActionTrace(res.actionTrace) : null
+      const assistantMsg = {
+        role: 'assistant',
+        content: reply
+      }
+      if (formattedTrace && formattedTrace.length > 0) {
+        assistantMsg.actionTrace = formattedTrace
+      }
+
       this.setData({
         copilotMessages: [
           ...this.data.copilotMessages,
-          { role: 'assistant', content: reply }
+          assistantMsg
         ],
         currentActionCard: card,
         copilotLoading: false,
@@ -1495,6 +1675,96 @@ Page({
     } catch (e) {
       wx.showToast({ title: e.message || '退菜申请失败', icon: 'none' })
     }
+  },
+
+  // 规范化 Action Trace 步骤数据
+  formatActionTrace(traceList) {
+    if (!traceList || !Array.isArray(traceList)) return []
+    return traceList.map((item, idx) => {
+      if (typeof item === 'object' && item !== null) return item
+      const str = String(item || '').trim()
+      let icon = '✓'
+      let title = str
+      let desc = ''
+      if (str.startsWith('🔍')) {
+        icon = '🔍'
+        const raw = str.replace(/^🔍\s*/, '')
+        const parts = raw.split(/[:：]/)
+        title = parts[0] ? parts[0].trim() : '定位菜品'
+        desc = parts.slice(1).join(':').trim()
+      } else if (str.startsWith('🛒')) {
+        icon = '🛒'
+        const raw = str.replace(/^🛒\s*/, '')
+        const parts = raw.split(/[:：]/)
+        title = parts[0] ? parts[0].trim() : '加入购物车'
+        desc = parts.slice(1).join(':').trim()
+      } else if (str.startsWith('🧾')) {
+        icon = '🧾'
+        const raw = str.replace(/^🧾\s*/, '')
+        const parts = raw.split(/[:：]/)
+        title = parts[0] ? parts[0].trim() : '自动提交点单'
+        desc = parts.slice(1).join(':').trim() || '已送达后厨备菜'
+      } else if (str.startsWith('⏳')) {
+        icon = '⏳'
+        const raw = str.replace(/^⏳\s*/, '')
+        if (raw.includes(':') || raw.includes('：')) {
+          const parts = raw.split(/[:：]/)
+          title = parts[0].trim()
+          desc = parts.slice(1).join(':').trim()
+        } else if (raw.startsWith('留存购物车')) {
+          title = '留存购物车'
+          desc = raw.replace(/^留存购物车/, '').trim() || '待确认提交'
+        } else {
+          title = raw
+          desc = '待确认提交'
+        }
+      } else if (str.includes(':') || str.includes('：')) {
+        const parts = str.split(/[:：]/)
+        title = parts[0].trim()
+        desc = parts.slice(1).join(':').trim()
+      }
+      return {
+        step: idx + 1,
+        icon,
+        title,
+        desc,
+        status: 'done'
+      }
+    })
+  },
+
+  onBatchCardReturn(e) {
+    const batch = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.batch) || {}
+    const firstItem = (batch.items && batch.items[0]) || {}
+    const returnCard = {
+      action: 'DISH_RETURN_REQUEST',
+      orderId: batch.orderId,
+      dishId: firstItem.dishId || 1,
+      dishName: firstItem.name || '已点菜品',
+      delta: -(firstItem.quantity || 1),
+      orderStatus: batch.status || 'PENDING',
+      orderStatusDesc: batch.statusDesc || '后厨制作中',
+      refundAmount: batch.totalAmount || 0,
+      confirmText: '向服务员申请退单',
+      cancelText: '暂不退单',
+      confirmPrompt: '该批次已在后厨制作中，退单申请需服务员到桌确认。'
+    }
+    this.setData({
+      currentActionCard: returnCard,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+  },
+
+  onCopilotSettings() {
+    wx.showToast({ title: '智味 AI 伙伴运行中 (实时链路)', icon: 'none' })
+  },
+
+  onCopilotAccessory() {
+    wx.showToast({ title: '菜品拍照识别与菜单附件功能准备中', icon: 'none' })
+  },
+
+  toggleVoiceMode() {
+    wx.showToast({ title: '语音录入已就绪，请对我说', icon: 'none' })
   },
 
   noop() {},

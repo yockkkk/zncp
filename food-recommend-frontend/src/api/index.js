@@ -100,6 +100,7 @@ export const rebuildDishVector = (id) => api.post(`/owner/dishes/${id}/vector/re
 
 // Copilot & 菜品动态演进与主厨建议接口
 export const sendOwnerCopilotChat = (data) => api.post('/owner/copilot/chat', data)
+export const sendWaiterCopilotCommand = (data) => api.post('/waiter/copilot/command', data)
 export const getDishEvolution = (dishId) => api.get(`/owner/dishes/${dishId}/evolution`)
 export const getDishAnomalies = (params) => api.get('/owner/dishes/anomalies', { params })
 export const resolveDishAnomaly = (id, data) =>

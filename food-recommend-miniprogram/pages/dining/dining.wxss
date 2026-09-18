@@ -1650,22 +1650,34 @@
 
 .copilot-drawer {
   background: #0f172a;
-  border-top-left-radius: 36rpx;
-  border-top-right-radius: 36rpx;
-  border-top: 2rpx solid rgba(56, 189, 248, 0.3);
-  padding: 28rpx 28rpx 40rpx;
-  max-height: 80vh;
+  border-top-left-radius: 40rpx;
+  border-top-right-radius: 40rpx;
+  border-top: 2rpx solid rgba(56, 189, 248, 0.35);
+  padding: 16rpx 28rpx 24rpx;
+  max-height: 84vh;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 -10rpx 40rpx rgba(0, 0, 0, 0.5);
 }
 
+/* 顶部药丸形拉手条 (Top Pill Drag Handle) */
+.copilot-drag-handle {
+  width: 72rpx;
+  height: 8rpx;
+  background: #cbd5e1;
+  border-radius: 4rpx;
+  margin: 4rpx auto 16rpx;
+  opacity: 0.8;
+}
+
+/* 头部导航区：标题 + 呼吸光点 + 右侧设置齿轮与关闭按钮 */
 .copilot-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1rpx solid rgba(148, 163, 184, 0.15);
-  padding-bottom: 18rpx;
-  margin-bottom: 16rpx;
+  padding-bottom: 16rpx;
+  margin-bottom: 14rpx;
 }
 
 .copilot-header-left {
@@ -1673,10 +1685,39 @@
   flex-direction: column;
 }
 
+.copilot-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
 .copilot-badge {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 800;
   color: #38bdf8;
+  letter-spacing: 0.5rpx;
+}
+
+.copilot-status-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 10rpx #22c55e;
+  animation: dotPulse 2s infinite ease-in-out;
+}
+
+@keyframes dotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.85;
+    box-shadow: 0 0 8rpx #22c55e;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 1;
+    box-shadow: 0 0 16rpx #22c55e;
+  }
 }
 
 .copilot-sub {
@@ -1685,39 +1726,39 @@
   margin-top: 4rpx;
 }
 
+.copilot-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.copilot-gear-btn {
+  font-size: 34rpx;
+  color: #94a3b8;
+  padding: 8rpx 12rpx;
+  transition: transform 0.3s;
+}
+
+.copilot-gear-btn:active {
+  transform: rotate(45deg);
+}
+
 .copilot-close-btn {
   font-size: 36rpx;
   color: #94a3b8;
-  padding: 10rpx 16rpx;
+  padding: 8rpx 14rpx;
 }
 
-/* 快捷指令标签 */
-.copilot-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12rpx;
-  margin-bottom: 16rpx;
-}
-
-.copilot-chip {
-  background: rgba(56, 189, 248, 0.1);
-  border: 1rpx solid rgba(56, 189, 248, 0.25);
-  color: #7dd3fc;
-  font-size: 22rpx;
-  padding: 8rpx 16rpx;
-  border-radius: 20rpx;
-}
-
-/* 消息流 */
+/* 消息流滚动列表 */
 .copilot-msg-list {
   max-height: 48vh;
   overflow-y: auto;
-  margin-bottom: 20rpx;
+  margin-bottom: 12rpx;
 }
 
 .copilot-msg-item {
   display: flex;
-  margin-bottom: 16rpx;
+  margin-bottom: 18rpx;
 }
 
 .copilot-msg-item.user {
@@ -1726,20 +1767,53 @@
 
 .copilot-msg-item.assistant {
   justify-content: flex-start;
+  align-items: flex-start;
+}
+
+/* 助手头像：荧光灵动呼吸球 (Glowing Orb Avatar) */
+.copilot-msg-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #a3e635 0%, #22c55e 55%, #15803d 100%);
+  box-shadow: 0 0 16rpx rgba(34, 197, 94, 0.45);
+  flex-shrink: 0;
+  margin-right: 16rpx;
+  margin-top: 4rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.copilot-orb-inner {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  filter: blur(2rpx);
+}
+
+.copilot-msg-content-wrap {
+  flex: 1;
+  max-width: 82%;
+  display: flex;
+  flex-direction: column;
 }
 
 .copilot-msg-bubble {
-  max-width: 80%;
-  padding: 14rpx 20rpx;
-  border-radius: 20rpx;
+  padding: 14rpx 22rpx;
+  border-radius: 22rpx;
   font-size: 26rpx;
   line-height: 1.5;
+  word-break: break-word;
 }
 
 .copilot-msg-item.user .copilot-msg-bubble {
   background: #0284c7;
   color: #ffffff;
   border-bottom-right-radius: 4rpx;
+  box-shadow: 0 4rpx 12rpx rgba(2, 132, 199, 0.25);
+  max-width: 80%;
 }
 
 .copilot-msg-item.assistant .copilot-msg-bubble {
@@ -1749,7 +1823,250 @@
   border: 1rpx solid rgba(148, 163, 184, 0.2);
 }
 
-/* Action Preview Card 操作预览卡片 */
+/* 结构化内嵌卡片：方块徽章 + 标题 + 元数据 (Structured Card Item) */
+.copilot-structured-card {
+  display: flex;
+  align-items: center;
+  background: #1e293b;
+  border: 1rpx solid rgba(56, 189, 248, 0.3);
+  border-radius: 18rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 12rpx;
+  box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.2);
+}
+
+.structured-card-badge {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 12rpx;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 18rpx;
+  letter-spacing: 1rpx;
+}
+
+.structured-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.structured-card-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.structured-card-meta {
+  font-size: 22rpx;
+  color: #94a3b8;
+  margin-top: 4rpx;
+}
+
+/* 具身执行步骤跟踪 (Action Trace Dynamic Visualization) */
+.copilot-action-trace {
+  background: rgba(15, 23, 42, 0.8);
+  border: 1rpx solid rgba(56, 189, 248, 0.3);
+  border-radius: 20rpx;
+  padding: 16rpx 20rpx;
+  margin-top: 12rpx;
+}
+
+.trace-header {
+  margin-bottom: 10rpx;
+}
+
+.trace-header-tag {
+  font-size: 20rpx;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 1rpx;
+}
+
+.trace-step {
+  display: flex;
+  align-items: flex-start;
+  padding: 10rpx 0;
+  border-bottom: 1rpx dashed rgba(148, 163, 184, 0.15);
+}
+
+.trace-step:last-child {
+  border-bottom: none;
+  padding-bottom: 4rpx;
+}
+
+.step-icon-wrap {
+  width: 40rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 24rpx;
+  margin-right: 12rpx;
+  margin-top: 2rpx;
+}
+
+.step-body {
+  flex: 1;
+}
+
+.step-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.step-title {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.step-status-tag {
+  font-size: 20rpx;
+  color: #22c55e;
+  background: rgba(34, 197, 94, 0.15);
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+}
+
+.step-desc {
+  font-size: 22rpx;
+  color: #94a3b8;
+  margin-top: 4rpx;
+}
+
+/* 自动下单成功后的 Order Batch Status Card 批次卡片 */
+.copilot-order-batch-card {
+  background: #1e293b;
+  border: 2rpx solid #10b981;
+  border-radius: 22rpx;
+  padding: 22rpx;
+  margin-top: 14rpx;
+  box-shadow: 0 8rpx 24rpx rgba(16, 185, 129, 0.18);
+}
+
+.batch-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1rpx dashed rgba(148, 163, 184, 0.3);
+  padding-bottom: 12rpx;
+  margin-bottom: 14rpx;
+}
+
+.batch-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.batch-card-icon {
+  font-size: 28rpx;
+}
+
+.batch-card-title {
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.batch-card-tag {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.15);
+  padding: 4rpx 12rpx;
+  border-radius: 20rpx;
+}
+
+.batch-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.batch-item-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 24rpx;
+  color: #e2e8f0;
+}
+
+.batch-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-item-qty {
+  width: 80rpx;
+  text-align: center;
+  color: #94a3b8;
+}
+
+.batch-item-price {
+  width: 100rpx;
+  text-align: right;
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.batch-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 26rpx;
+  font-weight: 800;
+  color: #fbbf24;
+  margin-top: 10rpx;
+  padding-top: 10rpx;
+  border-top: 1rpx solid rgba(148, 163, 184, 0.2);
+}
+
+.batch-card-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 16rpx;
+}
+
+.batch-action-btn {
+  flex: 1;
+  font-size: 24rpx;
+  font-weight: 700;
+  border-radius: 30rpx;
+  height: 64rpx;
+  line-height: 64rpx;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.batch-action-btn.rush-btn {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1rpx solid rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+}
+
+.batch-action-btn.return-btn {
+  background: rgba(148, 163, 184, 0.12);
+  border: 1rpx solid rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
+}
+
+/* Action Preview Card 操作预览卡片 (减菜/清空确认) */
 .copilot-action-card {
   background: #1e293b;
   border: 2rpx solid #38bdf8;
@@ -1851,34 +2168,101 @@
   margin: 0;
 }
 
-/* 输入栏 */
+/* 底部横向滚动快捷胶囊芯片条 (Quick Chips Capsule Bar) */
+.copilot-chips-bar {
+  white-space: nowrap;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  margin-bottom: 14rpx;
+  padding: 4rpx 0;
+}
+
+.copilot-chip-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1rpx solid rgba(56, 189, 248, 0.3);
+  border-radius: 999px;
+  padding: 10rpx 24rpx;
+  font-size: 24rpx;
+  color: #7dd3fc;
+  margin-right: 14rpx;
+  flex-shrink: 0;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.2);
+  transition: all 0.2s;
+}
+
+.copilot-chip-capsule:active {
+  background: rgba(56, 189, 248, 0.2);
+  transform: scale(0.97);
+}
+
+.chip-icon {
+  font-size: 24rpx;
+}
+
+/* 现代化胶囊悬浮输入栏 (Capsule Pill Input Bar) */
 .copilot-input-bar {
   display: flex;
   align-items: center;
+  background: #1e293b;
+  border: 1rpx solid rgba(148, 163, 184, 0.3);
+  border-radius: 44rpx;
+  padding: 8rpx 14rpx 8rpx 20rpx;
   gap: 12rpx;
+  margin-bottom: calc(16rpx + env(safe-area-inset-bottom));
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.25);
+}
+
+.copilot-accessory-btn {
+  font-size: 32rpx;
+  color: #94a3b8;
+  padding: 6rpx;
+  flex-shrink: 0;
 }
 
 .copilot-text-input {
   flex: 1;
-  background: #1e293b;
-  border: 1rpx solid rgba(148, 163, 184, 0.3);
-  border-radius: 36rpx;
-  height: 72rpx;
-  padding: 0 24rpx;
+  background: transparent;
+  border: none;
+  height: 68rpx;
+  padding: 0 8rpx;
   font-size: 26rpx;
   color: #ffffff;
 }
 
+.copilot-voice-btn {
+  font-size: 32rpx;
+  color: #38bdf8;
+  padding: 6rpx;
+  flex-shrink: 0;
+}
+
 .copilot-send-btn {
-  background: #0284c7;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
   color: #ffffff;
-  font-size: 26rpx;
+  font-size: 24rpx;
   font-weight: 700;
   border-radius: 36rpx;
-  height: 72rpx;
-  line-height: 72rpx;
-  padding: 0 28rpx;
+  height: 64rpx;
+  line-height: 64rpx;
+  padding: 0 26rpx;
   margin: 0;
+  flex-shrink: 0;
+}
+
+/* 购物车角标弹性跳动动画 (Cart Badge Bounce Animation) */
+@keyframes cartBadgeBounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.38); }
+  60% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.cart-bounce {
+  animation: cartBadgeBounce 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 /* 视觉联动脉冲高亮 */

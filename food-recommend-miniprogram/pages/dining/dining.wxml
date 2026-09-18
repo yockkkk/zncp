@@ -305,9 +305,9 @@
   <!-- ==================== 统一悬浮购物车底栏 (Menu & AI Tab) ==================== -->
   <view class="floating-cart-bar" wx:if="{{ (activeTab === 'menu' || activeTab === 'ai') && cartCount > 0 }}">
     <view class="cart-summary" bindtap="toggleCartPopup">
-      <view class="cart-icon-wrapper">
+      <view class="cart-icon-wrapper {{cartBouncing ? 'cart-bounce' : ''}}">
         <text class="cart-icon">🛒</text>
-        <text class="cart-count-badge">{{cartCount}}</text>
+        <text class="cart-count-badge {{cartBouncing ? 'cart-bounce' : ''}}">{{cartCount}}</text>
       </view>
       <view class="cart-amount-box">
         <text class="cart-currency">¥</text>
@@ -564,42 +564,100 @@
     <text class="copilot-fab-txt">AI管家</text>
   </view>
 
-  <!-- Copilot 抽屉弹窗 -->
+  <!-- Copilot 抽屉弹窗 (现代卡片式设计，匹配视觉规范) -->
   <view class="copilot-modal-mask" wx:if="{{copilotVisible}}" bindtap="toggleCopilot">
     <view class="copilot-drawer" catchtap="noop">
+      <!-- 顶部药丸形把手条 -->
+      <view class="copilot-drag-handle"></view>
+
+      <!-- 头部区域：标题 + 状态呼吸光点 + 右侧设置齿轮与关闭按钮 -->
       <view class="copilot-header">
         <view class="copilot-header-left">
-          <text class="copilot-badge">✨ 智能点餐管家</text>
-          <text class="copilot-sub">支持加减菜份数、改口味、催菜</text>
+          <view class="copilot-title-row">
+            <text class="copilot-badge">智味 AI 伙伴</text>
+            <view class="copilot-status-dot"></view>
+          </view>
+          <text class="copilot-sub">支持加减菜、执行追踪、极速自动落单</text>
         </view>
-        <view class="copilot-close-btn" bindtap="toggleCopilot">✕</view>
-      </view>
-
-      <!-- 快捷指令标签 -->
-      <view class="copilot-chips">
-        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="帮我减5份五花肉">
-          ➖ 减5份五花肉
-        </view>
-        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="加2份米饭">
-          ➕ 加2份米饭
-        </view>
-        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="帮我催一下菜品">
-          🔔 催菜
-        </view>
-        <view class="copilot-chip" bindtap="sendCopilotPreset" data-text="呼叫服务员加水">
-          🥤 呼叫加水
+        <view class="copilot-header-right">
+          <text class="copilot-gear-btn" bindtap="onCopilotSettings">⚙</text>
+          <text class="copilot-close-btn" bindtap="toggleCopilot">✕</text>
         </view>
       </view>
 
       <!-- 聊天消息流 -->
       <scroll-view class="copilot-msg-list" scroll-y="true" scroll-into-view="{{copilotScrollTarget}}">
         <view wx:for="{{copilotMessages}}" wx:key="index" class="copilot-msg-item {{item.role}}">
-          <view class="copilot-msg-bubble">
-            <text>{{item.content}}</text>
+          <!-- 助手头像（渐变呼吸光球） -->
+          <view class="copilot-msg-avatar" wx:if="{{item.role === 'assistant'}}">
+            <view class="copilot-orb-inner"></view>
+          </view>
+          <view class="copilot-msg-content-wrap">
+            <view class="copilot-msg-bubble {{item.role}}">
+              <text>{{item.content}}</text>
+            </view>
+
+            <!-- 结构化卡片（方块徽章 + 标题 + 详细元数据，参考微信图样） -->
+            <view class="copilot-structured-card" wx:if="{{item.structuredCard}}">
+              <view class="structured-card-badge">{{item.structuredCard.badge || '菜品'}}</view>
+              <view class="structured-card-main">
+                <text class="structured-card-title">{{item.structuredCard.title}}</text>
+                <text class="structured-card-meta">{{item.structuredCard.meta}}</text>
+              </view>
+            </view>
+
+            <!-- Action Trace 具身执行步骤跟踪动态卡片 (R3) -->
+            <view class="copilot-action-trace" wx:if="{{item.actionTrace && item.actionTrace.length > 0}}">
+              <view class="trace-header">
+                <text class="trace-header-tag">⚡ 具身执行跟踪 (Action Trace)</text>
+              </view>
+              <view class="trace-step {{step.status || 'done'}}" wx:for="{{item.actionTrace}}" wx:for-item="step" wx:key="step">
+                <view class="step-icon-wrap">
+                  <text class="step-icon">{{step.icon || '✓'}}</text>
+                </view>
+                <view class="step-body">
+                  <view class="step-title-row">
+                    <text class="step-title">{{step.title}}</text>
+                    <text class="step-status-tag">{{step.status === 'pending' ? '⏳ 执行中' : '✓ 完成'}}</text>
+                  </view>
+                  <text class="step-desc" wx:if="{{step.desc}}">{{step.desc}}</text>
+                </view>
+              </view>
+            </view>
+
+            <!-- 自动下单成功后的 Order Batch Status Card 批次状态卡片 -->
+            <view class="copilot-order-batch-card" wx:if="{{item.orderBatchCard}}">
+              <view class="batch-card-header">
+                <view class="batch-card-title-row">
+                  <text class="batch-card-icon">🧾</text>
+                  <text class="batch-card-title">{{item.orderBatchCard.title || '点单已送达后厨'}}</text>
+                </view>
+                <text class="batch-card-tag">{{item.orderBatchCard.statusDesc || '待接单 · 制作中'}}</text>
+              </view>
+              <view class="batch-card-body">
+                <view class="batch-item-row" wx:for="{{item.orderBatchCard.items}}" wx:for-item="bItem" wx:key="index">
+                  <text class="batch-item-name">{{bItem.name || bItem.dishName}}</text>
+                  <text class="batch-item-qty">x{{bItem.quantity}}</text>
+                  <text class="batch-item-price">¥{{bItem.price}}</text>
+                </view>
+                <view class="batch-total-row">
+                  <text class="batch-total-label">本单总计：</text>
+                  <text class="batch-total-price">¥{{item.orderBatchCard.totalAmount}}</text>
+                </view>
+              </view>
+              <view class="batch-card-actions">
+                <button class="batch-action-btn rush-btn" bindtap="sendCopilotPreset" data-text="帮我催一下菜品">
+                  🔔 催单
+                </button>
+                <button class="batch-action-btn return-btn" bindtap="onBatchCardReturn" data-batch="{{item.orderBatchCard}}">
+                  🛡️ 申请退单
+                </button>
+              </view>
+            </view>
           </view>
         </view>
 
-        <!-- 当前待确认的 Action Preview Card -->
+        <!-- 当前待确认的 Action Preview Card (减菜/清空/退菜防误触卡片) -->
         <view class="copilot-action-card" wx:if="{{currentActionCard}}">
           <view class="action-card-header">
             <text class="card-tag">{{currentActionCard.action === 'DISH_RETURN_REQUEST' ? '🛡️ 退菜审批卡片' : (currentActionCard.action === 'CART_CLEAR' ? '🗑️ 清空确认卡片' : '⚡ 操作确认卡片')}}</text>
@@ -639,16 +697,40 @@
         <view id="copilot-bottom-anchor"></view>
       </scroll-view>
 
-      <!-- 底部输入框 -->
+      <!-- 底部横向滚动快捷胶囊芯片条 (Quick Chips Capsule Bar，置于输入框上方) -->
+      <scroll-view class="copilot-chips-bar" scroll-x="true" enable-flex="true">
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="🔥 招牌推荐">
+          <text class="chip-icon">🔥</text><text>招牌推荐</text>
+        </view>
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="⏱️ 查后厨进度">
+          <text class="chip-icon">⏱️</text><text>查后厨进度</text>
+        </view>
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="🔔 呼叫服务员">
+          <text class="chip-icon">🔔</text><text>呼叫服务员</text>
+        </view>
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="💧 帮我倒水">
+          <text class="chip-icon">💧</text><text>帮我倒水</text>
+        </view>
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="加2份米饭">
+          <text class="chip-icon">➕</text><text>加2份米饭</text>
+        </view>
+        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="帮我减5份五花肉">
+          <text class="chip-icon">➖</text><text>减5份五花肉</text>
+        </view>
+      </scroll-view>
+
+      <!-- 底部现代化胶囊输入栏 -->
       <view class="copilot-input-bar">
+        <view class="copilot-accessory-btn" bindtap="onCopilotAccessory">📷</view>
         <input
           class="copilot-text-input"
-          placeholder="例如：帮我减5份五花肉..."
+          placeholder="打字或对我说 “加两份五花肉并下单”..."
           value="{{copilotInput}}"
           bindinput="onCopilotInput"
           confirm-type="send"
           bindconfirm="sendCopilotMessage"
         />
+        <view class="copilot-voice-btn" bindtap="toggleVoiceMode">🎙️</view>
         <button
           class="copilot-send-btn"
           loading="{{copilotLoading}}"

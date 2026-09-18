@@ -535,4 +535,69 @@ Integrity mode: development
 - [ ] 打开 AI 悬浮管家发送消息（如“加2份米饭”或打招呼），后端正常返回结构化回复或操作卡片，不再出现 `sessionId 不能为空` 错误。
 - [ ] 运行小程序自动化单元测试与集成测试（`npm test`），全部通过且无语法与逻辑回归。
 
+## 2026-09-18T17:32:32Z
 
+为智味AI系统更新微信小程序凭据，全面升级三端 Copilot 界面至现代卡片式抽屉视觉规范（参考微信图样），并构建顾客端 Copilot 指令“执行过程可视化联动 + 自主加菜下单”端到端完整闭环，同步更新技术文档并提交推送至远程仓库。
+
+Working directory: c:\Users\lenovo\Desktop\zncp
+Integrity mode: development
+
+## Requirements
+
+### R1. 微信 AppID 与 Secret 全局更新
+- 将后端配置（`food-recommend-backend/src/main/resources/application.yml`）中的微信凭据更新为：
+  - `wx.appid`: `wxccfa9c28c40e97e7`
+  - `wx.secret`: `8a2e3bbbefeb418ee39815f3381fb696`
+- 确保小程序端（`food-recommend-miniprogram/project.config.json`）的 `appid` 保持一致为 `wxccfa9c28c40e97e7`。
+- 确保后端认证服务（如 `CustomerAuthServiceImpl`、`UserServiceImpl`）及开发模式兼容性正常。
+
+### R2. 三端 Copilot 界面现代化升级（参考视觉规范）
+参考用户提供的移动端现代 AI 助手交互界面（圆角抽屉、顶部手柄与设置、结构化信息卡片、底部快捷胶囊芯片与语音/多功能输入栏，参考图路径 `C:\Users\lenovo\Pictures\微信图片_20260918214716_10785_48.jpg`）：
+- **顾客端小程序（Dining / Customer Copilot）**：
+  - 打造精致的半屏/自适应浮层抽屉，包含顶部抓手条（Drag Handle）、标题与设置区；
+  - 升级消息气泡与交互卡片，支持图文列表、标签属性展示；
+  - 引入底部快捷指令胶囊条（Quick Chips，如“招牌推荐”、“查后厨进度”、“呼叫服务员”、“帮我倒水”等）；
+  - 升级输入框样式，集成功能拓展与精致视觉反馈。
+- **服务员端与店主端（Web）**：
+  - 在 `food-recommend-frontend` 中适配升级服务员与店主 Copilot 抽屉/弹窗的卡片视觉、状态芯片及快捷指令区域，保持产品矩阵的一致性。
+
+### R3. 顾客端“对话即操作”具身执行过程可视化与下单闭环
+针对顾客发出的具体操作指令（例如：“帮我加两份五花肉”、“点两份五花肉并下单”）：
+- **过程可视化（Action Trace）**：AI 助手不仅回复文本，还在对话界面中动态展示执行步骤（例如：`🔍 定位菜品: 精品五花肉` -> `🛒 加入购物车: 数量 x2` -> `🧾 自动提交点单`）；
+- **界面与购物车联动**：驱动前台页面动作，高亮目标菜品项、播放飞入购物车动画并实时刷新购物车角标与金额；
+- **自主落单与反馈闭环**：对于明确的加菜下单指令，无缝衔接至点单提交接口，完成后呈现下单成功的就餐批次状态卡片（带友好撤销/催单引导），达成完整无感闭环。
+
+### R4. 技术与架构文档同步更新
+- 同步更新 docs/copilot-system.md 与 docs/dev-guide.md；
+- 记录最新的凭据配置规范、三端 Copilot UI 设计系统、Action Trace 联动机制及点单闭环交互流程。
+
+### R5. 自动化验证与代码推送
+- 运行测试用例（小程序单元测试与后端集成测试），验证新流程无回归。
+- 完成所有更改后，以标准语义化 Commit 规范提交全部修改，并安全推送到远程 GitHub 仓库 (`origin/main`)。
+
+## Verification Resources
+
+- 小程序端现有测试套件：`food-recommend-miniprogram/pages/dining/dining.test.cjs`、`dining.adversarial.test.cjs`、`dining_r3_r4_stress.test.cjs`
+- 后端现有单元/集成测试：`Milestone1ChallengerEmpiricalTest.java`、`CustomerDiningServiceImplTest.java` 等
+- 业务设计规范与架构图：`docs/copilot-system.md`
+- 视觉参考图：`C:\Users\lenovo\Pictures\微信图片_20260918214716_10785_48.jpg`
+
+## Acceptance Criteria
+
+### 配置与认证
+- [ ] 后端 `application.yml` 与小程序配置中的 AppID (`wxccfa9c28c40e97e7`) 与 Secret 已正确生效。
+- [ ] 认证相关测试与本地服务无凭据异常。
+
+### 界面与交互体验
+- [ ] 顾客端 Copilot 抽屉具备参考图的圆角卡片化风格、快捷胶囊建议条与精致输入栏。
+- [ ] Web 端服务员与店主 Copilot 面板视觉协调升级。
+
+### 具身执行与闭环流程
+- [ ] 发出“加菜”或“加菜并下单”指令时，用户能直接在界面看到清晰的执行中动态过程。
+- [ ] 页面联动正确定位菜品并更新购物车数据。
+- [ ] 自动下单执行成功，生成新批次点单记录并展示反馈卡片。
+
+### 交付与工程完整性
+- [ ] 相关技术文档与架构图已同步更新。
+- [ ] 单元测试与语法检查无错误。
+- [ ] 代码已通过 `git commit` 并推送到 GitHub 远程仓库 (`origin/main`)。

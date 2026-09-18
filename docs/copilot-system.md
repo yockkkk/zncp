@@ -11,27 +11,31 @@
 ```mermaid
 flowchart LR
   subgraph 顾客端小程序
-    CustomerCopilot[顾客专属管家 Agent B1<br/>• 购物车全生命周期<br/>• 多维配餐推荐与单品咨询<br/>• 店内呼叫与打包服务<br/>• 后厨出餐查询与买单引导<br/>• 两阶段行动卡片<br/>• 后厨防卫拦截]
+    CustomerCopilot[顾客专属管家 Agent B1<br/>• 购物车全生命周期<br/>• 具身 Action Trace 步骤跟踪<br/>• 自动落单闭环 (Auto-Order)<br/>• 现代卡片式抽屉 UI<br/>• 多维配餐推荐与单品咨询<br/>• 两阶段行动卡片与后厨防卫]
   end
 
   subgraph 服务员端工作台
-    WaiterCopilot[服务员智能助手 Agent B2<br/>• 全店餐桌全景与单台洞察<br/>• 后厨加急催单广播<br/>• 跨桌会话原子迁移<br/>• 异常清台跑单审批<br/>• 正常清洁清台释放<br/>• 退菜审核与库存回补]
+    WaiterCopilot[服务员智能助手 Agent B2<br/>• 专属琥珀橙现代工作抽屉<br/>• 快捷服务胶囊与指令解析<br/>• 后厨出餐查询与催单广播<br/>• 跨桌迁移与跑单审批<br/>• POST /api/waiter/copilot/command]
   end
 
   subgraph 店主端Web大屏
-    OwnerCopilot[店主决策大脑 Agent B3<br/>• 营收对账与异常损失核算<br/>• 畅销榜单与毛利率分析<br/>• 动态风味画像与差评词云<br/>• 主厨异常预警与改良建议<br/>• 全系统带参深链接导航]
+    OwnerCopilot[店主决策大脑 Agent B3<br/>• 现代圆角卡片抽屉 UI<br/>• 营收对账与异常损失核算<br/>• 畅销榜单与毛利率分析<br/>• 经营快捷胶囊与深度思考<br/>• 全系统带参深链接导航]
   end
 ```
 
-### 四大交互与安全原则
+### 五大交互与安全原则
 1. **系统功能全覆盖**：只要是系统已有的业务操作，AI 助手均能直接调度或生成交互卡片。
 2. **零虚假承诺守卫（Truthfulness Guard）**：AI 助手对购物车修改、退菜等操作严格基于实时菜单、购物车及在席订单校验。若顾客要求减去未选购的菜品，坚决杜绝大模型“已帮您减去”的虚假承诺幻觉，必须如实澄清并给出购物车现有条目的快捷建议。
 3. **加菜即刻生效与减菜两阶段确认（Direct Add vs. Confirmed Reduction）**：
-   - **加菜**（`CART_ADD` 或 `delta > 0`）：后端下发 `requireConfirm: false`，小程序端即刻突变更新本地购物车并重新计价，触发 Toast 提示与 1.5s 绿色脉冲高亮；
+   - **加菜**（`CART_ADD` 或 `delta > 0`）：后端下发 `requireConfirm: false`，小程序端即刻突变更新本地购物车并重新计价，触发 Toast 提示与菜品高亮；
    - **减菜**（`CART_UPDATE` 且 `delta < 0`）：后端下发 `requireConfirm: true`，生成 `Action Preview Card`，顾客单点确认后方才执行扣减；
    - **清空**（`CART_CLEAR`）：生成带警示的清空卡片，防止误触；
    - **后厨出餐防卫**（`DISH_RETURN_REQUEST`）：针对已提交制作的订单，生成退菜审批工单推送到服务员端。
 4. **主动多轮澄清与越界拦截**：当缺少必要槽位时主动追问；针对非餐饮意图礼貌告知业务边界并推荐核心能力。
+5. **具身执行追踪与自主落单闭环（Embodied Action Trace & Auto-Order Loop）**：
+   - 复杂加菜与下单指令下发结构化执行步骤轨迹（`actionTrace`）；
+   - 前端触发目标菜品脉冲、购物车弹跳微动效（`@keyframes cartBadgeBounce`）；
+   - 明确下单指令无缝打通 `/customer/session/order/submit`，并在会话中呈现带催单与退单交互的就餐批次状态卡片。
 
 ---
 
@@ -41,7 +45,8 @@ flowchart LR
 
 | 意图代码 (`intent`) | 典型用户问法示例 | 系统执行动作 / 响应形态 |
 |---|---|---|
-| `CART_MUTATION` (加菜) | “来一份番茄炒蛋”、“加2碗米饭”、“添一份五花肉” | 识别菜品与数量，下发 `requireConfirm: false`，小程序端即刻添加至购物车、重新计价并高亮菜品 |
+| `CART_MUTATION` (加菜) | “来一份番茄炒蛋”、“加2碗米饭”、“添一份五花肉” | 识别菜品与数量，下发 `requireConfirm: false`，下发 Action Trace（定位 -> 加购 -> 待确认），小程序端即刻添加至购物车、重新计价并脉冲高亮菜品 |
+| `CART_MUTATION` (加菜并下单) | “加2份精品五花肉并下单”、“点一份宫保鸡丁直接下单”、“来两份米饭立刻提交” | 识别加菜与自动下单倾向，下发 `actionTrace`（🔍 定位菜品 -> 🛒 加入购物车 -> 🧾 自动提交点单），下发 `autoSubmit: true` 与 `CART_ADD_AND_SUBMIT`，小程序端即刻落单提交并呈现带催单/退单交互的点单批次卡片 |
 | `CART_MUTATION` (减菜) | “帮我减5份五花肉”、“只要1碗米饭”、“不要可乐了” | 校验购物车真实存在性；生成带当前数量、变动量、目标数量与退款差额的**两阶段 Action Preview Card**，确认后扣减 |
 | `CART_MUTATION` (清空) | “清空购物车”、“不要了全部清空” | 生成带警告提示的 `CART_CLEAR` 确认卡片，确认后整车重置 |
 | `CART_QUERY` | “购物车里有什么”、“现在选了多少钱”、“一共几道菜了”、“购物车明细” | 聚合当前购物车条目，统计总件数与总金额，输出带单价的清单与快捷修改建议 |
@@ -112,3 +117,192 @@ flowchart TD
 2. **三端动态标签呈现**：
    - `statusText`: `"空闲"`（0）、`"已入座·选菜中 (0单)"`（1且无单）、`"就餐中 (N单)"`（1且N>0单）、`"待清理"`（2）；
    - `activeOrdersCount`: 携带精准在途订单数量，供服务员与店主实时全景监控。
+
+---
+
+## 6. 三端现代卡片式抽屉、具身执行追踪与自主下单闭环体系
+
+### 6.1 微信小程序凭据配置与安全认证规范 (WeChat Credentials)
+
+系统在生产与开发环境中统一微信官方小程序生态认证凭据：
+
+- **官方微信凭据**：
+  - `wx.appid`: `wxccfa9c28c40e97e7`
+  - `wx.secret`: `8a2e3bbbefeb418ee39815f3381fb696`
+- **后端统一注入规范 (`application.yml`)**：
+  ```yaml
+  wx:
+    appid: ${WX_APPID:wxccfa9c28c40e97e7}
+    secret: ${WX_SECRET:8a2e3bbbefeb418ee39815f3381fb696}
+  ```
+  环境变量覆盖支持：优先读取 `WX_APPID` 与 `WX_SECRET` 环境变量，未设置时默认 fallback 到系统基线凭据。
+- **小程序客户端配置 (`project.config.json`)**：
+  ```json
+  "appid": "wxccfa9c28c40e97e7"
+  ```
+- **开发与离线容灾策略**：
+  `CustomerAuthServiceImpl` 与 `UserServiceImpl` 严格维护 `code.startsWith("dev_") || code.startsWith("mock_")` 的测试降级逻辑。在本地无外网沙箱、CI/CD 自动化流水线或单元测试中，直接生成确定性开发用户身份与 JWT Token，避免外部 WeChat API 握手阻塞。
+
+---
+
+### 6.2 三端现代卡片式抽屉视觉规范 (3-Terminal Modern Card Drawer UI Spec)
+
+设计规范深度对齐行业最新具身 AI 界面标准（视觉参考基准：`微信图片_20260918214716_10785_48.jpg`），以圆角卡片化容器、顶部轻量抓手、发光能量球态助手头像、结构化方形徽标卡片、底部滑动快捷胶囊条与胶囊浮层输入栏构建三端协同体验：
+
+```
+┌────────────────────────────────────────────────────────┐
+│                        ──────                          │ ◄── 顶部居中药丸拖拽把手 (Drag Handle)
+│  ✨ 智味 AI 伙伴  ● (在线)                         ⚙  ✕   │ ◄── 顶部状态呼吸灯、设置齿轮与关闭
+├────────────────────────────────────────────────────────┤
+│  🟢 (发光能量球)                                      │
+│  ┌──────────────────────────────────────────────────┐  │ ◄── 结构化消息卡片
+│  │ [菜品] 精品五花肉                                  │  │     带高对比度方形徽标
+│  │ 单价: ¥38.00 | 口味: 秘制香辣                      │  │
+│  └──────────────────────────────────────────────────┘  │
+│                                                        │
+│  🔍 步骤追踪: [✓ 定位] ➔ [✓ 加购] ➔ [✓ 自动提交]      │ ◄── Action Trace 具身步骤条
+│                                                        │
+│  ┌──────────────────────────────────────────────────┐  │ ◄── 订单批次状态卡片
+│  │ 🧾 点单批次 #2026091901 (已入后厨)                 │  │
+│  │ 明细: 精品五花肉 x2 (¥76.00)                      │  │
+│  │ [🔔 催单]              [🛡️ 申请退单]             │  │ ◄── 快捷催单/退单闭环按钮
+│  └──────────────────────────────────────────────────┘  │
+├────────────────────────────────────────────────────────┤
+│  [🔥 招牌推荐]  [⏱️ 查后厨进度]  [🔔 呼叫服务员]  [💧 倒水]   │ ◄── 底部快捷胶囊芯片条 (Quick Chips)
+├────────────────────────────────────────────────────────┤
+│  (📷)  [ 打字或对我说 “加两份五花肉并下单”...    ] (🎙️) (➤) │ ◄── 悬浮药丸胶囊输入栏 (多模态)
+└────────────────────────────────────────────────────────┘
+```
+
+#### 6.2.1 顾客端小程序抽屉 (`pages/dining/dining.wxml`, `wxss`, `js`)
+1. **容器与抓手 (`.copilot-drawer`)**：
+   - 采用半屏卡片浮层，顶部圆角 `border-top-left-radius: 36rpx`、`border-top-right-radius: 36rpx`；
+   - 顶部居中药丸拖拽手柄 (`.copilot-drag-handle`)：`width: 72rpx; height: 8rpx; border-radius: 4rpx; background: #cbd5e1`；
+   - 顶部 Header (`.copilot-header`)：呈现品牌助手标题、绿意呼吸在线状态点 (`.copilot-status-dot`)、设置齿轮按钮 (`.copilot-gear-btn`) 及轻量关闭图标。
+2. **具身光晕头像 (`.copilot-msg-avatar`)**：
+   - 助手回复左侧渲染翠绿/青柠径向渐变光晕球体 (`radial-gradient(circle at 35% 35%, #86efac 0%, #22c55e 55%, #15803d 100%)`)，内含能量高光点 (`.copilot-orb-inner`)，视觉呈现灵动科技感。
+3. **结构化卡片与方形徽标 (`.copilot-structured-card`)**：
+   - 信息卡片采用纯白微浮雕阴影 (`box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.04)`)；
+   - 卡片左上角配备鲜艳高饱和度方形徽标 (`.structured-card-badge`)，标明分类属性（如 `[菜品]`、`[加购]`、`[点单]`、`[推荐]`），下方排布价格、口味标签与辅助描述。
+4. **底部横向滑动快捷胶囊芯片条 (`<scroll-view class="copilot-chips-bar" scroll-x="true">`)**：
+   - 紧贴输入栏上方锚定，支持丝滑横向惯性滚动；
+   - 胶囊药丸采用 `border-radius: 999px; background: #f1f5f9`，内置前置彩色 Emoji（如 `[🔥 招牌推荐]`、`[⏱️ 查后厨进度]`、`[🔔 呼叫服务员]`、`[💧 帮我倒水]`），单手轻触即可组装意图发送。
+5. **现代悬浮胶囊输入栏 (`.copilot-input-bar`)**：
+   - 整体造型为现代药丸圆角 (`border-radius: 999px`)，底部自适应吸顶及全面屏安全边距 (`calc(16rpx + env(safe-area-inset-bottom))`)；
+   - 集成左侧多模态入口按键 (`📷` 图标)、中心友好提示文案（`“打字或对我说 “加两份五花肉并下单”...”`）、右侧语音波形切换图标 (`🎙️`) 及圆形发送按键。
+
+#### 6.2.2 店主端 Web 抽屉 (`OwnerCopilotDrawer.vue`)
+1. **圆角卡片抽屉框架**：
+   - 基于 Element Plus Drawer 深度改造，应用现代圆角 `:deep(.el-drawer) { border-top-left-radius: 20px; border-bottom-left-radius: 20px; box-shadow: -8px 0 32px rgba(15, 23, 42, 0.12); }`；
+   - 抽屉顶部设置居中药丸把手 (`.drawer-drag-handle`: `width: 40px; height: 4px; border-radius: 999px; background: #cbd5e1;`)。
+2. **经营结构化卡片与思考链**：
+   - 助手消息带翡翠绿渐变头像徽章与呼吸绿点；
+   - 消息卡片内置深海蓝方形徽标 (`.card-badge-square` 标示“经营”)；
+   - 完整支持展开/折叠的思考推理过程（Thought Steps）及耗时时间戳芯片。
+3. **底部快捷经营胶囊条 (`.drawer-footer-wrapper` -> `.quick-chips-wrapper`)**：
+   - 置于输入框正上方，包含：`[🔥 菜品销量排行]`、`[⚠️ 跑单损耗对账]`、`[🍽️ 桌台状态全景]`、`[👨‍🍳 主厨改良建议]`。
+4. **悬浮药丸输入条 (`.floating-capsule-input`)**：
+   - 药丸圆角 `border-radius: 24px`，浅灰精致底色 `#f8fafc` 与高亮边框，内置 `ChatDotRound` 图标与右侧激活渐变发送按键。
+
+#### 6.2.3 服务员端 Web 抽屉 (`WaiterCopilotDrawer.vue`)
+1. **专属温暖琥珀橙品牌**：
+   - 采用活力琥珀橙渐变 (`linear-gradient(135deg, #f59e0b 0%, #d97706 100%)`)，与店主端的翡翠绿形成明确的角色分工认知；
+   - 页面右下角常驻悬浮圆形唤起球 (`.copilot-floating-trigger`)，带铃铛摇摆动效 (`Bell`) 与“服务助手”提示。
+2. **服务员专属快捷操作胶囊**：
+   - `[🔥 查看待出餐]`：一键检索后厨全部待出餐菜品清单；
+   - `[⏱️ 催单广播]`：向后厨系统发出加急广播；
+   - `[🍽️ 桌台巡检]`：巡检全店空闲、就餐中与待清台桌位；
+   - `[📋 缺料预警]`：即时盘点后厨估清与紧俏原料。
+3. **后端指令集成与业务深链接**：
+   - 对接后端 `POST /api/waiter/copilot/command`（`sendWaiterCopilotCommand`）；
+   - 输出带“服务”方形徽标的结构化反馈卡片，并提供前往服务员工作台 `/waiter/orders` 与 `/waiter/history` 的无缝 Deep Link。
+
+---
+
+### 6.3 具身执行追踪机制 (Action Trace Protocol)
+
+针对顾客的具身操作指令（如加菜、减菜、加菜并下单），系统摆脱单纯的“对话答复”，建立“意图识别 ➔ 动作分解 ➔ 过程可视化”的执行轨迹。
+
+#### 6.3.1 数据协议契约
+- **DTO 定义**：`CustomerCopilotChatResponse.actionTrace` (`List<String>`)
+- **执行步骤标准轨迹序列**：
+  ```json
+  {
+    "intent": "CART_MUTATION",
+    "reply": "已为您添加 2 份【精品五花肉】并提交点单~",
+    "actionTrace": [
+      "🔍 定位菜品: 精品五花肉",
+      "🛒 加入购物车: 数量 x2",
+      "🧾 自动提交点单"
+    ],
+    "actionCard": {
+      "action": "CART_ADD_AND_SUBMIT",
+      "dishId": 1,
+      "dishName": "精品五花肉",
+      "delta": 2,
+      "autoSubmit": true,
+      "confirmText": "确认点单并提交",
+      "confirmPrompt": "已为您添加 2 份【精品五花肉】并自动提交点单。"
+    }
+  }
+  ```
+- **后端生成引擎 (`AgentB1CustomerCopilotEngine.buildActionTrace`)**：
+  - Step 1: `🔍 定位菜品: <dishName>` —— 精准命中菜单实体与规格；
+  - Step 2: `🛒 加入购物车: 数量 x<delta>` —— 变更购物车内存快照与计价；
+  - Step 3 (自动落单分支): `🧾 自动提交点单` —— 触发无缝点单闭环；
+  - Step 3 (普通加购分支): `⏳ 留存购物车待确认` —— 保持待结状态。
+
+#### 6.3.2 小程序端动态渲染与步进动效
+1. **Trace 归一化 (`formatActionTrace` in `dining.js`)**：
+   前端接收到 `actionTrace` 数组后，自动解析图标 Emoji、标题与详情，转换为结构化步进模型：
+   ```javascript
+   { step: 1, icon: "🔍", title: "定位菜品", desc: "精品五花肉", status: "done" }
+   ```
+2. **界面动效展示 (`.copilot-trace-container`)**：
+   - 对话流中渲染带有序号导引线的步骤进度组；
+   - 每一步呈现完成打勾或动态状态，让顾客对 AI 的具身介入动作一目了然。
+
+---
+
+### 6.4 自主加菜下单全链路闭环 (Embodied Auto-Order Loop)
+
+对于顾客发出的“点菜并下单”、“加两份五花肉直接落单”等高确定性动作，系统驱动全流程自动化闭环：
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Customer as 顾客
+  participant MP as 小程序 (dining.js)
+  participant B1 as Agent B1 Copilot
+  participant OrderAPI as 订单中心 (/order/submit)
+  participant Kitchen as 后厨/服务员端
+
+  Customer->>MP: 发送 “加两份精品五花肉并下单”
+  MP->>B1: POST /api/customer/copilot/chat
+  Note over B1: isAutoOrderIntent 命中<br/>生成 Action Trace<br/>构建 CART_ADD_AND_SUBMIT
+  B1-->>MP: actionTrace + actionCard (autoSubmit=true)
+  MP->>MP: 1. 渲染 Action Trace 步骤可视化
+  MP->>MP: 2. 突变本地购物车 (cart), 触发 cartBadgeBounce 动画
+  MP->>OrderAPI: 3. POST /customer/session/order/submit (自动落单)
+  OrderAPI->>Kitchen: 派单至后厨 (PENDING/CONFIRMED)
+  OrderAPI-->>MP: 返回 OrderSubmitResponse (batchNumber, totalAmount)
+  MP->>MP: 4. 清空本地已下单购物车, 重新拉取 session 状态
+  MP->>Customer: 5. 会话追加 Order Batch Status Card (含催单/退单按钮)
+```
+
+#### 6.4.1 前端响应式购物车联动与微动效
+1. **菜品聚焦高亮**：
+   定位到目标菜品后，页面自动标记 `highlightDishId`，触发 3.5s 柔和脉冲光晕，指引菜单目标。
+2. **购物车弹跳微动效 (`@keyframes cartBadgeBounce`)**：
+   加菜或落单时，`dining.js` 设置 `cartBouncing: true` 并延迟重置，悬浮购物车图标与数量角标播放 1.25 倍放大回弹弹性动画，数字与总额平滑刷新。
+
+#### 6.4.2 自动落单与就餐批次状态卡片
+1. **无缝落单调度**：
+   检测到 `card.autoSubmit === true` 或用户输入命中 `/并下单|直接下单|立刻下单|立刻提交|自动下单|帮我下单/` 时，小程序在将菜品合入本地购物车后，立即调用 `api.post('/customer/session/order/submit', { sessionId, openid, items })`。
+2. **会话内点单批次卡片 (`.order-batch-status-card`)**：
+   落单成功后，系统在 Copilot 对话流中直接插入点单批次卡片：
+   - 包含生成的批次号（如 `批次 #2`）、菜品明细与总金额；
+   - 提供两大核心闭环动作：
+     - **`[🔔 催单]`**：调用 `sendCopilotPreset` 发起加急催单，向后厨广播提醒；
+     - **`[🛡️ 申请退单]`**：调用 `onBatchCardReturn`，向服务员端提交该批次未出餐菜品的退单审批。
+

@@ -52,6 +52,10 @@ public class CopilotActionCardDTO implements Serializable {
     /** 规格/偏好标注 (如 "微辣", "常温") */
     private String specification;
 
+    /** 是否自动触发点单提交 (针对 "并下单" / "直接下单" 等指令) */
+    @Builder.Default
+    private Boolean autoSubmit = false;
+
     /** 是否需要用户显式确认 */
     @Builder.Default
     private Boolean requireConfirm = true;
