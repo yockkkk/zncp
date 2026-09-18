@@ -78,6 +78,99 @@ function extractDiningParams(options) {
   }
 }
 
+const PRESET_TABLES = [
+  { id: 1, tableNumber: 'A01', name: 'A01 (大厅四人桌)' },
+  { id: 2, tableNumber: 'A02', name: 'A02 (大厅四人桌)' },
+  { id: 3, tableNumber: 'A03', name: 'A03 (大厅四人桌)' },
+  { id: 4, tableNumber: 'A04', name: 'A04 (大厅六人桌)' },
+  { id: 5, tableNumber: 'A05', name: 'A05 (大厅六人桌)' },
+  { id: 6, tableNumber: 'A06', name: 'A06 (大厅二人桌)' },
+  { id: 7, tableNumber: 'V01', name: 'V01 (VIP包厢)' },
+  { id: 8, tableNumber: 'V02', name: 'V02 (VIP包厢)' },
+  { id: 9, tableNumber: 'V03', name: 'V03 (VIP包厢)' },
+  { id: 10, tableNumber: 'V04', name: 'V04 (VIP包厢)' }
+]
+
+const TABLE_MAP = {
+  'A01': 1, 'A1': 1, '1': 1,
+  'A02': 2, 'A2': 2, '2': 2,
+  'A03': 3, 'A3': 3, '3': 3,
+  'A04': 4, 'A4': 4, '4': 4,
+  'A05': 5, 'A5': 5, '5': 5,
+  'A06': 6, 'A6': 6, '6': 6,
+  'V01': 7, 'V1': 7, '7': 7,
+  'V02': 8, 'V2': 8, '8': 8,
+  'V03': 9, 'V3': 9, '9': 9,
+  'V04': 10, 'V4': 10, '10': 10
+}
+
+function parseScanResult(scanRes) {
+  if (!scanRes) return { storeId: '', tableId: '' }
+  let raw = ''
+  if (typeof scanRes === 'string') {
+    raw = scanRes
+  } else if (scanRes.result) {
+    raw = scanRes.result
+  } else if (scanRes.path) {
+    raw = scanRes.path
+  }
+  if (!raw || typeof raw !== 'string') return { storeId: '', tableId: '' }
+
+  let storeId = ''
+  let tableId = ''
+
+  let qs = ''
+  const qIdx = raw.indexOf('?')
+  if (qIdx > -1) {
+    qs = raw.substring(qIdx + 1)
+  } else if (raw.includes('=')) {
+    qs = raw
+  }
+
+  if (qs) {
+    const parsed = parseQueryString(qs)
+    storeId = parsed.storeId || parsed.store_id || parsed.s || ''
+    tableId = parsed.tableId || parsed.table_id || parsed.t || ''
+    if (parsed.scene) {
+      try {
+        const decodedScene = decodeURIComponent(parsed.scene)
+        const sceneParsed = parseQueryString(decodedScene)
+        storeId = storeId || sceneParsed.storeId || sceneParsed.store_id || sceneParsed.s || ''
+        tableId = tableId || sceneParsed.tableId || sceneParsed.table_id || sceneParsed.t || ''
+        if ((!storeId || !tableId) && decodedScene.includes('_')) {
+          const p = decodedScene.split('_')
+          if (p.length >= 2) {
+            storeId = storeId || p[0]
+            tableId = tableId || p[1]
+          }
+        }
+      } catch (e) {
+        // ignore
+      }
+    }
+  }
+
+  if ((!storeId || !tableId) && /^\d+_\d+$/.test(raw.trim())) {
+    const parts = raw.trim().split('_')
+    storeId = parts[0]
+    tableId = parts[1]
+  }
+
+  if (!tableId) {
+    const clean = raw.trim().toUpperCase()
+    if (TABLE_MAP[clean]) {
+      tableId = String(TABLE_MAP[clean])
+    } else if (/^\d+$/.test(clean)) {
+      tableId = clean
+    }
+  }
+
+  return {
+    storeId: storeId ? String(storeId) : '',
+    tableId: tableId ? String(tableId) : ''
+  }
+}
+
 Page({
   data: {
     // 桌台与会话状态
@@ -89,6 +182,21 @@ Page({
     openid: '',
     unionid: '',
     privacyAccepted: true,
+
+    // 兜底桌台选择器 (R1)
+    tablePickerVisible: false,
+    presetTables: PRESET_TABLES,
+
+    // 轻量就餐人数选择器 (R3)
+    partySize: '2',
+    partySizeText: '2人',
+    partySizeModalVisible: false,
+    partySizeOptions: [
+      { size: '1', label: '1人', desc: '单人餐' },
+      { size: '2', label: '2人', desc: '双人餐' },
+      { size: '3-4', label: '3-4人', desc: '小聚' },
+      { size: '5+', label: '5人以上', desc: '聚餐' }
+    ],
 
     // 当前主选项卡: 'menu' (自主点菜) | 'ai' (AI 智能配餐) | 'order' (我的桌单)
     activeTab: 'menu',
@@ -166,29 +274,56 @@ Page({
     this._isDestroyed = false
 
     const cachedProfile = customerIdentity.getCustomerProfile() || {}
-    const isProfileComplete = customerIdentity.isCustomerProfileComplete(cachedProfile)
     const phone = cachedProfile.phone || ''
     const masked = phone.length === 11 ? (phone.slice(0, 3) + '****' + phone.slice(7)) : ''
+    const savedPartySize = wx.getStorageSync('customer_party_size') || '2'
+    const partyOpt = this.data.partySizeOptions.find(o => o.size === savedPartySize)
+
     this.setData({
       customerName: cachedProfile.name || '',
       customerPhone: phone,
       customerPhoneMasked: masked,
-      dinerCount: cachedProfile.dinerCount || 1,
+      dinerCount: cachedProfile.dinerCount || 2,
       inputName: cachedProfile.name || '',
       inputPhone: phone,
-      inputCount: cachedProfile.dinerCount || 1,
-      profileModalVisible: !isProfileComplete
+      inputCount: cachedProfile.dinerCount || 2,
+      profileModalVisible: false,
+      partySize: savedPartySize,
+      partySizeText: partyOpt ? partyOpt.label : (savedPartySize + '人')
     })
 
-    const { storeId, tableId } = extractDiningParams(options)
+    let { storeId, tableId } = extractDiningParams(options)
     if (!storeId || !tableId) {
-      this.setData({ storeId: '', tableId: '' })
-      wx.showToast({ title: '桌码参数缺失', icon: 'none' })
+      const cachedSession = wx.getStorageSync('active_dining_session')
+      if (cachedSession && cachedSession.storeId && cachedSession.tableId) {
+        storeId = String(cachedSession.storeId)
+        tableId = String(cachedSession.tableId)
+      }
+    }
+
+    if (!storeId || !tableId) {
+      // 未带桌码参数且无本地缓存：设置默认 storeId=1 并弹出兜底桌台选择器
+      this.setData({
+        storeId: '1',
+        tablePickerVisible: true
+      })
+      this.fetchMenuDishes()
       return
     }
 
-    this.setData({ storeId, tableId })
-    wx.setStorageSync('active_dining_session', { storeId, tableId })
+    const tObj = PRESET_TABLES.find(t => String(t.id) === String(tableId))
+    const tableNumber = tObj ? tObj.tableNumber : ('#' + tableId)
+
+    this.setData({
+      storeId: String(storeId),
+      tableId: String(tableId),
+      tableNumber
+    })
+    wx.setStorageSync('active_dining_session', {
+      storeId: String(storeId),
+      tableId: String(tableId),
+      tableNumber
+    })
 
     const identity = await customerIdentity.resolveCustomerIdentity()
     if (this._isDestroyed) return
@@ -202,8 +337,77 @@ Page({
     await this.bindTable()
     if (this._isDestroyed) return
 
-    this.fetchMenuDishes()
+    await this.fetchMenuDishes()
     this.initRecorder()
+  },
+
+  async selectPresetTable(e) {
+    const table = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.table) || {}
+    if (!table.id) return
+    const storeId = this.data.storeId || '1'
+    const tableId = String(table.id)
+    const tableNumber = table.tableNumber || ('#' + tableId)
+
+    this.setData({
+      storeId,
+      tableId,
+      tableNumber,
+      tablePickerVisible: false
+    })
+    wx.setStorageSync('active_dining_session', { storeId, tableId, tableNumber })
+
+    const identity = await customerIdentity.resolveCustomerIdentity()
+    if (this._isDestroyed) return
+
+    this.setData({
+      openid: identity.openid,
+      unionid: identity.unionid || '',
+      privacyAccepted: true
+    })
+
+    await this.bindTable()
+    if (this._isDestroyed) return
+
+    await this.fetchMenuDishes()
+    this.initRecorder()
+
+    if (!wx.getStorageSync('customer_party_size')) {
+      this.setData({ partySizeModalVisible: true })
+    }
+  },
+
+  openPartySizeModal() {
+    this.setData({ partySizeModalVisible: true })
+  },
+
+  closePartySizeModal() {
+    this.setData({ partySizeModalVisible: false })
+  },
+
+  async onSelectPartySize(e) {
+    const size = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.size) || '2'
+    const opt = this.data.partySizeOptions.find(o => o.size === size)
+    const label = opt ? opt.label : (size + '人')
+    this.setData({
+      partySize: size,
+      partySizeText: label,
+      partySizeModalVisible: false
+    })
+    wx.setStorageSync('customer_party_size', size)
+    if (this.data.sessionId) {
+      try {
+        await api.post('/customer/session/bind', {
+          storeId: Number(this.data.storeId) || 1,
+          tableId: Number(this.data.tableId) || 1,
+          openid: this.data.openid,
+          peopleCount: size,
+          privacyAccepted: true
+        })
+      } catch (err) {
+        console.warn('更新就餐偏好失败:', err)
+      }
+    }
+    wx.showToast({ title: `就餐人数已设为: ${label}`, icon: 'none' })
   },
 
   onShow() {
@@ -264,12 +468,13 @@ Page({
       const phone = cachedProfile.phone || this.data.customerPhone || ''
       const nickName = cachedProfile.name || this.data.customerName || ''
       const res = await api.post('/customer/session/bind', {
-        storeId: Number(this.data.storeId),
+        storeId: Number(this.data.storeId) || 1,
         tableId: Number(this.data.tableId),
         openid: this.data.openid,
         unionid: this.data.unionid,
         phone,
         nickName,
+        peopleCount: this.data.partySize || '2',
         privacyAccepted: true,
         consentVersion: 'mvp-2026-06'
       })
@@ -295,6 +500,44 @@ Page({
       if (this._isDestroyed) return
       console.error('绑定餐桌失败:', err)
       wx.showToast({ title: err.message || '绑定餐桌失败', icon: 'none' })
+    }
+  },
+
+  async switchTableTo(storeId, tableId, customTableNumber) {
+    const finalStoreId = String(storeId || this.data.storeId || '1')
+    const finalTableId = String(tableId)
+    const tableObj = PRESET_TABLES.find(t => String(t.id) === finalTableId)
+    const finalTableNum = customTableNumber || (tableObj ? tableObj.tableNumber : ('#' + finalTableId))
+
+    this.stopStatusPolling()
+    this.setData({
+      storeId: finalStoreId,
+      tableId: finalTableId,
+      tableNumber: finalTableNum,
+      sessionId: '',
+      orders: [],
+      hasActiveOrders: false,
+      diningStage: 'ORDERING',
+      diningStageDesc: '选菜中',
+      tablePickerVisible: false
+    })
+    wx.setStorageSync('active_dining_session', {
+      storeId: finalStoreId,
+      tableId: finalTableId,
+      tableNumber: finalTableNum
+    })
+
+    if (!this.data.openid) {
+      const identity = await customerIdentity.resolveCustomerIdentity()
+      if (this._isDestroyed) return
+      this.setData({ openid: identity.openid, unionid: identity.unionid || '', privacyAccepted: true })
+    }
+
+    await this.bindTable()
+    if (this._isDestroyed) return
+
+    if (!this.data.categories || this.data.categories.length === 0) {
+      await this.fetchMenuDishes()
     }
   },
 
@@ -353,43 +596,22 @@ Page({
       itemList: ['手动输入桌号', '扫码换桌', '退出清桌'],
       success: (res) => {
         if (res.tapIndex === 0) {
-          // 1. 手动输入桌号 (避免在 PC/IDE 环境直接唤起本地文件选择框)
+          // 1. 手动输入桌号
           wx.showModal({
             title: '手动切换桌号',
             editable: true,
-            placeholderText: '请输入桌号，如 A01~A06 或 V01',
+            placeholderText: '请输入桌号，如 A01~A06 或 V01~V04',
             confirmText: '确认切换',
-            success: (modalRes) => {
+            success: async (modalRes) => {
               if (modalRes.confirm) {
                 const input = (modalRes.content || '').trim().toUpperCase()
-                const TABLE_MAP = {
-                  'A01': 1, 'A1': 1, '1': 1,
-                  'A02': 2, 'A2': 2, '2': 2,
-                  'A03': 3, 'A3': 3, '3': 3,
-                  'A04': 4, 'A4': 4, '4': 4,
-                  'A05': 5, 'A5': 5, '5': 5,
-                  'A06': 6, 'A6': 6, '6': 6,
-                  'V01': 7, 'V1': 7, '7': 7
-                }
                 const targetTableId = TABLE_MAP[input] || (/^\d+$/.test(input) ? Number(input) : null)
                 if (!targetTableId) {
-                  wx.showToast({ title: '桌号无效，请输入 A01-A06 或 V01', icon: 'none' })
+                  wx.showToast({ title: '桌号无效，请输入 A01-A06 或 V01-V04', icon: 'none' })
                   return
                 }
-                this.stopStatusPolling()
-                this.setData({
-                  tableId: String(targetTableId),
-                  sessionId: '',
-                  orders: [],
-                  hasActiveOrders: false,
-                  diningStage: 'ORDERING',
-                  diningStageDesc: '选菜中'
-                })
-                wx.setStorageSync('active_dining_session', {
-                  storeId: this.data.storeId,
-                  tableId: String(targetTableId)
-                })
-                this.bindTable()
+                const storeId = this.data.storeId || '1'
+                await this.switchTableTo(storeId, targetTableId, input)
                 wx.showToast({ title: `已切换至桌号 ${input}`, icon: 'success' })
               }
             }
@@ -397,10 +619,18 @@ Page({
         } else if (res.tapIndex === 1) {
           // 2. 扫码换桌
           wx.scanCode({
-            success: (scanRes) => {
+            success: async (scanRes) => {
               if (this._isDestroyed) return
-              if (scanRes.path) {
-                wx.reLaunch({ url: '/' + scanRes.path })
+              const parsed = parseScanResult(scanRes)
+              if (parsed.tableId) {
+                const storeId = parsed.storeId || this.data.storeId || '1'
+                await this.switchTableTo(storeId, parsed.tableId)
+                wx.showToast({ title: '已切换至新桌台', icon: 'success' })
+              } else if (scanRes.path) {
+                const cleanPath = scanRes.path.startsWith('/') ? scanRes.path : '/' + scanRes.path
+                wx.reLaunch({ url: cleanPath })
+              } else {
+                wx.showToast({ title: '无法识别的桌码信息', icon: 'none' })
               }
             },
             fail: (err) => {
@@ -455,7 +685,8 @@ Page({
     if (!api || typeof api.get !== 'function') return
     this.setData({ menuLoading: true })
     try {
-      const res = await api.get(`/customer/session/dishes?storeId=${this.data.storeId}`)
+      const storeId = this.data.storeId || '1'
+      const res = await api.get(`/customer/session/dishes?storeId=${storeId}`)
       if (Array.isArray(res) && res.length > 0) {
         this.setData({
           categories: res,
@@ -784,15 +1015,21 @@ Page({
   // ===== 统一提交点单 =====
   async submitOrder() {
     if (this.data.submitting) return
-    if (!customerIdentity.isCustomerProfileComplete({ name: this.data.customerName, phone: this.data.customerPhone })) {
-      this.setData({ profileModalVisible: true })
-      wx.showToast({ title: '请先登记就餐人信息', icon: 'none' })
-      return
-    }
     const cartList = this.data.cartList
     if (!cartList || cartList.length === 0) {
       wx.showToast({ title: '购物车为空，请先选菜', icon: 'none' })
       return
+    }
+
+    if (!this.data.sessionId) {
+      if (this.data.tableId) {
+        await this.bindTable()
+      }
+      if (!this.data.sessionId) {
+        wx.showToast({ title: '请先选择就餐桌台', icon: 'none' })
+        this.setData({ tablePickerVisible: true })
+        return
+      }
     }
 
     this.setData({ submitting: true })
@@ -957,11 +1194,7 @@ Page({
   },
 
   closeProfileModal() {
-    if (this.data.customerName && this.data.customerPhone) {
-      this.setData({ profileModalVisible: false })
-    } else {
-      wx.showToast({ title: '请先完成就餐人登记', icon: 'none' })
-    }
+    this.setData({ profileModalVisible: false })
   },
 
   onInputName(e) {
@@ -1008,17 +1241,13 @@ Page({
     const phone = String(this.data.inputPhone || '').trim()
     const count = Math.max(1, Math.min(20, parseInt(this.data.inputCount || 1, 10) || 1))
 
-    if (!name) {
-      wx.showToast({ title: '请输入就餐人姓名/称呼', icon: 'none' })
-      return
-    }
-    if (!/^1[3-9]\d{9}$/.test(phone)) {
+    if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
       wx.showToast({ title: '请输入有效的11位手机号', icon: 'none' })
       return
     }
 
     customerIdentity.saveCustomerProfile({ name, phone, dinerCount: count })
-    const masked = phone.slice(0, 3) + '****' + phone.slice(7)
+    const masked = phone ? (phone.slice(0, 3) + '****' + phone.slice(7)) : ''
     this.setData({
       customerName: name,
       customerPhone: phone,
@@ -1056,6 +1285,17 @@ Page({
   async sendCopilotMessage() {
     const query = String(this.data.copilotInput || '').trim()
     if (!query || this.data.copilotLoading) return
+
+    if (!this.data.sessionId) {
+      if (this.data.tableId) {
+        await this.bindTable()
+      }
+      if (!this.data.sessionId) {
+        wx.showToast({ title: '请先选择就餐桌位', icon: 'none' })
+        this.setData({ tablePickerVisible: true })
+        return
+      }
+    }
 
     const newMsgs = [
       ...this.data.copilotMessages,
@@ -1257,6 +1497,8 @@ Page({
     }
   },
 
-  noop() {}
+  noop() {},
+  parseScanResult,
+  extractDiningParams
 })
 

@@ -18,4 +18,5 @@ public class CustomerSessionBindRequest {
     private String avatarUrl;
     private Boolean privacyAccepted;
     private String consentVersion;
+    private String peopleCount;
 }

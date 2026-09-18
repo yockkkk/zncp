@@ -7,13 +7,13 @@
     </view>
     <view class="nav-center">
       <view class="nav-title-row">
-        <text class="nav-table-title">{{tableNumber || ('#' + tableId)}}</text>
+        <text class="nav-table-title">{{tableNumber || (tableId ? ('#' + tableId) : '未选桌')}}</text>
         <view class="customer-pill" bindtap="openProfileModal">
           <text class="pill-name">{{customerName ? (customerName + ' ' + (customerPhoneMasked || '')) : '👤 登记信息'}}</text>
           <text class="pill-edit">✏️</text>
         </view>
       </view>
-      <text class="nav-table-sub">{{sessionId ? (memberCount + '人就餐 · 堂食中') : '正在绑定桌台...'}}</text>
+      <text class="nav-table-sub" bindtap="openPartySizeModal">{{sessionId ? ((partySizeText || (memberCount + '人')) + '就餐 · 堂食中 ✏️') : (tablePickerVisible ? '请点选桌台 👆' : '正在绑定桌台...')}}</text>
     </view>
     <view class="nav-action" bindtap="goWaiterEntry">
       <text class="nav-icon">👨‍🍳</text>
@@ -419,36 +419,96 @@
     </view>
   </view>
 
+  <!-- ==================== 兜底桌台选择器弹窗 (R1) ==================== -->
+  <view class="table-picker-mask" wx:if="{{tablePickerVisible}}" catchtouchmove="noop">
+    <view class="table-picker-card" catchtap="noop">
+      <view class="table-picker-header">
+        <view class="picker-badge-row">
+          <text class="picker-badge-tag">入座点餐 · 快速选桌</text>
+        </view>
+        <text class="picker-modal-title">请选择您的就餐桌台</text>
+        <text class="picker-modal-sub">未检测到扫码桌号，请在下方预设桌位中点击入座</text>
+      </view>
+      <scroll-view scroll-y class="preset-tables-scroll">
+        <view class="preset-tables-grid">
+          <view
+            class="preset-table-chip {{tableId === '' + item.id ? 'active' : ''}}"
+            wx:for="{{presetTables}}"
+            wx:key="id"
+            data-table="{{item}}"
+            bindtap="selectPresetTable"
+          >
+            <view class="table-chip-top">
+              <text class="table-chip-code">{{item.tableNumber}}</text>
+              <text class="table-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
+            </view>
+            <text class="table-chip-name">{{item.name}}</text>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="table-picker-footer">
+        <text class="table-picker-hint">💡 点击桌号后自动绑定，即可浏览全部菜品及使用 AI 智能配餐</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 轻量就餐人数选择弹窗 (R3) ==================== -->
+  <view class="party-size-mask" wx:if="{{partySizeModalVisible}}" catchtouchmove="noop">
+    <view class="party-size-card" catchtap="noop">
+      <view class="party-size-header">
+        <view class="party-size-badge-row">
+          <text class="party-size-badge">智能配餐 · 人数设定</text>
+        </view>
+        <text class="party-size-title">请选择当前用餐人数</text>
+        <text class="party-size-sub">我们将根据就餐人数为您智能匹配菜品分量与搭配建议</text>
+        <view class="party-size-close" bindtap="closePartySizeModal">✕</view>
+      </view>
+      <view class="party-size-options">
+        <view
+          class="party-size-btn {{partySize === item.size ? 'active' : ''}}"
+          wx:for="{{partySizeOptions}}"
+          wx:key="size"
+          data-size="{{item.size}}"
+          bindtap="onSelectPartySize"
+        >
+          <text class="party-size-label">{{item.label}}</text>
+          <text class="party-size-desc">{{item.desc}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
   <!-- ==================== 顾客扫码就餐身份登记弹窗 ==================== -->
-  <view class="profile-modal-mask" wx:if="{{profileModalVisible}}" catchtouchmove="noop">
+  <view class="profile-modal-mask" wx:if="{{profileModalVisible}}" catchtouchmove="noop" bindtap="closeProfileModal">
     <view class="profile-modal-card" catchtap="noop">
       <view class="profile-modal-header">
+        <view class="profile-modal-close" bindtap="closeProfileModal">✕</view>
         <view class="profile-badge-row">
           <text class="profile-badge-tag">扫码就餐 · 身份登记</text>
         </view>
-        <text class="profile-modal-title">请登记就餐联系信息</text>
+        <text class="profile-modal-title">就餐联系信息（选填）</text>
         <text class="profile-modal-sub">用于餐桌绑定、后厨出餐确认及账单消费保障</text>
       </view>
 
       <view class="profile-form">
         <view class="profile-form-group">
-          <text class="profile-form-label"><text class="req-star">*</text> 就餐人姓名 / 称呼</text>
+          <text class="profile-form-label">就餐人姓名 / 称呼</text>
           <input
             class="profile-form-input"
             type="text"
-            placeholder="例如：张先生 / 李女士"
+            placeholder="例如：张先生 / 李女士（选填）"
             value="{{inputName}}"
             bindinput="onInputName"
           />
         </view>
 
         <view class="profile-form-group">
-          <text class="profile-form-label"><text class="req-star">*</text> 联系电话（11位手机号）</text>
+          <text class="profile-form-label">联系电话（手机号）</text>
           <input
             class="profile-form-input"
             type="number"
             maxlength="11"
-            placeholder="请输入您的手机号"
+            placeholder="请输入您的手机号（选填）"
             value="{{inputPhone}}"
             bindinput="onInputPhone"
           />
@@ -485,8 +545,11 @@
       </view>
 
       <view class="profile-modal-actions">
+        <button class="cancel-profile-btn" bindtap="closeProfileModal">
+          暂不登记
+        </button>
         <button class="confirm-profile-btn" bindtap="confirmProfile">
-          确认登记并进入点餐
+          保存信息
         </button>
       </view>
     </view>

@@ -130,7 +130,7 @@ UNLOCK TABLES;
 
 LOCK TABLES `store_table` WRITE;
 /*!40000 ALTER TABLE `store_table` DISABLE KEYS */;
-INSERT INTO `store_table` (`id`, `store_id`, `table_number`, `qr_code_url`, `current_session_id`, `status`, `create_time`) VALUES (1,1,'A01','','sess_c18c01c66e3441dba98f0c24fc78fcde',1,'2026-09-13 01:54:34'),(2,1,'A02','','sess_live_20260915_001',1,'2026-09-13 01:54:34'),(3,1,'A03','',NULL,0,'2026-09-13 01:54:34'),(4,1,'A04','','sess_live_20260915_002',1,'2026-09-13 01:54:34'),(5,1,'A05','',NULL,0,'2026-09-13 01:54:34'),(6,1,'A06','',NULL,0,'2026-09-13 01:54:34'),(7,1,'V01','',NULL,0,'2026-09-13 01:54:34');
+INSERT INTO `store_table` (`id`, `store_id`, `table_number`, `qr_code_url`, `current_session_id`, `status`, `create_time`) VALUES (1,1,'A01','','sess_c18c01c66e3441dba98f0c24fc78fcde',1,'2026-09-13 01:54:34'),(2,1,'A02','','sess_live_20260915_001',1,'2026-09-13 01:54:34'),(3,1,'A03','',NULL,0,'2026-09-13 01:54:34'),(4,1,'A04','','sess_live_20260915_002',1,'2026-09-13 01:54:34'),(5,1,'A05','',NULL,0,'2026-09-13 01:54:34'),(6,1,'A06','',NULL,0,'2026-09-13 01:54:34'),(7,1,'V01','',NULL,0,'2026-09-13 01:54:34'),(8,1,'V02','',NULL,0,'2026-09-13 01:54:34'),(9,1,'V03','',NULL,0,'2026-09-13 01:54:34'),(10,1,'V04','',NULL,0,'2026-09-13 01:54:34');
 /*!40000 ALTER TABLE `store_table` ENABLE KEYS */;
 UNLOCK TABLES;
 

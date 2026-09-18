@@ -270,7 +270,10 @@ INSERT INTO store_table (id, store_id, table_number, qr_code_url, status) VALUES
 (4, 1, 'A04', '', 0),
 (5, 1, 'A05', '', 0),
 (6, 1, 'A06', '', 0),
-(7, 1, 'V01', '', 0);
+(7, 1, 'V01', '', 0),
+(8, 1, 'V02', '', 0),
+(9, 1, 'V03', '', 0),
+(10, 1, 'V04', '', 0);
 
 -- 初始化所有基础菜品向量状态为已就绪
 UPDATE dish SET vector_status = 1;

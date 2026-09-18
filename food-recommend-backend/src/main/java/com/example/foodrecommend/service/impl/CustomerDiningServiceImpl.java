@@ -126,8 +126,16 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         CustomerGlobalProfile profile = customerGlobalProfileMapper.selectById(request.getOpenid());
         upsertCustomerGlobalProfile(request, profile);
         TagInputDTO accumulatedTags = readTags(session.getAccumulatedTagsJson());
+        boolean tagsUpdated = false;
+        if (request.getPeopleCount() != null && !request.getPeopleCount().isBlank()) {
+            accumulatedTags.setPeopleCount(request.getPeopleCount().trim());
+            tagsUpdated = true;
+        }
         if (profile != null) {
             mergeGlobalProfile(accumulatedTags, profile);
+            tagsUpdated = true;
+        }
+        if (tagsUpdated) {
             session.setAccumulatedTagsJson(writeTags(accumulatedTags));
             diningSessionMapper.updateById(session);
         }

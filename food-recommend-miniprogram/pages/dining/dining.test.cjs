@@ -203,12 +203,21 @@ test('customer can adopt recommended dishes and submit order to notify waiter', 
   assert.equal(page.data.activeTab, 'order')
 })
 
-test('submitOrder blocks when customer profile is incomplete', async () => {
+test('submitOrder allows ordering without customer profile (R3 frictionless order)', async () => {
   const calls = []
   const api = {
     async post(path, data) {
       calls.push({ path, data })
-      return {}
+      return { orderId: 101, status: 'PENDING' }
+    },
+    async get() {
+      return {
+        tableNumber: 'A01',
+        orders: [],
+        currentDiningStage: 'ORDERING',
+        grandTotalQuantity: 0,
+        grandTotalAmount: 0
+      }
     }
   }
   const page = createPageInstance(loadDiningPage(api), {
@@ -220,8 +229,11 @@ test('submitOrder blocks when customer profile is incomplete', async () => {
   })
 
   await page.submitOrder()
-  assert.equal(calls.length, 0, '未留资前禁止下单')
-  assert.equal(page.data.profileModalVisible, true)
+  const submit = calls.find(c => c.path === '/customer/session/order/submit')
+  assert.ok(submit, '无需强制登记姓名手机号，顾客应可顺畅提交点单')
+  assert.equal(submit.data.sessionId, 'sess_1')
+  assert.equal(JSON.stringify(submit.data.items), '[{"dishId":1,"quantity":1}]')
+  assert.equal(page.data.activeTab, 'order')
 })
 
 test('confirmProfile validates mobile number and updates state', async () => {
@@ -478,5 +490,256 @@ test('Customer Copilot clears cart upon confirming CART_CLEAR card', async () =>
   assert.equal(page.data.cartTotal, '0.00', '购物车总额应归零')
   assert.equal(Object.keys(page.data.cart).length, 0, '购物车对象应为空')
 })
+
+test('unparameterized entry opens fallback table picker without error toast (R1)', async () => {
+  let toastMessage = ''
+  const wxOverrides = {
+    showToast(opts) {
+      toastMessage = opts && opts.title
+    },
+    getStorageSync() {
+      return null
+    }
+  }
+  const api = {
+    async get(path) {
+      if (path.includes('/customer/session/dishes')) {
+        return [
+          { category: '全部', count: 154, dishes: Array.from({ length: 154 }, (_, i) => ({ id: i + 1, name: '菜品' + (i + 1), price: 20 })) }
+        ]
+      }
+      return null
+    }
+  }
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {})
+
+  await page.onLoad({})
+  assert.equal(page.data.tablePickerVisible, true, '未带桌码参数应打开兜底桌台选择器')
+  assert.notEqual(toastMessage, '桌码参数缺失', '不得以“桌码参数缺失”toast打断用户')
+  assert.equal(page.data.storeId, '1', '默认门店storeId应为1')
+  assert.equal(page.data.presetTables.length, 10, '预设桌台应为10张 (A01~A06, V01~V04)')
+  assert.equal(page.data.categories.length, 1, '应预加载菜品供顾客浏览')
+})
+
+test('selecting preset table binds table and loads menu dishes (R1)', async () => {
+  const calls = []
+  const storage = {}
+  const wxOverrides = {
+    setStorageSync(k, v) { storage[k] = v },
+    getStorageSync(k) { return storage[k] || null }
+  }
+  const api = {
+    async post(path, data) {
+      calls.push({ path, data })
+      if (path === '/customer/session/bind') {
+        return {
+          sessionId: 'sess_preset_01',
+          tableNumber: 'A01',
+          memberCount: 1,
+          accumulatedTags: {}
+        }
+      }
+      return {}
+    },
+    async get(path) {
+      calls.push({ path })
+      if (path.includes('/customer/session/dishes')) {
+        return [
+          { category: '全部', count: 154, dishes: Array.from({ length: 154 }, (_, i) => ({ id: i + 1, name: '菜品' + (i + 1), price: 25 })) }
+        ]
+      }
+      return null
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    storeId: '1',
+    tablePickerVisible: true
+  })
+
+  await page.selectPresetTable({ currentTarget: { dataset: { table: { id: 1, tableNumber: 'A01', name: 'A01 (大厅四人桌)' } } } })
+
+  assert.equal(page.data.tablePickerVisible, false, '选择桌位后弹窗应关闭')
+  assert.equal(page.data.tableId, '1')
+  assert.equal(page.data.tableNumber, 'A01')
+  assert.equal(page.data.sessionId, 'sess_preset_01')
+  assert.equal(page.data.categories[0].count, 154)
+  assert.equal(page.data.currentDishes.length, 154)
+
+  const bindCall = calls.find(c => c.path === '/customer/session/bind')
+  assert.ok(bindCall, '必须调用 /customer/session/bind')
+  assert.equal(bindCall.data.storeId, 1)
+  assert.equal(bindCall.data.tableId, 1)
+  assert.equal(storage.active_dining_session.tableNumber, 'A01')
+})
+
+test('scanCode parsing handles scanRes.result with URL, query string, and scene (R2)', () => {
+  const page = loadDiningPage({})
+  const parser = page.parseScanResult
+
+  // 1. 标准 URL 字符串
+  const r1 = parser({ result: 'https://food.hynu.site/pages/dining/dining?storeId=1&tableId=5' })
+  assert.equal(r1.storeId, '1')
+  assert.equal(r1.tableId, '5')
+
+  // 2. 纯 query string
+  const r2 = parser({ result: 'storeId=1&tableId=8' })
+  assert.equal(r2.storeId, '1')
+  assert.equal(r2.tableId, '8')
+
+  // 3. 下划线简写 1_10
+  const r3 = parser({ result: '1_10' })
+  assert.equal(r3.storeId, '1')
+  assert.equal(r3.tableId, '10')
+
+  // 4. 小程序码 scene 编码
+  const r4 = parser({ result: '?scene=storeId%3D1%26tableId%3D9' })
+  assert.equal(r4.storeId, '1')
+  assert.equal(r4.tableId, '9')
+
+  // 5. 单独桌号 V03
+  const r5 = parser({ result: 'V03' })
+  assert.equal(r5.tableId, '9')
+
+  // 6. scanRes.path 格式
+  const r6 = parser({ path: 'pages/dining/dining?storeId=1&tableId=7' })
+  assert.equal(r6.storeId, '1')
+  assert.equal(r6.tableId, '7')
+})
+
+test('manual table switch supports V02~V04 and retains storeId (R2)', async () => {
+  const calls = []
+  const storage = {}
+  const wxOverrides = {
+    setStorageSync(k, v) { storage[k] = v },
+    getStorageSync(k) { return storage[k] || null }
+  }
+  const api = {
+    async post(path, data) {
+      calls.push({ path, data })
+      if (path === '/customer/session/bind') {
+        const tableNum = String(data.tableId) === '10' ? 'V04' : (String(data.tableId) === '8' ? 'V02' : 'A01')
+        return {
+          sessionId: 'sess_' + tableNum.toLowerCase(),
+          tableNumber: tableNum,
+          memberCount: 1,
+          accumulatedTags: {}
+        }
+      }
+      return {}
+    },
+    async get() { return null }
+  }
+
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    storeId: '1',
+    tableId: '1',
+    tableNumber: 'A01',
+    sessionId: 'old_sess',
+    orders: [{ id: 1 }],
+    hasActiveOrders: true
+  })
+
+  // 切换至 V02 (tableId: 8)
+  await page.switchTableTo('1', '8', 'V02')
+
+  assert.equal(page.data.storeId, '1', 'storeId 必须保持为 1')
+  assert.equal(page.data.tableId, '8', 'V02 对应的 tableId 为 8')
+  assert.equal(page.data.tableNumber, 'V02')
+  assert.equal(page.data.sessionId, 'sess_v02', '必须重新生成新桌会话')
+  assert.equal(page.data.orders.length, 0, '旧订单应被清空')
+  assert.equal(page.data.hasActiveOrders, false)
+  assert.equal(storage.active_dining_session.tableId, '8')
+  assert.equal(storage.active_dining_session.storeId, '1')
+
+  // 切换至 V04 (tableId: 10)
+  await page.switchTableTo(null, '10', 'V04')
+  assert.equal(page.data.storeId, '1', '未传 storeId 时应继承原 storeId')
+  assert.equal(page.data.tableId, '10')
+  assert.equal(page.data.tableNumber, 'V04')
+})
+
+test('party size selection updates partySize and storage (R3)', async () => {
+  const calls = []
+  const storage = {}
+  const wxOverrides = {
+    setStorageSync(k, v) { storage[k] = v },
+    getStorageSync(k) { return storage[k] || null }
+  }
+  const api = {
+    async post(path, data) {
+      calls.push({ path, data })
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    sessionId: 'sess_party_test',
+    storeId: '1',
+    tableId: '2',
+    openid: 'openid-1',
+    partySize: '2',
+    partySizeText: '2人',
+    partySizeModalVisible: true
+  })
+
+  // 选定 3-4人
+  await page.onSelectPartySize({ currentTarget: { dataset: { size: '3-4' } } })
+
+  assert.equal(page.data.partySize, '3-4')
+  assert.equal(page.data.partySizeText, '3-4人')
+  assert.equal(page.data.partySizeModalVisible, false, '选定人数后弹窗自动关闭')
+  assert.equal(storage.customer_party_size, '3-4', '就餐人数偏好应持久化到本地存储')
+
+  const bindCall = calls.find(c => c.path === '/customer/session/bind')
+  assert.ok(bindCall, '应同步就餐人数至后端')
+  assert.equal(bindCall.data.peopleCount, '3-4')
+})
+
+test('Copilot message has valid sessionId and prompts table selection if missing (R4)', async () => {
+  const calls = []
+  let toastMsg = ''
+  const wxOverrides = {
+    showToast(opts) { toastMsg = opts && opts.title }
+  }
+  const api = {
+    async post(path, data) {
+      calls.push({ path, data })
+      if (path === '/customer/session/bind') {
+        return { sessionId: 'sess_auto_bound', tableNumber: 'A01' }
+      }
+      if (path === '/customer/copilot/chat') {
+        return { reply: '您好，为您提供点餐服务！', actionCard: null }
+      }
+      return {}
+    }
+  }
+
+  // 1. 无 tableId 也无 sessionId 时，提示选桌并弹出桌台选择器
+  const page1 = createPageInstance(loadDiningPage(api, wxOverrides), {
+    sessionId: '',
+    tableId: '',
+    copilotInput: '你好'
+  })
+  await page1.sendCopilotMessage()
+  assert.equal(page1.data.tablePickerVisible, true, '无桌台时打开桌台选择器')
+  assert.equal(toastMsg, '请先选择就餐桌位')
+  assert.equal(calls.filter(c => c.path === '/customer/copilot/chat').length, 0, '未绑定桌台不发起 chat 请求')
+
+  // 2. 有 tableId 但未 bindTable 时，自动补绑并获得有效 sessionId 再发起对话
+  const page2 = createPageInstance(loadDiningPage(api, wxOverrides), {
+    sessionId: '',
+    storeId: '1',
+    tableId: '1',
+    openid: 'openid-1',
+    copilotInput: '你好'
+  })
+  await page2.sendCopilotMessage()
+  const chatCall = calls.find(c => c.path === '/customer/copilot/chat')
+  assert.ok(chatCall, '自动获取 sessionId 后成功发送 chat')
+  assert.ok(chatCall.data.sessionId, 'sessionId 绝不能为空')
+  assert.equal(chatCall.data.sessionId, 'sess_auto_bound')
+})
+
 
 

@@ -490,3 +490,49 @@ Integrity mode: development
 - [ ] Miniprogram test suite (`npm test`) runs with 0 failures.
 - [ ] Frontend lint (`npm run lint`) passes with 0 warnings.
 
+## 2026-09-18T12:05:41Z
+
+微信小程序顾客点餐端全链路体验与入座流优化：支持未扫码进入时交互式选择预设10个桌台、彻底修复换桌服务参数丢失缺陷、接入微信快捷身份并直接选择就餐人数（取消手机号与昵称强制输入绑定要求），打通自主选菜、AI智能配餐与AI管家端到端可用。
+
+Working directory: c:\Users\29602\Desktop\cany
+Integrity mode: development
+
+## Requirements
+
+### R1. 未扫码入座交互与预设桌台兜底 (Fallback Table Picker)
+当顾客未通过扫码进入（页面参数缺失 `storeId` 或 `tableId`）且本地缓存无就餐桌台时，禁止直接 toast 报错并中断返回导致黑屏/空页面。应提供友好的桌台选择交互组件或弹窗，预设 10 个桌台（如 A01~A06、V01~V04，默认门店 `storeId=1`），用户点击选择任意可用桌台后，自动绑定桌台并拉取该桌就餐会话（`sessionId`）与全量分类菜品菜单。
+
+### R2. 换桌服务参数丢失排查与修复 (Table Switch Fix)
+排查并修复换桌时参数丢失的根本原因：
+1. **扫码换桌容错**：处理 `wx.scanCode` 返回结果既可能是 `path` 相对路径、也可能是完整 URL 字符串（`result`）或带 `scene` 小程序码的情况，统一健壮解析出目标 `storeId` 与 `tableId`，防止参数被截断或变为空。
+2. **手动切桌保留上下文**：手动输入桌号时，必须继承并持久化正确的 `storeId`，清除旧桌 `sessionId` 与旧订单的同时，立即重新触发 `bindTable()` 生成新就餐会话，并无缝拉取新桌数据更新缓存 `active_dining_session`。
+
+### R3. 微信静默/快捷登录与轻量就餐人数选择 (WeChat Auth & Diners Flow)
+1. 顾客端打开小程序时，通过 `wx.login` 自动换取微信 OpenID（若未配置或离线降级为开发身份），无需繁琐引导。
+2. **解除强留资阻断**：彻底取消进入点餐前强制输入真实姓名和 11 位手机号的硬性弹窗（`isCustomerProfileComplete` 强校验阻断），不得将手机号与昵称作为进入点餐或浏览菜单的前提条件。
+3. **直接选择就餐人数**：顾客入座后，直接通过轻量卡片或弹窗快速选择就餐人数（预设：1人、2人、3-4人、5人以上），选定后保存到就餐偏好，随后立即呈现自主选菜与 AI 推荐。
+
+### R4. 端到端功能闭环与 AI 管家可用性 (Full End-to-End Coherence)
+1. 解决目前因未绑定桌台导致自主选菜列表为空的问题，确保分类栏与菜品卡片完整展示。
+2. 解决 AI 悬浮管家（Customer Copilot）由于 `sessionId` 缺失而向后端请求失败（报错“sessionId: sessionId 不能为空”）的问题，确保对话与操作卡片（加减菜、催单）全流程打通。
+3. 确保 AI 智能配餐页面的语音与偏好输入可以正常向后端提交并获得智能排序推荐结果。
+
+## Acceptance Criteria
+
+### 1. 入座与选桌能力 (Table Binding)
+- [ ] 模拟器或真机未带任何 URL 参数打开 `pages/dining/dining`，界面自动弹出或提供 10 个预设桌台供用户选择。
+- [ ] 用户点击某张桌台（如 A01）后，顶部正确显示桌号 `#A01`，成功从后端获取 `sessionId`，自主选菜列表立即展示分类与 154 道菜品。
+
+### 2. 换桌服务稳定性 (Table Switching)
+- [ ] 点击“换桌/重扫”选择手动切桌到新桌（如 A02），`tableId`、`tableNumber` 与 `sessionId` 均正确更新，不出现 `storeId` 丢失为 0 或空的情况。
+- [ ] 扫码换桌时兼容普通 URL 与小程序码格式，换桌成功后本地缓存与就餐状态保持同步。
+
+### 3. 用户身份与就餐流 (Customer Identity & Flow)
+- [ ] 新用户进入时无需强制填写姓名与手机号即可顺畅浏览菜单与加购。
+- [ ] 进入页面提供直观的人数选择器，选择人数后自动记录为就餐画像参数。
+
+### 4. AI 功能与全链路端到端 (AI & Copilot)
+- [ ] 打开 AI 悬浮管家发送消息（如“加2份米饭”或打招呼），后端正常返回结构化回复或操作卡片，不再出现 `sessionId 不能为空` 错误。
+- [ ] 运行小程序自动化单元测试与集成测试（`npm test`），全部通过且无语法与逻辑回归。
+
+
