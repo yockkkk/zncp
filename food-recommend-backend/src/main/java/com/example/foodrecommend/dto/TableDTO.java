@@ -15,4 +15,6 @@ public class TableDTO {
     private String miniprogramPath;
     private String miniprogramQuery;
     private LocalDateTime createTime;
+    private Integer activeOrdersCount;
+    private String statusText;
 }

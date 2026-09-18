@@ -539,15 +539,19 @@
         <!-- 当前待确认的 Action Preview Card -->
         <view class="copilot-action-card" wx:if="{{currentActionCard}}">
           <view class="action-card-header">
-            <text class="card-tag">⚡ 操作确认卡片</text>
-            <text class="card-dish-title">{{currentActionCard.dishName}}</text>
+            <text class="card-tag">{{currentActionCard.action === 'DISH_RETURN_REQUEST' ? '🛡️ 退菜审批卡片' : (currentActionCard.action === 'CART_CLEAR' ? '🗑️ 清空确认卡片' : '⚡ 操作确认卡片')}}</text>
+            <text class="card-dish-title">{{currentActionCard.dishName || '购物车'}}</text>
           </view>
           <view class="action-card-body">
-            <view class="action-detail-row">
+            <view class="action-detail-row" wx:if="{{currentActionCard.orderStatusDesc}}">
+              <text class="detail-label">订单批次：</text>
+              <text class="detail-val">#{{currentActionCard.orderId}} ({{currentActionCard.orderStatusDesc}})</text>
+            </view>
+            <view class="action-detail-row" wx:if="{{currentActionCard.delta != null && currentActionCard.action !== 'CART_CLEAR'}}">
               <text class="detail-label">调整方式：</text>
               <text class="detail-val delta">{{currentActionCard.delta > 0 ? '+' : ''}}{{currentActionCard.delta}} 份</text>
             </view>
-            <view class="action-detail-row">
+            <view class="action-detail-row" wx:if="{{currentActionCard.currentQty != null && currentActionCard.targetQty != null}}">
               <text class="detail-label">份数变更：</text>
               <text class="detail-val">{{currentActionCard.currentQty}} 份 ➔ {{currentActionCard.targetQty}} 份</text>
             </view>
@@ -555,10 +559,17 @@
               <text class="detail-label">金额变动：</text>
               <text class="detail-val price">{{currentActionCard.priceDelta > 0 ? '+' : ''}}¥{{currentActionCard.priceDelta}}</text>
             </view>
+            <view class="action-detail-row" wx:if="{{currentActionCard.refundAmount}}">
+              <text class="detail-label">预计退款：</text>
+              <text class="detail-val price">¥{{currentActionCard.refundAmount}}</text>
+            </view>
+            <view class="action-detail-row" wx:if="{{currentActionCard.confirmPrompt}}">
+              <text class="detail-prompt-tip">{{currentActionCard.confirmPrompt}}</text>
+            </view>
           </view>
           <view class="action-card-footer">
-            <button class="action-cancel-btn" bindtap="cancelCopilotActionCard">取消</button>
-            <button class="action-confirm-btn" bindtap="confirmCopilotActionCard">确认修改</button>
+            <button class="action-cancel-btn" bindtap="cancelCopilotActionCard">{{currentActionCard.cancelText || '取消'}}</button>
+            <button class="action-confirm-btn" bindtap="confirmCopilotActionCard">{{currentActionCard.confirmText || '确认修改'}}</button>
           </view>
         </view>
 

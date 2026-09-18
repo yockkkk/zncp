@@ -5,6 +5,7 @@ import com.example.foodrecommend.dto.CustomerOrderItemDTO;
 import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.copilot.*;
 import com.example.foodrecommend.entity.Dish;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -287,5 +288,154 @@ class AgentB1CustomerCopilotEngineTest {
         assertEquals("DISH_CHOICE", response.getClarificationContext().getMissingSlot());
         assertTrue(response.getClarificationOptions().contains("宫保鸡丁"));
         assertTrue(response.getClarificationOptions().contains("辣子鸡"));
+    }
+
+    @Test
+    @DisplayName("减菜校验：减少未点选菜品 -> 返回礼貌提示并附带建议，严禁生成虚假加/减0份卡片")
+    void testReduceDishNotPresentInCartOrOrders_returnsPoliteNoticeWithoutActionCard() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_012")
+                .message("帮我减5份五花肉")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_MUTATION.name(), response.getIntent());
+        assertNull(response.getActionCard(), "未点选菜品严禁生成行动卡片");
+        assertNotNull(response.getReply());
+        assertTrue(response.getReply().contains("您当前暂未点选【精品五花肉】，请确认菜品名称~"));
+        assertNotNull(response.getSuggestionChips());
+        assertFalse(response.getSuggestionChips().isEmpty());
+    }
+
+    @Test
+    @DisplayName("减菜校验：减少非菜单菜品 -> 提取候选菜品名并返回礼貌未点选提示")
+    void testReduceOffMenuDishNotPresent_returnsPoliteNoticeWithoutActionCard() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_013")
+                .message("减1份北京烤鸭")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_MUTATION.name(), response.getIntent());
+        assertNull(response.getActionCard());
+        assertNotNull(response.getReply());
+        assertTrue(response.getReply().contains("您当前暂未点选【北京烤鸭】，请确认菜品名称~"));
+    }
+
+    @Test
+    @DisplayName("加菜流程：点选在售菜品 -> 生成 CART_ADD 行动卡片且 delta>0")
+    void testAddDish_generatesCartAddActionCard() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_014")
+                .message("帮我加2份宫保鸡丁")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertEquals(CustomerCopilotIntent.CART_MUTATION.name(), response.getIntent());
+        assertNotNull(response.getActionCard());
+        assertEquals("CART_ADD", response.getActionCard().getAction());
+        assertEquals(104L, response.getActionCard().getDishId());
+        assertEquals("宫保鸡丁", response.getActionCard().getDishName());
+        assertEquals(2, response.getActionCard().getDelta());
+        assertEquals(0, response.getActionCard().getCurrentQty());
+        assertEquals(2, response.getActionCard().getTargetQty());
+        assertTrue(response.getActionCard().getConfirmText().contains("确认加2份"));
+        assertTrue(response.getReply().contains("宫保鸡丁"));
+    }
+
+    @Test
+    @DisplayName("加菜流程：点选非在售菜品 -> 礼貌回复未提供并推荐招牌菜")
+    void testAddOffMenuDish_returnsPoliteDecline() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_015")
+                .message("来一份北京烤鸭")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse response = engine.analyze(request, mockDishes, Collections.emptyList());
+
+        assertNotNull(response);
+        assertNull(response.getActionCard());
+        assertNotNull(response.getReply());
+        assertTrue(response.getReply().contains("本店暂未提供【北京烤鸭】，您可以看看我们的招牌菜~"));
+    }
+
+    @Test
+    @DisplayName("反序列化别名：CustomerCartItemDTO 支持 dishName 与 name 互相兼容")
+    void testCustomerCartItemDTOJsonAlias_deserializesDishName() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = "{\"dishId\":102,\"dishName\":\"精品五花肉\",\"price\":32.00,\"quantity\":2}";
+        CustomerCartItemDTO dto = mapper.readValue(json, CustomerCartItemDTO.class);
+
+        assertNotNull(dto);
+        assertEquals(102L, dto.getDishId());
+        assertEquals("精品五花肉", dto.getName());
+        assertEquals(new BigDecimal("32.00"), dto.getPrice());
+        assertEquals(2, dto.getQuantity());
+    }
+
+    @Test
+    @DisplayName("LLM 结构化抽取解析：支持 CART_UPDATE、CART_ADD 与 DISH_RETURN_REQUEST 卡片生成")
+    void testLlmActionResponse_handlesCartMutationAndReturn() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_016")
+                .message("帮我减1份五花肉")
+                .cart(List.of(CustomerCartItemDTO.builder().dishId(102L).name("精品五花肉").quantity(3).price(new BigDecimal("32.00")).build()))
+                .build();
+
+        // 1. 购物车存在菜品 -> CART_UPDATE 卡片
+        CustomerCopilotChatResponse resp1 = engine.buildLlmActionResponse(
+                "CART_MUTATION", "准备为您减少五花肉", "精品五花肉", -1, request, mockDishes, Collections.emptyList());
+        assertNotNull(resp1);
+        assertNotNull(resp1.getActionCard());
+        assertEquals("CART_UPDATE", resp1.getActionCard().getAction());
+        assertEquals(-1, resp1.getActionCard().getDelta());
+
+        // 2. 购物车与后厨均不存在 -> 礼貌提示，actionCard 为 null
+        CustomerCopilotChatRequest emptyCartRequest = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_017")
+                .message("帮我减1份五花肉")
+                .cart(Collections.emptyList())
+                .build();
+        CustomerCopilotChatResponse resp2 = engine.buildLlmActionResponse(
+                "CART_MUTATION", null, "精品五花肉", -1, emptyCartRequest, mockDishes, Collections.emptyList());
+        assertNotNull(resp2);
+        assertNull(resp2.getActionCard());
+        assertTrue(resp2.getReply().contains("您当前暂未点选【精品五花肉】，请确认菜品名称~"));
+
+        // 3. 已提交后厨订单中存在 -> DISH_RETURN_REQUEST 卡片
+        CustomerOrderItemDTO kitchenItem = new CustomerOrderItemDTO();
+        kitchenItem.setDishId(102L);
+        kitchenItem.setName("精品五花肉");
+        kitchenItem.setQuantity(2);
+        kitchenItem.setPrice(new BigDecimal("32.00"));
+        WaiterOrderDTO activeOrder = new WaiterOrderDTO();
+        activeOrder.setId(777L);
+        activeOrder.setStatus("CONFIRMED");
+        activeOrder.setItems(List.of(kitchenItem));
+
+        CustomerCopilotChatResponse resp3 = engine.buildLlmActionResponse(
+                "CART_MUTATION", null, "精品五花肉", -1, emptyCartRequest, mockDishes, List.of(activeOrder));
+        assertNotNull(resp3);
+        assertNotNull(resp3.getActionCard());
+        assertEquals("DISH_RETURN_REQUEST", resp3.getActionCard().getAction());
+        assertEquals(777L, resp3.getActionCard().getOrderId());
+
+        // 4. 加菜 -> CART_ADD 卡片
+        CustomerCopilotChatResponse resp4 = engine.buildLlmActionResponse(
+                "CART_MUTATION", null, "宫保鸡丁", 2, emptyCartRequest, mockDishes, Collections.emptyList());
+        assertNotNull(resp4);
+        assertNotNull(resp4.getActionCard());
+        assertEquals("CART_ADD", resp4.getActionCard().getAction());
+        assertEquals(2, resp4.getActionCard().getDelta());
     }
 }

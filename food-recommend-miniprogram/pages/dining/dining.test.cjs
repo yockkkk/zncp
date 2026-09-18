@@ -342,3 +342,141 @@ test('Customer Copilot rejects out-of-scope question without modifying cart', as
   assert.match(lastMsg.content, /抱歉/)
 })
 
+test('Customer Copilot handles immediate reactive addition without blocking behind card', async () => {
+  const api = {
+    async post(path, data) {
+      if (path === '/customer/copilot/chat') {
+        return {
+          intent: 'CART_MUTATION',
+          reply: '已为您添加2份优质大米饭',
+          actionCard: {
+            action: 'CART_ADD',
+            dishId: 205,
+            dishName: '优质大米饭',
+            delta: 2,
+            currentQty: 0,
+            targetQty: 2,
+            unitPrice: 3.0,
+            requireConfirm: false
+          }
+        }
+      }
+      return {}
+    }
+  }
+
+  const initialCart = {
+    '102': { dishId: 102, name: '精品五花肉', price: 32, quantity: 2 }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    sessionId: 'sess_test',
+    openid: 'openid-1',
+    cart: initialCart,
+    cartCount: 2,
+    cartTotal: '64.00',
+    copilotInput: '加2份米饭'
+  })
+
+  await page.sendCopilotMessage()
+  assert.equal(page.data.currentActionCard, null, '直接加菜无需停留在未确认卡片')
+  assert.equal(page.data.cart['205'].quantity, 2, '米饭应已直接加入购物车')
+  assert.equal(page.data.cartCount, 4, '总件数应更新为4')
+  assert.equal(page.data.cartTotal, '70.00', '总金额应更新为70.00 (64+6)')
+})
+
+test('Customer Copilot renders DISH_RETURN_REQUEST card and dispatches waiter ticket upon confirm', async () => {
+  const dispatchedTickets = []
+  const api = {
+    async post(path, data) {
+      if (path === '/customer/copilot/chat') {
+        return {
+          intent: 'SUBMITTED_ORDER_GUARD',
+          reply: '该菜品已在后厨制作中，已为您生成退菜申请卡片',
+          actionCard: {
+            action: 'DISH_RETURN_REQUEST',
+            dishId: 102,
+            dishName: '精品五花肉',
+            delta: -1,
+            orderId: 77,
+            orderStatus: 'CONFIRMED',
+            orderStatusDesc: '后厨制作中',
+            refundAmount: 32.0,
+            confirmText: '向服务员申请退菜',
+            cancelText: '暂不退菜'
+          }
+        }
+      }
+      if (path === '/customer/copilot/dish-return-request') {
+        dispatchedTickets.push(data)
+        return { ticketId: 'ret_001', status: 'PENDING' }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    sessionId: 'sess_live_01',
+    openid: 'openid-1',
+    tableNumber: 'A02',
+    cart: {},
+    copilotInput: '退一份五花肉'
+  })
+
+  await page.sendCopilotMessage()
+  assert.notEqual(page.data.currentActionCard, null)
+  assert.equal(page.data.currentActionCard.action, 'DISH_RETURN_REQUEST')
+  assert.equal(page.data.currentActionCard.orderId, 77)
+
+  // 确认退菜申请
+  await page.confirmCopilotActionCard()
+  assert.equal(page.data.currentActionCard, null)
+  assert.equal(dispatchedTickets.length, 1, '必须向后端发出退菜工单请求')
+  assert.equal(dispatchedTickets[0].dishId, 102)
+  assert.equal(dispatchedTickets[0].orderId, 77)
+})
+
+test('Customer Copilot clears cart upon confirming CART_CLEAR card', async () => {
+  const api = {
+    async post(path, data) {
+      if (path === '/customer/copilot/chat') {
+        return {
+          intent: 'CART_MUTATION',
+          reply: '已准备清空购物车',
+          actionCard: {
+            action: 'CART_CLEAR',
+            requireConfirm: true,
+            confirmText: '确认清空购物车'
+          }
+        }
+      }
+      return {}
+    }
+  }
+
+  const initialCart = {
+    '102': { dishId: 102, name: '精品五花肉', price: 32, quantity: 2 }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    sessionId: 'sess_test',
+    openid: 'openid-1',
+    cart: initialCart,
+    cartCount: 2,
+    cartTotal: '64.00',
+    copilotInput: '清空购物车'
+  })
+
+  await page.sendCopilotMessage()
+  assert.notEqual(page.data.currentActionCard, null)
+  assert.equal(page.data.currentActionCard.action, 'CART_CLEAR')
+
+  // 确认清空
+  page.confirmCopilotActionCard()
+  assert.equal(page.data.currentActionCard, null)
+  assert.equal(page.data.cartCount, 0, '购物车件数应归零')
+  assert.equal(page.data.cartTotal, '0.00', '购物车总额应归零')
+  assert.equal(Object.keys(page.data.cart).length, 0, '购物车对象应为空')
+})
+
+

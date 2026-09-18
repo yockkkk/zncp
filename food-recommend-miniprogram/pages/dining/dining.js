@@ -1090,6 +1090,45 @@ Page({
       const reply = res.reply || '已收到您的诉求。'
       const card = res.actionCard || null
 
+      // 智能区分执行：加菜直接执行修改购物车并浮窗高亮提醒，减菜/退菜弹出操作确认卡片防误触
+      const isDirectAdd = card && (
+        card.action === 'CART_ADD' || 
+        (card.action === 'CART_UPDATE' && (card.delta || 0) > 0 && card.requireConfirm !== true)
+      )
+
+      if (isDirectAdd && card.dishId) {
+        const id = String(card.dishId)
+        const cart = { ...this.data.cart }
+        const cur = cart[id] ? cart[id].quantity : 0
+        const targetQty = card.targetQty != null ? card.targetQty : (cur + (card.delta || 1))
+        const existing = cart[id] || {}
+        cart[id] = {
+          dishId: card.dishId,
+          name: card.dishName || existing.name || '菜品',
+          price: Number(card.unitPrice != null ? card.unitPrice : (existing.price || 0)),
+          imageUrl: existing.imageUrl || '',
+          quantity: targetQty
+        }
+        this.recalculateCart(cart)
+
+        this.setData({
+          copilotMessages: [
+            ...this.data.copilotMessages,
+            { role: 'assistant', content: reply }
+          ],
+          currentActionCard: null,
+          highlightDishId: card.dishId,
+          copilotLoading: false,
+          copilotScrollTarget: 'copilot-bottom-anchor'
+        })
+
+        wx.showToast({ title: '已添加: ' + (card.dishName || '菜品'), icon: 'success' })
+        setTimeout(() => {
+          this.setData({ highlightDishId: null })
+        }, 3500)
+        return
+      }
+
       this.setData({
         copilotMessages: [
           ...this.data.copilotMessages,
@@ -1111,12 +1150,25 @@ Page({
     }
   },
 
-  confirmCopilotActionCard() {
+  async confirmCopilotActionCard() {
     const card = this.data.currentActionCard
     if (!card) return
 
     if (card.action === 'DISH_RETURN_REQUEST') {
-      this.submitReturnFromCard(card)
+      await this.submitReturnFromCard(card)
+      return
+    }
+
+    if (card.action === 'CART_CLEAR') {
+      this.clearCart()
+      this.setData({
+        currentActionCard: null,
+        copilotMessages: [
+          ...this.data.copilotMessages,
+          { role: 'assistant', content: '✅ 购物车已为您成功清空。' }
+        ]
+      })
+      wx.showToast({ title: '购物车已清空', icon: 'success' })
       return
     }
 
@@ -1147,7 +1199,7 @@ Page({
       cart[id] = {
         dishId: card.dishId,
         name: card.dishName || existing.name || '菜品',
-        price: Number(existing.price || 32.00),
+        price: Number(card.unitPrice != null ? card.unitPrice : (existing.price || 0)),
         imageUrl: existing.imageUrl || '',
         quantity: targetQty
       }
@@ -1180,11 +1232,13 @@ Page({
         sessionId: this.data.sessionId,
         storeId: Number(this.data.storeId) || 1,
         tableId: Number(this.data.tableId) || 1,
+        tableNumber: this.data.tableNumber,
         orderId: card.orderId,
         dishId: card.dishId,
         dishName: card.dishName,
         quantity: Math.abs(card.delta || 1),
-        reason: '顾客通过智能管家申请退菜'
+        refundAmount: card.refundAmount != null ? card.refundAmount : 0,
+        reason: card.reason || '顾客通过智能管家申请退菜'
       })
 
       this.setData({

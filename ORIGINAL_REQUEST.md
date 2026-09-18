@@ -417,3 +417,76 @@ The system orchestrates specialized collaborating agents across two core domains
 - [ ] Waiter Copilot executes table queries and batch operation shortcuts accurately.
 - [ ] Owner Web Copilot answers multi-dimensional queries (sales + new tags/reviews) with validated data and provides functional deep-links that switch views and apply query filters.
 - [ ] All existing financial invariants (`Gross Sales = 4800.00`, `Net Revenue = 4623.00` in initial seed baseline) and table lifecycle unit tests pass without regression.
+
+## 2026-09-18T02:17:54Z
+
+# Teamwork Project Prompt — Smart Restaurant OS: Full-Link End-to-End Overhaul & Systemic Cohesion
+
+> Status: Launched
+> Goal: Craft prompt → get user approval → delegate to teamwork_preview
+> Requested team: Full team (Specialized Multi-Agent Orchestration, Backend Engine, Mini-Program Reactive Sync, and Waiter Workbench)
+
+Comprehensively review and fix the broken end-to-end execution links across the Smart Restaurant OS. Eliminate false conversational claims by AI assistants where text promises action but cart/order state is never mutated. Fix table-session-order state desynchronization (e.g., Table 3 showing dining without orders or session), implement bidirectional self-healing state invariants, and ensure real-time consistency across customer, waiter, and merchant touchpoints.
+
+Working directory: c:/Users/lenovo/Desktop/zncp
+Integrity mode: development
+
+---
+
+## Technical Findings & Invariant Decisions (Aligned with User)
+
+1. **Intelligent Copilot Cart Protocol (Zero False Claims)**:
+   - **Pre-check Invariant**: AI must never state "已为您减少/添加..." unless the dish is validated. If the dish is not in the unsubmitted cart or kitchen orders, return a clear, polite clarification ("您当前暂未点选【XX】，请确认菜品名称~") and provide alternative chips.
+   - **Addition Flow**: When adding a dish (e.g. "加2份米饭", "来一份宫保鸡丁"), locate the dish in `availableDishes`, automatically add/update it in the mini-program reactive cart (`this.data.cart`), recalculate totals, and trigger high-visibility toast + item highlight.
+   - **Reduction / Deletion Flow**:
+     - *Unsubmitted cart item*: Generate an interactive `ACTION_CARD` displaying current quantity, reduction delta, and new quantity, requiring customer one-tap confirmation before modifying the cart.
+     - *Submitted kitchen order item* (`PENDING`, `CONFIRMED`, `SERVED`): Trigger the two-phase security guard, generating a `DISH_RETURN_REQUEST` card that dispatches an approval event to the waiter workbench.
+   - **LLM Engine Alignment**: In `AgentB1CustomerCopilotEngine.tryLlmAnalyze`, parse `candidateDish`, `delta`, and `targetQty` into structured payload instead of returning naked text without action data.
+
+2. **Bidirectional Table-Session-Order Invariant & Ghost State Self-Healing**:
+   - In `TableServiceImpl.enforceTableActiveConsistency`:
+     - *Forward check*: Table is idle (0) but has active orders/session -> heal to dining (1).
+     - *Reverse check (Ghost Elimination)*: Table is marked as dining (1), but its `currentSessionId` is null or does not exist in `dining_session` (or is not `ACTIVE`), AND it has no active (`PENDING`/`CONFIRMED`/`SERVED`) kitchen orders -> automatically self-heal the table to idle (0) and nullify `current_session_id`.
+   - Reconcile database table `store_table` to eliminate lingering phantom session IDs (e.g. Table A03's orphan session ID `sess_d053e420ef494da293cb9223510b5e56`).
+
+3. **System-wide Cohesion & Waiter Workbench Synchronization**:
+   - Ensure the Waiter monitoring board (`餐桌就餐全景监控`) and Order list (`待接单 / 待备菜 / 就餐中`) are 100% synchronized with database state.
+   - When a table is genuinely occupied without orders (customer scanned QR but hasn't finalized cart), display "已入座·选菜中 (0单)".
+
+---
+
+## Requirements
+
+### R1. True Copilot Action Card Protocol & Real Cart/Order Mutation
+- In `AgentB1CustomerCopilotEngine`, validate dish existence against `availableDishes` and cart/order records. Disallow false confirmation when the dish does not exist.
+- In `tryLlmAnalyze`, properly construct `CopilotActionCardDTO` and action payloads (`action: 'CART_UPDATE' | 'CART_ADD' | 'DISH_RETURN_REQUEST'`).
+- In `food-recommend-miniprogram/pages/dining/dining.js`, implement immediate reactive cart mutation for dish additions, and render the interactive Action Preview Card for dish reductions/cancellations with confirmed execution handlers.
+
+### R2. Bidirectional Table-Session-Order State Reconciliation & Self-Healing
+- Enhance `TableServiceImpl` with reverse consistency checks to automatically detect and heal ghost dining tables lacking active sessions and active orders.
+- Correct the database status of Table A03 and ensure clean state transitions across all 7 store tables.
+
+### R3. Comprehensive Automated Verification & Zero Regression
+- Verify all Copilot scenarios (dish addition, reduction, out-of-scope rejection, and submitted order return guard) via automated unit and integration tests.
+- Verify that all 347 existing backend tests, 23 miniprogram tests, and frontend build remain 100% green.
+
+---
+
+## Acceptance Criteria
+
+### Copilot Real Execution & Integrity
+- [ ] Saying "帮我减5份五花肉" when 五花肉 is not in the cart/order triggers a clarifying notice ("当前未点此菜品") with suggestion chips; no false reduction claim is made.
+- [ ] Saying "加2份米饭" (or other menu dish) automatically mutates the mini-program cart, updates total quantity and bill amount immediately, and shows visual feedback.
+- [ ] Saying "减1份兰州拉面" for an item in the cart renders an Action Preview Card; clicking "确认修改" reduces quantity and updates the cart total.
+- [ ] Attempting to reduce an item already submitted to the kitchen generates a `DISH_RETURN_REQUEST` card requiring waiter approval.
+
+### Table & Order State Invariants
+- [ ] Table A03 (and any table without active session/orders) is automatically reconciled to idle (0), completely eliminating ghost dining states.
+- [ ] Waiter monitoring panorama and order lists reflect consistent table counts and order statuses.
+- [ ] Completing normal/abnormal clear cleanly archives sessions and orders without leaving dangling states.
+
+### Regression Free
+- [ ] Backend test suite (`mvn test`) runs with 0 failures and 0 errors.
+- [ ] Miniprogram test suite (`npm test`) runs with 0 failures.
+- [ ] Frontend lint (`npm run lint`) passes with 0 warnings.
+

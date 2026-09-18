@@ -369,6 +369,16 @@ public class TableServiceImpl implements TableService {
         dto.setCreateTime(table.getCreateTime());
         dto.setMiniprogramPath("pages/dining/dining?storeId=" + table.getStoreId() + "&tableId=" + table.getId());
         dto.setMiniprogramQuery("storeId=" + table.getStoreId() + "&tableId=" + table.getId());
+        if (dto.getStatus() == 0) {
+            dto.setStatusText("空闲");
+            dto.setActiveOrdersCount(0);
+        } else if (dto.getStatus() == 2) {
+            dto.setStatusText("待清理");
+            dto.setActiveOrdersCount(0);
+        } else {
+            dto.setStatusText("就餐中");
+            dto.setActiveOrdersCount(0);
+        }
         return dto;
     }
 
@@ -530,7 +540,8 @@ public class TableServiceImpl implements TableService {
     }
 
     /**
-     * 强一致性校验与动态纠正：杜绝“餐桌显示空闲，下方却有未完结活动单或活跃会话”的数据倒挂。
+     * 强一致性校验与动态纠正：杜绝“餐桌显示空闲，下方却有未完结活动单或活跃会话”的数据倒挂，
+     * 以及“餐桌显示就餐中，但既无活跃会话又无活动订单”的幽灵就餐倒挂。
      */
     private void enforceTableActiveConsistency(List<TableDTO> dtos, List<StoreTable> tables, Long storeId) {
         if (dtos == null || dtos.isEmpty()) {
@@ -540,7 +551,7 @@ public class TableServiceImpl implements TableService {
                 ? tables.stream().collect(Collectors.toMap(StoreTable::getId, t -> t, (a, b) -> a))
                 : Collections.emptyMap();
 
-        // 1. 获取活动订单（PENDING 与 CONFIRMED）
+        // 1. 获取活动订单（PENDING, CONFIRMED 与 SERVED）
         List<WaiterOrderDTO> activeOrders = new ArrayList<>();
         if (waiterNotificationService != null) {
             try {
@@ -548,65 +559,167 @@ public class TableServiceImpl implements TableService {
                 if (pending != null) activeOrders.addAll(pending);
                 List<WaiterOrderDTO> confirmed = waiterNotificationService.listOrders(storeId, "CONFIRMED", 200);
                 if (confirmed != null) activeOrders.addAll(confirmed);
+                List<WaiterOrderDTO> served = waiterNotificationService.listOrders(storeId, "SERVED", 200);
+                if (served != null) activeOrders.addAll(served);
             } catch (Exception e) {
                 log.warn("获取活动订单强一致校验异常: {}", e.getMessage());
             }
         }
 
-        Map<String, WaiterOrderDTO> ordersByTableNumber = new HashMap<>();
+        Map<String, List<WaiterOrderDTO>> ordersByTableNum = new HashMap<>();
+        Map<Long, List<WaiterOrderDTO>> ordersByTableId = new HashMap<>();
         for (WaiterOrderDTO o : activeOrders) {
             if (o.getTableNumber() != null && !o.getTableNumber().trim().isEmpty()) {
-                ordersByTableNumber.putIfAbsent(o.getTableNumber().trim(), o);
+                ordersByTableNum.computeIfAbsent(o.getTableNumber().trim(), k -> new ArrayList<>()).add(o);
+            }
+            if (o.getTableId() != null) {
+                ordersByTableId.computeIfAbsent(o.getTableId(), k -> new ArrayList<>()).add(o);
             }
         }
 
-        // 2. 遍历校验并修复倒挂状态
+        // 2. 遍历校验并修复倒挂状态与幽灵状态
         for (TableDTO dto : dtos) {
             String tableNum = dto.getTableNumber() != null ? dto.getTableNumber().trim() : null;
-            WaiterOrderDTO order = tableNum != null ? ordersByTableNumber.get(tableNum) : null;
-
-            // 情况 A：存在 PENDING / CONFIRMED 活动订单，但桌台当前显示空闲 (0)
-            if (order != null && (dto.getStatus() == null || dto.getStatus() == 0)) {
-                log.warn("动态消除桌台状态倒挂: tableNumber={}, orderId={}, orderStatus={}, 强制空闲->就餐中(1)",
-                        tableNum, order.getId(), order.getStatus());
-                dto.setStatus(1);
-                if ((dto.getCurrentSessionId() == null || dto.getCurrentSessionId().isEmpty()) && order.getSessionId() != null) {
-                    dto.setCurrentSessionId(order.getSessionId());
-                }
-                StoreTable st = tableMap.get(dto.getId());
-                if (st != null) {
-                    st.setStatus(1);
-                    if ((st.getCurrentSessionId() == null || st.getCurrentSessionId().isEmpty()) && order.getSessionId() != null) {
-                        st.setCurrentSessionId(order.getSessionId());
+            List<WaiterOrderDTO> matchedOrders = new ArrayList<>();
+            if (tableNum != null && ordersByTableNum.containsKey(tableNum)) {
+                matchedOrders.addAll(ordersByTableNum.get(tableNum));
+            }
+            if (dto.getId() != null && ordersByTableId.containsKey(dto.getId())) {
+                for (WaiterOrderDTO o : ordersByTableId.get(dto.getId())) {
+                    if (!matchedOrders.contains(o)) {
+                        matchedOrders.add(o);
                     }
+                }
+            }
+            int activeOrdersCount = matchedOrders.size();
+            WaiterOrderDTO firstOrder = matchedOrders.isEmpty() ? null : matchedOrders.get(0);
+
+            // 正向修复：桌台显示空闲 (0)，但存在活动订单或活跃就餐会话
+            if (dto.getStatus() == null || dto.getStatus() == 0) {
+                if (firstOrder != null) {
+                    log.warn("动态消除桌台状态倒挂: tableNumber={}, orderId={}, orderStatus={}, 强制空闲->就餐中(1)",
+                            tableNum, firstOrder.getId(), firstOrder.getStatus());
+                    dto.setStatus(1);
+                    if ((dto.getCurrentSessionId() == null || dto.getCurrentSessionId().isEmpty()) && firstOrder.getSessionId() != null) {
+                        dto.setCurrentSessionId(firstOrder.getSessionId());
+                    }
+                    StoreTable st = tableMap.get(dto.getId());
+                    if (st != null) {
+                        st.setStatus(1);
+                        if ((st.getCurrentSessionId() == null || st.getCurrentSessionId().isEmpty()) && firstOrder.getSessionId() != null) {
+                            st.setCurrentSessionId(firstOrder.getSessionId());
+                        }
+                        try {
+                            storeTableMapper.updateById(st);
+                        } catch (Exception e) {
+                            log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                        }
+                    }
+                } else if (diningSessionMapper != null) {
                     try {
-                        storeTableMapper.updateById(st);
-                    } catch (Exception e) {
-                        log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                        DiningSession activeSession = diningSessionMapper.selectOne(
+                                new LambdaQueryWrapper<DiningSession>()
+                                        .eq(DiningSession::getTableId, dto.getId())
+                                        .eq(DiningSession::getStatus, "ACTIVE")
+                                        .last("LIMIT 1"));
+                        if (activeSession != null) {
+                            log.warn("动态消除活跃会话倒挂: tableId={}, sessionId={}, 强制空闲->就餐中(1)",
+                                    dto.getId(), activeSession.getId());
+                            dto.setStatus(1);
+                            dto.setCurrentSessionId(activeSession.getId());
+                            StoreTable st = tableMap.get(dto.getId());
+                            if (st != null) {
+                                st.setStatus(1);
+                                st.setCurrentSessionId(activeSession.getId());
+                                try {
+                                    storeTableMapper.updateById(st);
+                                } catch (Exception e) {
+                                    log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                                }
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+
+            // 逆向自愈（幽灵消除 Ghost Elimination）：桌台显示就餐中 (1)
+            if (dto.getStatus() != null && dto.getStatus() == 1) {
+                boolean hasActiveOrder = activeOrdersCount > 0;
+                String currentSid = dto.getCurrentSessionId() != null ? dto.getCurrentSessionId().trim() : null;
+                boolean hasActiveSession = false;
+
+                if (diningSessionMapper != null) {
+                    if (currentSid != null && !currentSid.isEmpty()) {
+                        try {
+                            DiningSession session = diningSessionMapper.selectById(currentSid);
+                            if (session != null && "ACTIVE".equalsIgnoreCase(session.getStatus())) {
+                                hasActiveSession = true;
+                            }
+                        } catch (Exception e) {
+                            log.warn("查询桌台当前会话异常: {}", e.getMessage());
+                        }
+                    }
+
+                    if (!hasActiveSession && dto.getId() != null) {
+                        try {
+                            DiningSession otherActive = diningSessionMapper.selectOne(
+                                    new LambdaQueryWrapper<DiningSession>()
+                                            .eq(DiningSession::getTableId, dto.getId())
+                                            .eq(DiningSession::getStatus, "ACTIVE")
+                                            .last("LIMIT 1"));
+                            if (otherActive != null) {
+                                hasActiveSession = true;
+                                dto.setCurrentSessionId(otherActive.getId());
+                                StoreTable st = tableMap.get(dto.getId());
+                                if (st != null) {
+                                    st.setCurrentSessionId(otherActive.getId());
+                                    try {
+                                        storeTableMapper.updateById(st);
+                                    } catch (Exception e) {
+                                        log.warn("同步修复桌台会话ID异常: {}", e.getMessage());
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+
+                // 若活跃会话与活动订单均不存在，则触发逆向自愈为 0
+                if (!hasActiveOrder && !hasActiveSession) {
+                    log.warn("动态消除幽灵就餐桌台倒挂: tableNumber={}, phantomSessionId={}, 强制就餐中(1)->空闲(0)",
+                            tableNum, currentSid);
+                    dto.setStatus(0);
+                    dto.setCurrentSessionId(null);
+                    dto.setStatusText("空闲");
+                    dto.setActiveOrdersCount(0);
+                    StoreTable st = tableMap.get(dto.getId());
+                    if (st != null) {
+                        st.setStatus(0);
+                        st.setCurrentSessionId(null);
+                        try {
+                            storeTableMapper.updateById(st);
+                        } catch (Exception e) {
+                            log.warn("同步修复幽灵桌台状态至数据库异常: {}", e.getMessage());
+                        }
+                    }
+                } else {
+                    // 桌台合法维持就餐中 (1)
+                    dto.setActiveOrdersCount(activeOrdersCount);
+                    if (activeOrdersCount == 0) {
+                        dto.setStatusText("已入座·选菜中 (0单)");
+                    } else {
+                        dto.setStatusText("就餐中 (" + activeOrdersCount + "单)");
                     }
                 }
             } else if (dto.getStatus() == null || dto.getStatus() == 0) {
-                // 情况 B：桌台显示空闲 (0)，但有 ACTIVE 就餐会话
-                try {
-                    DiningSession activeSession = diningSessionMapper.selectOne(
-                            new LambdaQueryWrapper<DiningSession>()
-                                    .eq(DiningSession::getTableId, dto.getId())
-                                    .eq(DiningSession::getStatus, "ACTIVE")
-                                    .last("LIMIT 1"));
-                    if (activeSession != null) {
-                        log.warn("动态消除活跃会话倒挂: tableId={}, sessionId={}, 强制空闲->就餐中(1)",
-                                dto.getId(), activeSession.getId());
-                        dto.setStatus(1);
-                        dto.setCurrentSessionId(activeSession.getId());
-                        StoreTable st = tableMap.get(dto.getId());
-                        if (st != null) {
-                            st.setStatus(1);
-                            st.setCurrentSessionId(activeSession.getId());
-                            storeTableMapper.updateById(st);
-                        }
-                    }
-                } catch (Exception ignored) {
-                }
+                dto.setStatus(0);
+                dto.setStatusText("空闲");
+                dto.setActiveOrdersCount(0);
+            } else if (dto.getStatus() == 2) {
+                dto.setStatusText("待清理");
+                dto.setActiveOrdersCount(0);
             }
         }
     }
