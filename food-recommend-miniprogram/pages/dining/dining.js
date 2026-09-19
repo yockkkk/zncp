@@ -1,7 +1,7 @@
 const api = require('../../utils/api')
 const config = require('../../config')
 const customerIdentity = require('../../utils/customerIdentity')
-const voiceRecorder = require('../../utils/voiceRecorder.cjs')
+const voiceRecorder = require('../../utils/voiceRecorder')
 
 function parseQueryString(qs) {
   const result = {}

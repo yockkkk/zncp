@@ -38,6 +38,7 @@ const project = new ci.Project({
     'upload.cjs',
     '.eslintrc.js',
     'eslint.config.js',
+    'eslint.config.mjs',
     'README.md'
   ]
 })
