@@ -101,24 +101,11 @@ Page({
     })
   },
 
-  onShow() {
-    this._isVisible = true
-  },
-
   onHide() {
     this._isVisible = false
     if (this.recorder && this.data.listening) {
       try { this.recorder.stop() } catch (e) {}
       this.setData({ listening: false })
-    }
-  },
-
-  onUnload() {
-    this._isVisible = false
-    this._isDestroyed = true
-    if (this.recorder) {
-      try { this.recorder.stop() } catch (e) {}
-      this.recorder = null
     }
   },
 
@@ -147,6 +134,7 @@ Page({
   },
 
   onShow() {
+    this._isVisible = true
     if (this._customerDiningRedirect) {
       return
     }
@@ -165,6 +153,8 @@ Page({
   },
 
   onUnload() {
+    this._isVisible = false
+    this._isDestroyed = true
     if (this._phoneQueryTimer) {
       clearTimeout(this._phoneQueryTimer)
       this._phoneQueryTimer = null

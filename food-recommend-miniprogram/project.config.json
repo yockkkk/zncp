@@ -5,6 +5,7 @@
   "setting": {
     "urlCheck": false,
     "es6": true,
+    "es7": true,
     "minified": true,
     "postcss": true,
     "compileWorklet": false,
@@ -32,7 +33,23 @@
   "compileType": "miniprogram",
   "simulatorPluginLibVersion": {},
   "packOptions": {
-    "ignore": [],
+    "ignore": [
+      { "type": "folder", "value": "node_modules" },
+      { "type": "folder", "value": "miniprogram_npm" },
+      { "type": "glob", "value": "**/*.test.cjs" },
+      { "type": "file", "value": "upload.cjs" },
+      { "type": "file", "value": "preview.cjs" },
+      { "type": "file", "value": "ci-shared.cjs" },
+      { "type": "file", "value": "eslint.config.mjs" },
+      { "type": "file", "value": ".eslintrc.js" },
+      { "type": "file", "value": ".gitignore" },
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": "package-lock.json" },
+      { "type": "file", "value": "config.local.js" },
+      { "type": "file", "value": "project.private.config.json" },
+      { "type": "glob", "value": "*.key" },
+      { "type": "glob", "value": "private.*.key" }
+    ],
     "include": []
   },
   "editorSetting": {}
