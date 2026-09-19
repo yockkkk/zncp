@@ -46,7 +46,6 @@ const ignores = [
   'eslint.config.js',
   'eslint.config.mjs',
   'README.md',
-  'config.local.js',
   'project.private.config.json',
   'package-lock.json'
 ]
