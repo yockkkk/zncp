@@ -634,5 +634,11 @@ Page({
     }
   },
 
+  switchToCustomerDining() {
+    wx.reLaunch({
+      url: '/pages/dining/dining'
+    })
+  },
+
   noop() {}
 })

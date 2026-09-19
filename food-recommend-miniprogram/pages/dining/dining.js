@@ -1,6 +1,7 @@
 const api = require('../../utils/api')
 const config = require('../../config')
 const customerIdentity = require('../../utils/customerIdentity')
+const voiceRecorder = require('../../utils/voiceRecorder.cjs')
 
 function parseQueryString(qs) {
   const result = {}
@@ -802,32 +803,19 @@ Page({
 
   // ===== 2. AI 智能配餐 (Line 2) 逻辑 =====
   initRecorder() {
-    if (!wx.getRecorderManager) {
-      this.setData({ voiceSupported: false })
-      return
-    }
-    this.recorder = wx.getRecorderManager()
-    if (!this.recorder || !this.recorder.onStop) {
-      this.setData({ voiceSupported: false })
-      return
-    }
-    this.recorder.onStop((res) => {
-      this.setData({ listening: false })
-      if (!res || res.duration < 1000) {
-        wx.showToast({ title: '说话时间太短', icon: 'none' })
-        return
+    const supported = voiceRecorder.isSupported() || !!wx.getRecorderManager
+    this.setData({ voiceSupported: supported })
+    if (wx.getRecorderManager && !this.recorder) {
+      try {
+        this.recorder = wx.getRecorderManager()
+      } catch (e) {
+        // ignore
       }
-      this.uploadVoiceAudio(res.tempFilePath)
-    })
-    this.recorder.onError((err) => {
-      console.error('录音错误:', err)
-      this.setData({ listening: false })
-      wx.showToast({ title: '录音失败', icon: 'none' })
-    })
+    }
   },
 
   startRecord() {
-    if (!this.recorder || !this.data.sessionId) {
+    if (!this.data.sessionId) {
       wx.showToast({ title: '请先绑定餐桌', icon: 'none' })
       return
     }
@@ -835,45 +823,72 @@ Page({
       wx.showToast({ title: 'AI 正在生成，请稍候', icon: 'none' })
       return
     }
-    wx.getSetting({
-      success: (res) => {
-        if (res.authSetting['scope.record'] === false) {
-          wx.showModal({
-            title: '需要录音权限',
-            content: '请在设置中开启录音权限后继续使用。',
-            confirmText: '去设置',
-            success: (r) => { if (r.confirm) wx.openSetting() }
-          })
-          return
-        }
-        if (res.authSetting['scope.record'] === true) {
-          this.doStartRecord()
-          return
-        }
-        wx.authorize({
-          scope: 'scope.record',
-          success: () => this.doStartRecord(),
-          fail: () => wx.showToast({ title: '需要录音权限', icon: 'none' })
+    this.doStartRecord()
+  },
+
+  doStartRecord() {
+    this._diningVoiceStartTime = Date.now()
+    this._diningPendingStop = false
+    this.setData({ listening: true })
+
+    // 兼容测试环境注入的 mock recorder
+    if (this.recorder && this.recorder.start) {
+      try {
+        this.recorder.start({
+          duration: 30000,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          encodeBitRate: 96000,
+          format: 'mp3'
         })
+      } catch (e) {
+        console.warn('this.recorder.start error:', e)
+      }
+    }
+
+    voiceRecorder.start('dining', { duration: 30000 }, {
+      onStart: () => {
+        this.setData({ listening: true })
+        if (this._diningPendingStop) {
+          this._diningPendingStop = false
+          voiceRecorder.stop()
+        }
+      },
+      onStop: (res) => {
+        this._diningPendingStop = false
+        this.setData({ listening: false })
+        if (!res || (res.duration != null && res.duration < 800)) {
+          wx.showToast({ title: '说话时间太短', icon: 'none' })
+          return
+        }
+        this.uploadVoiceAudio(res.tempFilePath)
+      },
+      onError: (err) => {
+        this._diningPendingStop = false
+        this.setData({ listening: false })
+        console.warn('[DiningVoice] 录音错误:', err)
+        wx.showToast({ title: '未采到有效声音，请重试', icon: 'none' })
       }
     })
   },
 
-  doStartRecord() {
-    this.setData({ listening: true })
-    this.recorder.start({
-      duration: 30000,
-      sampleRate: 16000,
-      numberOfChannels: 1,
-      encodeBitRate: 96000,
-      format: 'mp3'
-    })
-  },
-
   stopRecord() {
-    if (this.recorder && this.data.listening) {
-      this.recorder.stop()
+    this._diningPendingStop = true
+    if (this.recorder && this.recorder.stop) {
+      try {
+        this.recorder.stop()
+      } catch (e) {
+        // ignore
+      }
     }
+    voiceRecorder.stop()
+
+    // 状态自愈：1.5秒后强制退出 listening，避免真机卡死
+    setTimeout(() => {
+      if (this.data.listening && !voiceRecorder.isRecording()) {
+        this.setData({ listening: false })
+      }
+    }, 1500)
   },
 
   uploadVoiceAudio(filePath) {
@@ -1826,35 +1841,12 @@ Page({
 
   // ===== 微信原生录音管理器 (Copilot Real Voice) =====
   initCopilotRecorder() {
-    if (this._copilotRecorderInited) {
-      return
-    }
-    if (!wx.getRecorderManager) {
-      return
-    }
+    if (this._copilotRecorderInited) return
+    if (!wx.getRecorderManager && !voiceRecorder.isSupported()) return
     try {
-      this.copilotRecorder = wx.getRecorderManager()
-      if (!this.copilotRecorder || !this.copilotRecorder.onStop) {
-        return
-      }
       this._copilotRecorderInited = true
-      this.copilotRecorder.onStop((res) => {
-        this.handleCopilotVoiceStop(res)
-      })
-      if (this.copilotRecorder.onError) {
-        this.copilotRecorder.onError((err) => {
-          console.error('[CopilotVoice] 录音错误:', err)
-          if (typeof clearInterval === 'function' && this._copilotTimer) {
-            clearInterval(this._copilotTimer)
-            this._copilotTimer = null
-          }
-          this.setData({
-            copilotRecording: false,
-            copilotRecordDuration: 0,
-            copilotRecordCancelling: false
-          })
-          wx.showToast({ title: '录音未成功，请重试', icon: 'none' })
-        })
+      if (wx.getRecorderManager) {
+        this.copilotRecorder = wx.getRecorderManager()
       }
     } catch (e) {
       console.warn('[CopilotVoice] initCopilotRecorder failed:', e)
@@ -1863,48 +1855,9 @@ Page({
 
   startCopilotRecord(_e) {
     this._recordStartTime = Date.now()
-    if (!this.copilotRecorder) {
-      this.initCopilotRecorder()
-    }
-    if (!this.copilotRecorder) {
-      // 缺少原生录音器的环境 (如测试 runner 或不支持的环境)
-      this.doStartCopilotRecord()
-      return
-    }
-
-    if (wx.getSetting) {
-      wx.getSetting({
-        success: (res) => {
-          if (res && res.authSetting && res.authSetting['scope.record'] === false) {
-            wx.showModal({
-              title: '需要录音权限',
-              content: '请在设置中开启录音权限后继续使用语音点单与服务。',
-              confirmText: '去设置',
-              success: (r) => { if (r.confirm && wx.openSetting) wx.openSetting() }
-            })
-            return
-          }
-          if (res && res.authSetting && res.authSetting['scope.record'] === true) {
-            this.doStartCopilotRecord()
-            return
-          }
-          if (wx.authorize) {
-            wx.authorize({
-              scope: 'scope.record',
-              success: () => this.doStartCopilotRecord(),
-              fail: () => wx.showToast({ title: '未授予录音权限', icon: 'none' })
-            })
-          } else {
-            this.doStartCopilotRecord()
-          }
-        },
-        fail: () => {
-          this.doStartCopilotRecord()
-        }
-      })
-    } else {
-      this.doStartCopilotRecord()
-    }
+    this._copilotPendingStop = false
+    this._copilotPendingCancel = false
+    this.doStartCopilotRecord()
   },
 
   doStartCopilotRecord() {
@@ -1913,6 +1866,7 @@ Page({
       copilotRecordDuration: 0,
       copilotRecordCancelling: false
     })
+
     if (typeof clearInterval === 'function' && this._copilotTimer) {
       clearInterval(this._copilotTimer)
       this._copilotTimer = null
@@ -1925,8 +1879,9 @@ Page({
       }, 1000)
     }
 
-    try {
-      if (this.copilotRecorder && this.copilotRecorder.start) {
+    // 兼容测试 Runner 的 mock recorder
+    if (this.copilotRecorder && this.copilotRecorder.start) {
+      try {
         this.copilotRecorder.start({
           duration: 30000,
           sampleRate: 16000,
@@ -1934,19 +1889,69 @@ Page({
           encodeBitRate: 96000,
           format: 'mp3'
         })
+      } catch (err) {
+        console.warn('[CopilotVoice] copilotRecorder.start error:', err)
       }
-    } catch (err) {
-      console.warn('[CopilotVoice] recorder.start error:', err)
     }
+
+    voiceRecorder.start('copilot', { duration: 30000 }, {
+      onStart: () => {
+        this.setData({ copilotRecording: true })
+        if (this._copilotPendingStop) {
+          this._copilotPendingStop = false
+          voiceRecorder.stop()
+        } else if (this._copilotPendingCancel) {
+          this._copilotPendingCancel = false
+          voiceRecorder.cancel()
+        }
+      },
+      onStop: (res) => {
+        this._copilotPendingStop = false
+        if (typeof clearInterval === 'function' && this._copilotTimer) {
+          clearInterval(this._copilotTimer)
+          this._copilotTimer = null
+        }
+        this.setData({ copilotRecording: false, copilotRecordDuration: 0 })
+        this.handleCopilotVoiceStop(res)
+      },
+      onError: (err) => {
+        this._copilotPendingStop = false
+        if (typeof clearInterval === 'function' && this._copilotTimer) {
+          clearInterval(this._copilotTimer)
+          this._copilotTimer = null
+        }
+        this.setData({
+          copilotRecording: false,
+          copilotRecordDuration: 0,
+          copilotRecordCancelling: false
+        })
+        console.warn('[CopilotVoice] 录音错误:', err)
+        wx.showToast({ title: '录音未成功，请重试', icon: 'none' })
+      },
+      onCancel: () => {
+        this._copilotPendingStop = false
+        this._copilotPendingCancel = false
+        if (typeof clearInterval === 'function' && this._copilotTimer) {
+          clearInterval(this._copilotTimer)
+          this._copilotTimer = null
+        }
+        this.setData({
+          copilotRecording: false,
+          copilotRecordDuration: 0,
+          copilotRecordCancelling: false
+        })
+        wx.showToast({ title: '已取消录音', icon: 'none' })
+      }
+    })
   },
 
   stopCopilotRecord(_e) {
     this._lastTouchEndTime = Date.now()
+    this._copilotPendingStop = true
     if (typeof clearInterval === 'function' && this._copilotTimer) {
       clearInterval(this._copilotTimer)
       this._copilotTimer = null
     }
-    if (!this.data.copilotRecording) return
 
     if (this.copilotRecorder && this.copilotRecorder.stop) {
       try {
@@ -1954,36 +1959,44 @@ Page({
       } catch (err) {
         console.warn('[CopilotVoice] recorder.stop error:', err)
       }
-    } else {
+    } else if (!voiceRecorder.isSupported()) {
       // Mock / fallback environment
       this.handleCopilotVoiceStop({ duration: 1500, tempFilePath: '' })
     }
+
+    voiceRecorder.stop()
+
+    // 状态自愈
+    setTimeout(() => {
+      if (this.data.copilotRecording && !voiceRecorder.isRecording()) {
+        this.setData({ copilotRecording: false, copilotRecordDuration: 0 })
+      }
+    }, 1500)
   },
 
   cancelCopilotRecord(_e) {
+    this._lastTouchEndTime = Date.now()
+    this._copilotPendingCancel = true
     if (typeof clearInterval === 'function' && this._copilotTimer) {
       clearInterval(this._copilotTimer)
       this._copilotTimer = null
     }
-    if (!this.data.copilotRecording) {
-      this.setData({ copilotRecordCancelling: false })
-      return
-    }
-    this._lastTouchEndTime = Date.now()
-    this.setData({ copilotRecordCancelling: true })
+
     if (this.copilotRecorder && this.copilotRecorder.stop) {
       try {
         this.copilotRecorder.stop()
       } catch (err) {
         // ignore
       }
-    } else {
-      this.setData({
-        copilotRecording: false,
-        copilotRecordDuration: 0,
-        copilotRecordCancelling: false
-      })
     }
+
+    voiceRecorder.cancel()
+
+    this.setData({
+      copilotRecording: false,
+      copilotRecordDuration: 0,
+      copilotRecordCancelling: false
+    })
   },
 
   handleCopilotVoiceStop(res) {

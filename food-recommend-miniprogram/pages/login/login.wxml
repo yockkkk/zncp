@@ -7,36 +7,36 @@
 
   <view class="login-card glass-card">
     <view class="login-tabs">
-      <view class="tab-item {{loginType === 'wx' ? 'active' : ''}}" bindtap="switchLoginType" data-type="wx">微信登录</view>
-      <view class="tab-item {{loginType === 'pwd' ? 'active' : ''}}" bindtap="switchLoginType" data-type="pwd">账号登录</view>
+      <view class="tab-item {{loginType === 'customer' ? 'active' : ''}}" bindtap="switchLoginType" data-type="customer">🍽️ 顾客就餐</view>
+      <view class="tab-item {{loginType === 'waiter' ? 'active' : ''}}" bindtap="switchLoginType" data-type="waiter">👨‍🍳 员工/服务员</view>
     </view>
 
-    <!-- 微信登录面板 -->
-    <view class="form-panel" wx:if="{{loginType === 'wx'}}">
+    <!-- 顾客微信快捷登录面板 -->
+    <view class="form-panel" wx:if="{{loginType === 'customer'}}">
       <view class="wx-tips">
         <text class="tips-icon">🟢</text>
-        <text class="tips-text">使用微信一键授权登录，快速绑定服务员角色，高效开展智能配餐服务。</text>
+        <text class="tips-text">顾客免输账号密码，使用微信一键快捷授权即可入座点餐、体验 AI 智能配餐与管家呼叫。</text>
       </view>
       
-      <button class="btn-wx-login" bindtap="handleWxLogin" loading="{{loading}}">
-        微信授权一键登录
+      <button class="btn-wx-login" bindtap="handleCustomerWxLogin" loading="{{loading}}">
+        微信一键快捷就餐
       </button>
     </view>
 
-    <!-- 账号密码登录面板 -->
-    <view class="form-panel" wx:if="{{loginType === 'pwd'}}">
+    <!-- 服务员账号密码登录面板 -->
+    <view class="form-panel" wx:if="{{loginType === 'waiter'}}">
       <view class="input-group">
-        <text class="input-label">账号/手机号</text>
-        <input class="login-input" type="text" placeholder="请输入系统分配的账号" value="{{username}}" bindinput="onUsernameInput" />
+        <text class="input-label">服务员工号 / 账号</text>
+        <input class="login-input" type="text" placeholder="请输入服务员账号 (如 waiter1)" value="{{username}}" bindinput="onUsernameInput" />
       </view>
       
       <view class="input-group">
-        <text class="input-label">密码</text>
-        <input class="login-input" type="password" placeholder="请输入密码" value="{{password}}" bindinput="onPasswordInput" />
+        <text class="input-label">登录密码</text>
+        <input class="login-input" type="password" placeholder="请输入密码 (如 123456)" value="{{password}}" bindinput="onPasswordInput" />
       </view>
 
-      <button class="btn-pwd-login" bindtap="handlePwdLogin" loading="{{loading}}">
-        立即登录
+      <button class="btn-pwd-login" bindtap="handleWaiterPwdLogin" loading="{{loading}}">
+        服务员登录进入工作台
       </button>
     </view>
   </view>

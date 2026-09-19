@@ -2,7 +2,7 @@ const auth = require('../../utils/auth')
 
 Page({
   data: {
-    loginType: 'wx', // 'wx' or 'pwd'
+    loginType: 'customer', // 'customer' | 'waiter'
     agreed: false,
     username: '',
     password: '',
@@ -11,26 +11,25 @@ Page({
 
   onLoad(options) {
     this.options = options || {}
-    if (this.options.mode === 'waiter') {
+    if (this.options.mode === 'waiter' || this.options.type === 'pwd') {
       const user = auth.getUser()
       const role = user ? (user.role || (user.roles && user.roles[0]) || '').toUpperCase() : ''
       if (user && role !== 'WAITER' && role !== 'ADMIN' && role !== 'STORE_MANAGER' && role !== 'OWNER') {
         auth.logout()
       }
       this.setData({
-        loginType: 'pwd',
+        loginType: 'waiter',
         agreed: true,
-        username: this.data.username || 'waiter'
+        username: this.data.username || 'waiter1'
       })
     }
   },
 
   onShow() {
-    // If arriving explicitly for waiter mode, do not auto redirect
-    if (this.options && this.options.mode === 'waiter') {
+    if (this.options && (this.options.mode === 'waiter' || this.options.role === 'waiter')) {
       return
     }
-    // If already logged in as staff, redirect to index
+    // 若已登录为员工角色，自动跳转到点单台
     const user = auth.checkSession()
     if (user) {
       const role = (user.role || (user.roles && user.roles[0]) || '').toUpperCase()
@@ -43,8 +42,12 @@ Page({
   },
 
   switchLoginType(e) {
+    const type = e.currentTarget.dataset.type
+    // 兼容老版本的 'wx' / 'pwd'
+    const mapped = (type === 'wx' ? 'customer' : (type === 'pwd' ? 'waiter' : type))
     this.setData({
-      loginType: e.currentTarget.dataset.type
+      loginType: mapped,
+      username: mapped === 'waiter' && !this.data.username ? 'waiter1' : this.data.username
     })
   },
 
@@ -66,7 +69,8 @@ Page({
     })
   },
 
-  async handleWxLogin() {
+  // 顾客微信一键登录 -> 直接进入就餐点餐页
+  async handleCustomerWxLogin() {
     if (!this.data.agreed) {
       wx.showModal({
         title: '提示',
@@ -77,23 +81,22 @@ Page({
     }
 
     this.setData({ loading: true })
-    wx.showLoading({ title: '登录中...' })
+    wx.showLoading({ title: '就餐快捷登录中...' })
 
     try {
       await auth.wxLogin()
       wx.hideLoading()
       wx.showToast({
-        title: '登录成功',
+        title: '登录成功，正在进入...',
         icon: 'success',
-        duration: 1500
+        duration: 1200
       })
       
-      // Check binding and switch tab
       setTimeout(() => {
-        wx.switchTab({
-          url: '/pages/index/index'
+        wx.reLaunch({
+          url: '/pages/dining/dining'
         })
-      }, 1500)
+      }, 1200)
     } catch (err) {
       wx.hideLoading()
       wx.showModal({
@@ -106,7 +109,13 @@ Page({
     }
   },
 
-  async handlePwdLogin() {
+  // 兼容老调用
+  handleWxLogin() {
+    return this.handleCustomerWxLogin()
+  },
+
+  // 服务员账号密码登录 -> 进入服务员工作台
+  async handleWaiterPwdLogin() {
     if (!this.data.agreed) {
       wx.showModal({
         title: '提示',
@@ -120,7 +129,7 @@ Page({
     const password = this.data.password.trim()
 
     if (!username) {
-      wx.showToast({ title: '请输入用户名', icon: 'none' })
+      wx.showToast({ title: '请输入工号/账号', icon: 'none' })
       return
     }
     if (!password) {
@@ -129,31 +138,36 @@ Page({
     }
 
     this.setData({ loading: true })
-    wx.showLoading({ title: '登录中...' })
+    wx.showLoading({ title: '正在登录工作台...' })
 
     try {
       await auth.loginWithPassword(username, password)
       wx.hideLoading()
       wx.showToast({
-        title: '登录成功',
+        title: '服务员登录成功',
         icon: 'success',
-        duration: 1500
+        duration: 1200
       })
       
       setTimeout(() => {
         wx.switchTab({
           url: '/pages/index/index'
         })
-      }, 1500)
+      }, 1200)
     } catch (err) {
       wx.hideLoading()
       wx.showModal({
         title: '登录失败',
-        content: err.message || '用户名或密码不正确',
+        content: err.message || '账号或密码不正确',
         showCancel: false
       })
     } finally {
       this.setData({ loading: false })
     }
+  },
+
+  // 兼容老调用
+  handlePwdLogin() {
+    return this.handleWaiterPwdLogin()
   }
 })
