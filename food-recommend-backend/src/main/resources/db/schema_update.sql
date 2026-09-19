@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS dining_session (
     id VARCHAR(50) PRIMARY KEY COMMENT 'Dining session ID',
     store_id BIGINT NOT NULL COMMENT 'Store ID',
     table_id BIGINT NOT NULL COMMENT 'Table ID',
+    party_size INT NOT NULL DEFAULT 1 COMMENT 'Party size / 就餐人数 (1-10人)',
     status VARCHAR(20) DEFAULT 'ACTIVE' COMMENT 'ACTIVE/PAID/COMPLETED',
     accumulated_tags_json TEXT COMMENT 'Accumulated session tags',
     is_recommendation_ready TINYINT DEFAULT 0 COMMENT '0=no, 1=yes',
@@ -219,5 +220,35 @@ CREATE TABLE IF NOT EXISTS abnormal_table_clear_log (
     INDEX idx_clear_log_table (table_id),
     INDEX idx_clear_log_session (session_id)
 ) COMMENT='异常清台审计与损失追溯日志表';
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dining_session' AND COLUMN_NAME = 'party_size') = 0,
+    'ALTER TABLE dining_session ADD COLUMN party_size INT NOT NULL DEFAULT 1 COMMENT ''Party size / 就餐人数 (1-10人)'' AFTER table_id',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dish_review' AND COLUMN_NAME = 'overall_rating') = 0,
+    'ALTER TABLE dish_review ADD COLUMN overall_rating INT DEFAULT 5 COMMENT ''就餐总体评分(1-5)'' AFTER rating',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = IF(
+    (SELECT COUNT(*) FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'dish_review' AND COLUMN_NAME = 'service_rating') = 0,
+    'ALTER TABLE dish_review ADD COLUMN service_rating INT DEFAULT 5 COMMENT ''服务评分(1-5)'' AFTER overall_rating',
+    'SELECT 1'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 

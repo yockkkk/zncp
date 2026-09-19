@@ -141,4 +141,42 @@ class CustomerReviewControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("REST-4: 查询订单就餐评价详情返回 200 与 review detail")
+    void testGetOrderReviewsSuccess() throws Exception {
+        com.example.foodrecommend.dto.CustomerOrderReviewDetailDTO mockDetail =
+                com.example.foodrecommend.dto.CustomerOrderReviewDetailDTO.builder()
+                        .reviewed(true)
+                        .hasReviewed(true)
+                        .orderId(1001L)
+                        .sessionId("sess_test_100")
+                        .storeId(1L)
+                        .tableNumber("A02")
+                        .overallRating(5)
+                        .serviceRating(5)
+                        .dishReviews(List.of(
+                                com.example.foodrecommend.dto.CustomerOrderReviewDetailDTO.CustomerDishReviewDetailItemDTO.builder()
+                                        .dishId(11L)
+                                        .dishName("招牌红烧肉")
+                                        .rating(5)
+                                        .content("好吃")
+                                        .build()
+                        ))
+                        .build();
+
+        when(customerReviewService.getOrderReviewDetail(eq(1001L), any(), any())).thenReturn(mockDetail);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/customer/session/reviews")
+                        .param("orderId", "1001")
+                        .param("sessionId", "sess_test_100")
+                        .param("openid", "wx_alice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.reviewed").value(true))
+                .andExpect(jsonPath("$.data.orderId").value(1001))
+                .andExpect(jsonPath("$.data.dishReviews[0].dishName").value("招牌红烧肉"));
+
+        verify(customerReviewService, times(1)).getOrderReviewDetail(eq(1001L), any(), any());
+    }
 }

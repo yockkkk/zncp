@@ -30,6 +30,9 @@ public class WaiterRealtimeEventDTO implements Serializable {
     private String toTableNumber;
 
     private String sessionId;
+    private Integer partySize;
+    private String openid;
+    private Integer batchNumber;
     private Long orderId;
     private List<Long> orderIds;
     private Integer rushCount;

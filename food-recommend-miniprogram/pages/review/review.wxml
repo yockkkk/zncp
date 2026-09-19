@@ -1,0 +1,205 @@
+<view class="review-page">
+  <!-- 顶部就餐订单摘要卡片 -->
+  <view class="order-summary-card">
+    <view class="summary-header">
+      <view class="header-left">
+        <text class="table-badge">{{tableNumber || '就餐桌台'}}</text>
+        <text class="diners-pill">👥 {{partySizeDesc || '1人就餐'}}</text>
+      </view>
+      <view class="header-right">
+        <text class="mode-badge {{mode === 'viewReview' ? 'badge-readonly' : 'badge-active'}}">
+          {{mode === 'viewReview' ? '✨ 我的就餐评价' : '⭐ 就餐评价反馈'}}
+        </text>
+      </view>
+    </view>
+    <view class="summary-meta">
+      <text class="meta-item" wx:if="{{orderId}}">单号: #{{orderId}}</text>
+      <text class="meta-item" wx:if="{{createTime}}">时间: {{createTime}}</text>
+      <text class="meta-item" wx:if="{{totalAmount}}">消费: ¥{{totalAmount}}</text>
+    </view>
+  </view>
+
+  <!-- 总体与服务评分区域 -->
+  <view class="rating-section-card">
+    <view class="section-title-box">
+      <text class="section-icon">🌟</text>
+      <text class="section-title">总体就餐满意度</text>
+    </view>
+
+    <!-- 总体星级打分 (1-5星) -->
+    <view class="star-rating-row">
+      <view class="star-label">综合就餐体验</view>
+      <view class="star-group">
+        <block wx:for="{{stars}}" wx:key="*this">
+          <view
+            class="star-item {{item <= overallRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+            data-rating="{{item}}"
+            bindtap="onSelectOverallRating"
+          >
+            {{item <= overallRating ? '★' : '☆'}}
+          </view>
+        </block>
+      </view>
+      <view class="star-score-text">{{overallRatingText}}</view>
+    </view>
+
+    <!-- 服务星级打分 (1-5星) -->
+    <view class="star-rating-row">
+      <view class="star-label">服务态度与响应</view>
+      <view class="star-group">
+        <block wx:for="{{stars}}" wx:key="*this">
+          <view
+            class="star-item {{item <= serviceRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+            data-rating="{{item}}"
+            bindtap="onSelectServiceRating"
+          >
+            {{item <= serviceRating ? '★' : '☆'}}
+          </view>
+        </block>
+      </view>
+      <view class="star-score-text">{{serviceRatingText}}</view>
+    </view>
+  </view>
+
+  <!-- 菜品细粒度评分与口味/分量/温度标签区 -->
+  <view class="dishes-section-card">
+    <view class="section-title-box">
+      <text class="section-icon">🍲</text>
+      <text class="section-title">菜品口感与风味细评</text>
+      <text class="section-subtitle">({{items.length}} 道菜品)</text>
+    </view>
+
+    <view
+      class="dish-eval-card"
+      wx:for="{{items}}"
+      wx:key="dishId"
+      wx:for-index="dishIdx"
+    >
+      <!-- 菜品信息头部 -->
+      <view class="dish-card-header">
+        <image
+          class="dish-card-thumb"
+          src="{{item.imageUrl}}"
+          mode="aspectFill"
+          wx:if="{{item.imageUrl}}"
+        />
+        <view class="dish-card-thumb-placeholder" wx:else>🍽️</view>
+        <view class="dish-card-info">
+          <text class="dish-card-name">{{item.dishName}}</text>
+          <text class="dish-card-price">¥{{item.price}} · {{item.quantity}} 份</text>
+        </view>
+      </view>
+
+      <!-- 菜品星级打分 (1-5星) -->
+      <view class="dish-star-row">
+        <text class="dish-star-label">菜品满意度:</text>
+        <view class="dish-star-group">
+          <block wx:for="{{stars}}" wx:for-item="starVal" wx:key="*this">
+            <view
+              class="dish-star {{starVal <= item.rating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+              data-dish-idx="{{dishIdx}}"
+              data-rating="{{starVal}}"
+              bindtap="onSelectDishRating"
+            >
+              {{starVal <= item.rating ? '★' : '☆'}}
+            </view>
+          </block>
+        </view>
+        <text class="dish-star-desc">{{item.ratingText}}</text>
+      </view>
+
+      <!-- 口味/分量/温度标签选择区 -->
+      <view class="tags-container">
+        <view class="tags-group-label">风味与口感标签 (多选):</view>
+
+        <!-- 正向标签 (+1) -->
+        <view class="tag-chips-wrapper">
+          <block wx:for="{{item.positiveTags}}" wx:for-item="tag" wx:key="*this">
+            <view
+              class="tag-chip chip-positive {{item.selectedTagsMap[tag] ? 'chip-positive-active' : ''}} {{mode === 'viewReview' ? 'chip-disabled' : ''}}"
+              data-dish-idx="{{dishIdx}}"
+              data-tag="{{tag}}"
+              data-polarity="1"
+              bindtap="onToggleTag"
+            >
+              <text class="chip-symbol">{{item.selectedTagsMap[tag] ? '✓' : '+'}}</text>
+              <text class="chip-text">{{tag}}</text>
+            </view>
+          </block>
+        </view>
+
+        <!-- 负向标签 (-1) -->
+        <view class="tag-chips-wrapper mt-8">
+          <block wx:for="{{item.negativeTags}}" wx:for-item="tag" wx:key="*this">
+            <view
+              class="tag-chip chip-negative {{item.selectedTagsMap[tag] ? 'chip-negative-active' : ''}} {{mode === 'viewReview' ? 'chip-disabled' : ''}}"
+              data-dish-idx="{{dishIdx}}"
+              data-tag="{{tag}}"
+              data-polarity="-1"
+              bindtap="onToggleTag"
+            >
+              <text class="chip-symbol">{{item.selectedTagsMap[tag] ? '✕' : '-'}}</text>
+              <text class="chip-text">{{tag}}</text>
+            </view>
+          </block>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 文字评价与建议输入区 -->
+  <view class="comment-section-card">
+    <view class="section-title-box">
+      <text class="section-icon">✍️</text>
+      <text class="section-title">用餐体验与建议</text>
+    </view>
+
+    <block wx:if="{{mode !== 'viewReview'}}">
+      <view class="textarea-wrapper">
+        <textarea
+          class="comment-textarea"
+          placeholder="写下您对菜品口感、分量或门店服务的宝贵建议，帮助后厨与AI算法为您做得更好~"
+          maxlength="{{maxCommentLength}}"
+          value="{{overallComment}}"
+          bindinput="onOverallCommentInput"
+        />
+        <view class="char-counter">
+          <text class="{{commentLength >= maxCommentLength ? 'counter-warn' : ''}}">{{commentLength}}</text> / {{maxCommentLength}}
+        </view>
+      </view>
+    </block>
+    <block wx:else>
+      <view class="readonly-comment-box">
+        <text class="readonly-comment-text">{{overallComment || '该订单暂无文字反馈。'}}</text>
+      </view>
+    </block>
+  </view>
+
+  <!-- 智味AI算法进化联动提示卡片 -->
+  <view class="evolution-hint-card">
+    <view class="evolution-hint-header">
+      <text class="evolution-icon">🤖</text>
+      <text class="evolution-title">智味 AI 算法自进化联动</text>
+    </view>
+    <text class="evolution-desc">
+      您的评分与所选标签将通过 Agent-A3 动态风味引擎实时校准菜品口感画像，好评强化推荐权重，负评自动触发后厨工艺优化与改良工单。
+    </text>
+  </view>
+
+  <!-- 底部操作按钮栏 -->
+  <view class="bottom-bar">
+    <block wx:if="{{mode !== 'viewReview'}}">
+      <button
+        class="submit-btn {{submitting ? 'btn-submitting' : ''}}"
+        bindtap="onSubmitReview"
+        disabled="{{submitting}}"
+      >
+        <text wx:if="{{!submitting}}">🚀 提交评价并触发算法自进化</text>
+        <text wx:else>正在同步提交评价...</text>
+      </button>
+    </block>
+    <block wx:else>
+      <button class="back-btn" bindtap="onGoBack">返回历史消费账单</button>
+    </block>
+  </view>
+</view>

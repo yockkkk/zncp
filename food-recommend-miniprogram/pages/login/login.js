@@ -84,14 +84,25 @@ Page({
     wx.showLoading({ title: '就餐快捷登录中...' })
 
     try {
-      await auth.wxLogin()
+      const loginRes = await auth.wxLogin()
+
+      // 1. 显式设定顾客角色，确保与服务员角色严格隔离
+      const currentUser = auth.getUser() || loginRes || {}
+      currentUser.role = 'CUSTOMER'
+      currentUser.roles = ['CUSTOMER']
+      wx.setStorageSync('user', JSON.stringify(currentUser))
+      if (getApp() && getApp().globalData) {
+        getApp().globalData.userInfo = currentUser
+        getApp().globalData.isLoggedIn = true
+      }
+
       wx.hideLoading()
       wx.showToast({
         title: '登录成功，正在进入...',
         icon: 'success',
         duration: 1200
       })
-      
+      // 2. 顾客端直接跳转至点餐就餐页面 (杜绝跳转至服务员工作台 /pages/index/index)
       setTimeout(() => {
         wx.reLaunch({
           url: '/pages/dining/dining'

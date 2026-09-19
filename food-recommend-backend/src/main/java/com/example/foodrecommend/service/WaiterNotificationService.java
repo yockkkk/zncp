@@ -13,6 +13,9 @@ public interface WaiterNotificationService {
     /** 顾客扫码自助点单确认后，把已采纳菜品实时推给这桌服务员 */
     void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items);
 
+    /** 顾客扫码自助点单确认后，把已采纳菜品实时推给这桌服务员（包含 openid 追溯） */
+    void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items, String openid);
+
     /** 顾客结账后，推送待清桌通知给服务员 */
     void publishTableDirty(DiningSession session, StoreTable table);
 

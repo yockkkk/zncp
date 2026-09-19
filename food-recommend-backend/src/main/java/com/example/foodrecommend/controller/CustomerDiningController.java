@@ -23,9 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-@RequestMapping("/api/customer/session")
+@RequestMapping({"/api/customer/session", "/api/customer"})
 @RequiredArgsConstructor
 public class CustomerDiningController {
+
 
     private final CustomerDiningService customerDiningService;
 
@@ -91,4 +92,13 @@ public class CustomerDiningController {
             @RequestParam(value = "keyword", required = false) String keyword) {
         return Result.success(customerDiningService.getStoreDishesGrouped(storeId, category, keyword));
     }
+
+    /** 查询顾客历史消费点单记录 */
+    @GetMapping({"/orders/history", "/order/history"})
+    public Result<java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO>> getOrderHistory(
+            @RequestParam("openid") String openid,
+            @RequestParam(value = "storeId", required = false) Long storeId) {
+        return Result.success(customerDiningService.getOrderHistory(openid, storeId));
+    }
 }
+

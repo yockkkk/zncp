@@ -13,6 +13,12 @@ public class WaiterRecommendationEventDTO {
     private Long tableId;
     private String tableNumber;
     private String sessionId;
+    /** 就餐人数 (1-10) */
+    private Integer partySize;
+    /** 下单顾客 OpenID */
+    private String openid;
+    /** 点单批次号 (1, 2, ...) */
+    private Integer batchNumber;
     private Long recordId;
     private TagInputDTO customerProfile;
     private String script;

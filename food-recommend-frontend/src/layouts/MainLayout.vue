@@ -54,6 +54,14 @@
           <el-icon><Grid /></el-icon>
           <span>桌台与桌码</span>
         </el-menu-item>
+        <el-menu-item index="/owner/customers">
+          <el-icon><Avatar /></el-icon>
+          <span>顾客与消费溯源</span>
+        </el-menu-item>
+        <el-menu-item index="/owner/quality">
+          <el-icon><StarFilled /></el-icon>
+          <span>菜品品质看板</span>
+        </el-menu-item>
       </el-menu>
 
       <div class="sidebar-footer">
@@ -97,7 +105,9 @@ import {
   TrendCharts,
   Document,
   User,
-  Grid
+  Grid,
+  Avatar,
+  StarFilled
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { ROLE_LABELS } from '../utils/roles'

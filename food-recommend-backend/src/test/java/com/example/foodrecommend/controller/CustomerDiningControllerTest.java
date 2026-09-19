@@ -173,4 +173,26 @@ class CustomerDiningControllerTest {
 
         verify(customerDiningService).checkoutSession(any());
     }
+
+    @Test
+    void getOrderHistory_isPublicAndReturnsHistoryDTOList() throws Exception {
+        com.example.foodrecommend.dto.CustomerOrderHistoryDTO dto = new com.example.foodrecommend.dto.CustomerOrderHistoryDTO();
+        dto.setOrderId(101L);
+        dto.setTableNumber("A01");
+        dto.setPartySize(3);
+        dto.setStatus("PENDING");
+        when(customerDiningService.getOrderHistory(org.mockito.ArgumentMatchers.eq("openid-1"), any()))
+                .thenReturn(java.util.List.of(dto));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/customer/orders/history")
+                        .param("openid", "openid-1")
+                        .param("storeId", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data[0].orderId").value(101))
+                .andExpect(jsonPath("$.data[0].tableNumber").value("A01"));
+
+        verify(customerDiningService).getOrderHistory(org.mockito.ArgumentMatchers.eq("openid-1"), any());
+    }
 }
+

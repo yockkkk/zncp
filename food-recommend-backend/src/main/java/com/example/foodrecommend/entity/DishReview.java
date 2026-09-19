@@ -28,6 +28,10 @@ public class DishReview {
     private String openid;
     private Long dishId;
     private Integer rating;
+    /** 总体就餐评分 1-5 */
+    private Integer overallRating;
+    /** 服务评分 1-5 */
+    private Integer serviceRating;
     private String content;
     /** 审核/降噪状态：PENDING(待处理) / APPROVED(通过) / REJECTED(过滤拦截) */
     private String auditStatus;

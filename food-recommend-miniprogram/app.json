@@ -3,10 +3,13 @@
     "pages/index/index",
     "pages/voice-recommend/voice-recommend",
     "pages/dining/dining",
+    "pages/order-history/order-history",
+    "pages/review/review",
     "pages/history/history",
     "pages/profile/profile",
     "pages/login/login"
   ],
+
   "window": {
     "navigationBarTitleText": "智能餐饮推荐",
     "navigationBarBackgroundColor": "#1a1a2e",

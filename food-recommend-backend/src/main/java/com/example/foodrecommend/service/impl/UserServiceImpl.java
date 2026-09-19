@@ -91,7 +91,7 @@ public class UserServiceImpl implements UserService {
         );
 
         if (user == null) {
-            // 自动注册新服务员
+            // 自动注册新顾客（严格隔离服务员与顾客身份）
             user = new User();
             user.setOpenid(openid);
             
@@ -105,26 +105,28 @@ public class UserServiceImpl implements UserService {
                 }
             }
             user.setUsername(randomUsername);
-            user.setRealName(privacyCryptoService.encryptNullable("微信服务员"));
+            user.setRealName(privacyCryptoService.encryptNullable("微信顾客"));
             user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
-            user.setRole("WAITER");
+            user.setRole("CUSTOMER");
             user.setStatus(1);
             userMapper.insert(user);
-            log.info("微信新用户自动注册: id={}, openid={}", user.getId(), openid);
+            log.info("微信新用户自动注册(顾客): id={}, openid={}", user.getId(), openid);
         }
 
         if (user.getStatus() != null && user.getStatus() == 0) {
             throw new BusinessException("账号已被禁用，请联系管理员");
         }
 
-        String token = jwtTokenProvider.generateToken(user.getId(), user.getUsername(), user.getRole());
+        // 微信登录仅作为顾客身份，强制颁发 CUSTOMER 角色，杜绝越权
+        String effectiveRole = "CUSTOMER".equals(user.getRole()) ? user.getRole() : "CUSTOMER";
+        String token = jwtTokenProvider.generateToken(user.getId(), user.getUsername(), effectiveRole);
 
         LoginResultDTO result = new LoginResultDTO();
         result.setToken(token);
         result.setUserId(user.getId());
         result.setUsername(user.getUsername());
         result.setRealName(privacyCryptoService.decryptNullable(user.getRealName()));
-        result.setRole(user.getRole());
+        result.setRole(effectiveRole);
         result.setPhone(privacyCryptoService.decryptNullable(user.getPhone()));
         return result;
     }

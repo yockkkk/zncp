@@ -1,0 +1,131 @@
+<view class="order-history-page">
+  <!-- 顶部统计概览卡片 -->
+  <view class="summary-banner" wx:if="{{orders.length > 0}}">
+    <view class="banner-content">
+      <view class="banner-title-box">
+        <text class="banner-icon">📜</text>
+        <text class="banner-title">历史就餐账单</text>
+      </view>
+      <text class="banner-subtitle">共 {{orders.length}} 笔消费记录 · 随时追溯与评价</text>
+    </view>
+  </view>
+
+  <!-- 订单列表 -->
+  <view class="order-list" wx:if="{{orders.length > 0}}">
+    <view
+      class="order-card"
+      wx:for="{{orders}}"
+      wx:key="orderId"
+      data-order-id="{{item.orderId}}"
+    >
+      <!-- 卡片头部：桌号、就餐人数、批次、状态徽标 -->
+      <view class="card-header">
+        <view class="header-left">
+          <text class="table-tag">{{item.tableNumber}}</text>
+          <text class="diners-pill">👥 {{item.partySizeDesc}}</text>
+          <text class="batch-pill" wx:if="{{item.batchNumber}}">批次 #{{item.batchNumber}}</text>
+        </view>
+        <view class="header-right">
+          <text class="status-badge {{item.statusBadgeClass}}">{{item.statusBadgeText}}</text>
+        </view>
+      </view>
+
+      <!-- 时间与订单单号 -->
+      <view class="card-meta">
+        <text class="meta-time">🕒 {{item.createTime}}</text>
+        <text class="meta-order-id" wx:if="{{item.orderId}}">单号 #{{item.orderId}}</text>
+      </view>
+
+      <!-- 菜品明细清单 -->
+      <view class="dish-list">
+        <view
+          class="dish-item"
+          wx:for="{{item.items}}"
+          wx:for-item="dish"
+          wx:key="dishId"
+        >
+          <view class="dish-info-left">
+            <image
+              class="dish-thumb"
+              src="{{dish.imageUrl}}"
+              mode="aspectFill"
+              wx:if="{{dish.imageUrl}}"
+            />
+            <view class="dish-thumb-placeholder" wx:else>🍲</view>
+            <view class="dish-names">
+              <text class="dish-title">{{dish.dishName}}</text>
+              <text class="dish-unit-price">¥{{dish.price}} / 份</text>
+            </view>
+          </view>
+          <view class="dish-info-right">
+            <text class="dish-qty">x{{dish.quantity}}</text>
+            <text class="dish-subtotal">¥{{dish.subtotal}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 分隔横线 -->
+      <view class="card-divider"></view>
+
+      <!-- 底部合计与操作区 -->
+      <view class="card-footer">
+        <view class="footer-total">
+          <text class="total-label">共 {{item.totalDishCount}} 件菜品，合计</text>
+          <text class="total-symbol">¥</text>
+          <text class="total-amount">{{item.totalAmount}}</text>
+        </view>
+
+        <!-- 操作按钮：已结账/已完成订单提供评价入口 -->
+        <view class="footer-actions">
+          <block wx:if="{{item.isCompleted || item.canReview}}">
+            <!-- 未评价：评价本次就餐 -->
+            <button
+              class="action-btn btn-review-primary"
+              wx:if="{{!item.hasReviewed}}"
+              data-order-id="{{item.orderId}}"
+              data-table-number="{{item.tableNumber}}"
+              data-session-id="{{item.sessionId}}"
+              bindtap="onTapReview"
+            >⭐ 评价本次就餐</button>
+
+            <!-- 已评价：查看我的评价 -->
+            <button
+              class="action-btn btn-review-secondary"
+              wx:else
+              data-order-id="{{item.orderId}}"
+              data-table-number="{{item.tableNumber}}"
+              data-session-id="{{item.sessionId}}"
+              bindtap="onTapViewReview"
+            >✨ 查看我的评价</button>
+          </block>
+
+          <!-- 制作中/待备菜等进行中订单提示 -->
+          <block wx:elif="{{item.status !== 'CANCELLED'}}">
+            <view class="active-status-hint">
+              <text class="hint-dot"></text>
+              <text class="hint-text">后厨制作中，慢用享受~</text>
+            </view>
+          </block>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 空状态插画 -->
+  <view class="empty-container" wx:if="{{loaded && orders.length === 0}}">
+    <view class="empty-illustration">
+      <view class="empty-icon-circle">
+        <text class="empty-icon">📜</text>
+      </view>
+    </view>
+    <text class="empty-title">暂无消费记录</text>
+    <text class="empty-subtitle">您当前还没有点单记录，扫码入座选菜后将在此处呈现完整的就餐清单与消费对账~</text>
+    <button class="empty-cta-btn" bindtap="goDining">前往点餐选菜</button>
+  </view>
+
+  <!-- 加载状态指示器 -->
+  <view class="page-loading" wx:if="{{loading && !loaded}}">
+    <view class="loading-spinner"></view>
+    <text class="loading-label">正在同步历史账单...</text>
+  </view>
+</view>

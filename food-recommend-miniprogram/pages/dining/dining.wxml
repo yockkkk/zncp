@@ -15,11 +15,18 @@
       </view>
       <text class="nav-table-sub" bindtap="openPartySizeModal">{{sessionId ? ((partySizeText || (memberCount + '人')) + '就餐 · 堂食中 ✏️') : (tablePickerVisible ? '请点选桌台 👆' : '正在绑定桌台...')}}</text>
     </view>
-    <view class="nav-action" bindtap="goWaiterEntry">
-      <text class="nav-icon">👨‍🍳</text>
-      <text class="nav-text">店员通道</text>
+    <view class="nav-right-actions">
+      <view class="nav-action nav-action-history" bindtap="goOrderHistory" id="btn-order-history">
+        <text class="nav-icon">📜</text>
+        <text class="nav-text">消费记录</text>
+      </view>
+      <view class="nav-action" bindtap="goWaiterEntry">
+        <text class="nav-icon">👨‍🍳</text>
+        <text class="nav-text">店员通道</text>
+      </view>
     </view>
   </view>
+
 
   <!-- 三 Tab 分段选项卡 -->
   <view class="tab-segments">
@@ -419,8 +426,73 @@
     </view>
   </view>
 
+  <!-- ==================== 强制开台模态卡片 (M1 Pre-Order Guard) ==================== -->
+  <view class="mandatory-bind-mask" wx:if="{{tableAndPartyModalVisible || (tablePickerVisible && !isTableAndPartyConfirmed)}}" catchtouchmove="noop">
+    <view class="mandatory-bind-card" catchtap="noop">
+      <!-- 头部：无任何关闭按钮，顾客无法跳过 -->
+      <view class="mandatory-bind-header">
+        <view class="mandatory-badge-row">
+          <text class="mandatory-badge-tag">智能开台 · 点餐前置确认</text>
+        </view>
+        <text class="mandatory-modal-title">绑定餐桌并确认就餐人数</text>
+        <text class="mandatory-modal-sub">请先选定您的就餐桌位与用餐人数，开启智能美味之旅</text>
+      </view>
+
+      <scroll-view scroll-y class="mandatory-bind-body">
+        <!-- 1. 桌台选择区 (A01~A06, V01~V04) -->
+        <view class="mandatory-section">
+          <view class="mandatory-section-header">
+            <text class="mandatory-section-title">1. 选择就餐桌位</text>
+            <text class="mandatory-section-tip">大厅 A01~A06 · VIP 包厢 V01~V04</text>
+          </view>
+          <view class="mandatory-tables-grid">
+            <view
+              class="mandatory-table-chip {{selectedTableId === '' + item.id ? 'active' : ''}}"
+              wx:for="{{presetTables}}"
+              wx:key="id"
+              data-table="{{item}}"
+              bindtap="onSelectModalTable"
+            >
+              <view class="mandatory-chip-header">
+                <text class="mandatory-chip-code">{{item.tableNumber}}</text>
+                <text class="mandatory-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
+              </view>
+              <text class="mandatory-chip-name">{{item.name}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 2. 就餐人数选择区 (1-10人) -->
+        <view class="mandatory-section">
+          <view class="mandatory-section-header">
+            <text class="mandatory-section-title">2. 确认就餐人数</text>
+            <text class="mandatory-section-tip">根据用餐人数智能搭配分量</text>
+          </view>
+          <view class="mandatory-diners-grid">
+            <view
+              class="mandatory-diner-chip {{selectedPartySize === item.size ? 'active' : ''}}"
+              wx:for="{{dinerCountOptions}}"
+              wx:key="size"
+              data-size="{{item.size}}"
+              bindtap="onSelectModalDiners"
+            >
+              <text class="mandatory-diner-label">{{item.label}}</text>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <!-- 底部确认按钮 -->
+      <view class="mandatory-bind-footer">
+        <button class="btn-mandatory-confirm" bindtap="confirmTableAndParty">
+          确认桌号与人数，开始点餐
+        </button>
+      </view>
+    </view>
+  </view>
+
   <!-- ==================== 兜底桌台选择器弹窗 (R1) ==================== -->
-  <view class="table-picker-mask" wx:if="{{tablePickerVisible}}" catchtouchmove="noop">
+  <view class="table-picker-mask" wx:if="{{tablePickerVisible && isTableAndPartyConfirmed}}" catchtouchmove="noop">
     <view class="table-picker-card" catchtap="noop">
       <view class="table-picker-header">
         <view class="picker-badge-row">
@@ -461,7 +533,7 @@
         </view>
         <text class="party-size-title">请选择当前用餐人数</text>
         <text class="party-size-sub">我们将根据就餐人数为您智能匹配菜品分量与搭配建议</text>
-        <view class="party-size-close" bindtap="closePartySizeModal">✕</view>
+        <view class="party-size-close" wx:if="{{isTableAndPartyConfirmed}}" bindtap="closePartySizeModal">✕</view>
       </view>
       <view class="party-size-options">
         <view

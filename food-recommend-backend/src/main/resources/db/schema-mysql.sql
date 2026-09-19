@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS dining_session (
     id VARCHAR(50) PRIMARY KEY COMMENT 'Dining session ID',
     store_id BIGINT NOT NULL COMMENT 'Store ID',
     table_id BIGINT NOT NULL COMMENT 'Table ID',
+    party_size INT NOT NULL DEFAULT 1 COMMENT 'Party size / 就餐人数 (1-10人)',
     status VARCHAR(20) DEFAULT 'ACTIVE' COMMENT 'ACTIVE/PAID/COMPLETED/ABNORMAL_CLEARED',
     accumulated_tags_json TEXT COMMENT 'Accumulated session tags',
     is_recommendation_ready TINYINT DEFAULT 0 COMMENT '0=no, 1=yes',
@@ -257,6 +258,8 @@ CREATE TABLE IF NOT EXISTS dish_review (
     openid VARCHAR(100) DEFAULT NULL COMMENT '顾客微信OpenID',
     dish_id BIGINT NOT NULL COMMENT '菜品ID',
     rating TINYINT NOT NULL COMMENT '评分：1-5星',
+    overall_rating INT DEFAULT 5 COMMENT '就餐总体评分(1-5)',
+    service_rating INT DEFAULT 5 COMMENT '服务评分(1-5)',
     content TEXT COMMENT '顾客原始评价文本',
     audit_status VARCHAR(20) DEFAULT 'PENDING' COMMENT '审核/降噪状态：PENDING/APPROVED/REJECTED',
     feedback_type VARCHAR(20) DEFAULT 'CULINARY' COMMENT '反馈类型：CULINARY(菜品)/SERVICE(服务)/ENVIRONMENT(环境)/HYBRID(混合)/SPAM(垃圾广告)',
@@ -266,6 +269,7 @@ CREATE TABLE IF NOT EXISTS dish_review (
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     INDEX idx_dish_review_dish_time (dish_id, create_time),
     INDEX idx_dish_review_session (session_id),
+    INDEX idx_dish_review_order (order_id),
     INDEX idx_dish_review_audit (audit_status, feedback_type),
     INDEX idx_dish_review_store (store_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='顾客就餐后菜品评价表';

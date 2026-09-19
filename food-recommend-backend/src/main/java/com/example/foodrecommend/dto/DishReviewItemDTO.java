@@ -33,7 +33,27 @@ public class DishReviewItemDTO implements Serializable {
     private Integer rating;
 
     @Schema(description = "评价内容", example = "牛肉很嫩，微辣刚好，分量很足！")
-    @NotBlank(message = "评价内容不能为空")
-    @Size(min = 2, max = 500, message = "评价内容须在2至500字之间")
+    @Size(max = 500, message = "评价内容须在500字以内")
     private String content;
+
+    @Schema(description = "评价内容别名(comment)", example = "牛肉很嫩，微辣刚好，分量很足！")
+    @Size(max = 500, message = "评价内容须在500字以内")
+    private String comment;
+
+    @Schema(description = "顾客选择的口味/质地/分量标签列表")
+    private java.util.List<DishReviewTagDTO> tags;
+
+    public String getContent() {
+        if (content != null && !content.trim().isEmpty()) {
+            return content.trim();
+        }
+        return comment != null ? comment.trim() : "";
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment;
+        if (this.content == null || this.content.trim().isEmpty()) {
+            this.content = comment;
+        }
+    }
 }

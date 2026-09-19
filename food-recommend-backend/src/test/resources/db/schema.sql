@@ -133,6 +133,7 @@ CREATE TABLE dining_session (
     id VARCHAR(50) PRIMARY KEY,
     store_id BIGINT NOT NULL,
     table_id BIGINT NOT NULL,
+    party_size INT NOT NULL DEFAULT 1,
     status VARCHAR(20) DEFAULT 'ACTIVE',
     accumulated_tags_json TEXT,
     is_recommendation_ready TINYINT DEFAULT 0,
@@ -249,6 +250,8 @@ CREATE TABLE dish_review (
     openid VARCHAR(100) DEFAULT NULL,
     dish_id BIGINT NOT NULL,
     rating TINYINT NOT NULL,
+    overall_rating INT DEFAULT 5,
+    service_rating INT DEFAULT 5,
     content TEXT,
     audit_status VARCHAR(20) DEFAULT 'PENDING',
     feedback_type VARCHAR(20) DEFAULT 'CULINARY',
@@ -258,6 +261,7 @@ CREATE TABLE dish_review (
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_dish_review_dish_time (dish_id, create_time),
     INDEX idx_dish_review_session (session_id),
+    INDEX idx_dish_review_order (order_id),
     INDEX idx_dish_review_audit (audit_status, feedback_type),
     INDEX idx_dish_review_store (store_id, create_time)
 );

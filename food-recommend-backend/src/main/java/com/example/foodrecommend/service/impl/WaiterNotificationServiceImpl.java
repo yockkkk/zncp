@@ -138,16 +138,28 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
     @Override
     public void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items) {
+        publishCustomerOrder(session, table, recordId, items, session != null ? session.getOpenid() : null);
+    }
+
+    @Override
+    public void publishCustomerOrder(DiningSession session, StoreTable table, Long recordId, List<CustomerOrderItemDTO> items, String openid) {
         if (session == null || session.getStoreId() == null) {
             return;
+        }
+
+        String effectiveOpenid = openid;
+        if (effectiveOpenid == null && session.getOpenid() != null) {
+            effectiveOpenid = session.getOpenid();
         }
 
         WaiterRecommendationEventDTO event = new WaiterRecommendationEventDTO();
         event.setType(TYPE_CUSTOMER_ORDER);
         event.setStoreId(session.getStoreId());
-        event.setTableId(session.getTableId());
+        event.setTableId(table != null && table.getId() != null ? table.getId() : session.getTableId());
         event.setTableNumber(table != null ? table.getTableNumber() : null);
+        event.setPartySize(session.getPartySize());
         event.setSessionId(session.getId());
+        event.setOpenid(effectiveOpenid);
         event.setRecordId(recordId);
         event.setItems(items);
         event.setStatus("PENDING");
@@ -164,6 +176,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
         enqueue(session.getStoreId(), TYPE_CUSTOMER_ORDER, event);
     }
+
 
     @Override
     public void publishTableDirty(DiningSession session, StoreTable table) {
@@ -468,6 +481,9 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             if (result != null) {
                 updateNotice.setTableNumber(result.getTableNumber());
                 updateNotice.setTableId(result.getTableId());
+                updateNotice.setPartySize(result.getPartySize());
+                updateNotice.setOpenid(result.getOpenid());
+                updateNotice.setBatchNumber(result.getBatchNumber());
             }
             messagingTemplate.convertAndSend("/topic/store/" + event.getStoreId() + "/waiters", updateNotice);
         } catch (Exception e) {
@@ -489,12 +505,16 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             dto.setStoreId(ev.getStoreId());
             dto.setTableId(payload.getTableId());
             dto.setTableNumber(payload.getTableNumber());
+            dto.setPartySize(payload.getPartySize());
+            dto.setOpenid(payload.getOpenid());
+            dto.setBatchNumber(payload.getBatchNumber());
             dto.setSessionId(payload.getSessionId());
             dto.setRecordId(payload.getRecordId());
             dto.setItems(payload.getItems());
             dto.setEventType(ev.getEventType());
             dto.setCreateTime(ev.getCreateTime());
             dto.setWaiterId(ev.getWaiterId());
+
 
             String st = ev.getStatus();
             if (st == null || st.trim().isEmpty()) {

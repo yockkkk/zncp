@@ -1,124 +1,153 @@
-# Project: Smart Restaurant OS: Copilot Modern Visuals, Embodied Action Trace & Auto-Order Loop
+# Project: Smart Restaurant OS: Login Role Separation, Table Traceability, Customer Review Loop, Dynamic Tag Evolution & Multi-End Dashboards
 
 ## Architecture
 - **Backend (`food-recommend-backend`)**:
-  - Spring Boot 3, MyBatis-Plus, MySQL 8 / H2, Qdrant Vector Engine.
-  - `application.yml`: Configures baseline WeChat credentials `wx.appid: ${WX_APPID:wxccfa9c28c40e97e7}` and `wx.secret: ${WX_SECRET:8a2e3bbbefeb418ee39815f3381fb696}`.
-  - `CustomerAuthServiceImpl` & `UserServiceImpl`: Maintain dev mode mock fallback (`dev_` / `mock_`) and offline safety.
-  - `AgentB1CustomerCopilotEngine`: Multi-turn intent analysis, Action Trace generation (`actionTrace: List<String>`), and auto-submit order intent recognition (`autoSubmit: true`, `CART_ADD_AND_SUBMIT`).
-  - DTOs: `CustomerCopilotChatResponse` with `actionTrace`, `CopilotActionCardDTO` with `autoSubmit`.
-  - `TableServiceImpl`: Bidirectional table-session-order invariants and self-healing.
+  - Spring Boot 3, Spring Security 6, MyBatis-Plus, MySQL 8 / H2, Qdrant Vector Engine.
+  - Authentication: `UserServiceImpl.wxLogin` assigns role `CUSTOMER` to WeChat users, generating a `ROLE_CUSTOMER` JWT token. Staff and administrators strictly authenticate via `POST /api/auth/login` (username + BCrypt password) to acquire `ROLE_WAITER` or `ROLE_OWNER` tokens. Spring Security blocks customer tokens from accessing staff endpoints (`/api/waiter/**`, `/api/owner/**`, `/api/admin/**`) with HTTP 403 Forbidden.
+  - Table & Session: `dining_session` schema includes `party_size INT NOT NULL DEFAULT 1`. Table binding validates party size (1–10 diners). Order submission in `CustomerDiningServiceImpl` asserts valid table binding and party size.
+  - Traceability: Order events in `waiter_notification_event` persist `storeId`, `tableId`, `tableNumber`, `partySize`, `sessionId`, and `openid` within `payload_json`. Exposes `GET /api/customer/orders/history` for customers and `GET /api/admin/traceability/search` for administrators.
+  - Review & Dynamic Evolution: `POST /api/customer/session/review` persists multi-dish star ratings and flavor/portion/temp tags to `dish_review` and `dish_review_tag`. Asynchronously triggers `DishEvolutionEngine` (A1 ReviewFilter, A2 TagNormalizer, A3 DynamicEvolution with half-life decay, A4 MerchantAdvisory) to dynamically update `dish_tag_evolution`, MySQL dish tags, and Qdrant vector memory.
+  - Dashboards: Exposes `GET /api/admin/users`, `GET /api/admin/users/{openid}/orders`, and `GET /api/owner/dishes/reputation-insight`.
 - **Mini-Program (`food-recommend-miniprogram`)**:
-  - WeChat Native Mini-program.
-  - `project.config.json`: Aligned with official AppID `wxccfa9c28c40e97e7`.
-  - Customer Dining (`pages/dining`):
-    - Modern card drawer visual upgrade based on reference `微信图片_20260918214716_10785_48.jpg`: top pill drag handle (`.copilot-drag-handle`), glowing orb assistant avatar (`.copilot-msg-avatar`), header status dot (`.copilot-status-dot`) & settings gear (`.copilot-gear-btn`), structured inner cards (`.copilot-structured-card`) with category square badges (`.structured-card-badge`).
-    - Bottom horizontally scrollable quick chips capsule bar (`.copilot-chips-bar`: `[🔥 招牌推荐]`, `[⏱️ 查后厨进度]`, `[🔔 呼叫服务员]`, `[💧 帮我倒水]`) anchored directly above the input bar.
-    - Modern floating capsule pill input bar (`.copilot-input-bar`) with accessory icon and voice toggle.
-    - Embodied Action Trace dynamic step visualization (`🔍 定位菜品` -> `🛒 加入购物车` -> `🧾 自动提交点单`).
-    - Reactive cart animation linkage: target dish pulse highlight, cart badge bounce (`@keyframes cartBadgeBounce`), quantity & bill recalculation.
-    - Auto order loop: seamless invocation of `/api/customer/session/order/submit`, refresh session status, in-chat Order Batch Status Card with rush (`[🔔 催单]`) and refund (`[🛡️ 申请退单]`) action handlers.
+  - Native WeChat Mini-Program.
+  - Login Routing: `pages/login/login.js` WeChat login classifies user as `CUSTOMER` and uses `wx.reLaunch` directly to `pages/dining/dining`. Dedicated staff login navigates to `/pages/index/index`.
+  - Mandatory Table & Diners Guard: `pages/dining/dining.js` & `dining.wxml` present an unclosable "绑定餐桌并确认就餐人数" card/modal upon non-QR entry (tables A01-A06, V01-V04, party size 1-10 diners). Hard intercepts adding to cart, order submission, and Copilot auto-ordering until confirmed.
+  - Order History: Independent page `pages/order-history/order-history` registered in `app.json`, accessible via top navigation in dining view. Displays past orders with table, time, diners, amount, status, and items.
+  - Review UI: Fine-grained review modal/drawer supporting overall 1-5 stars, per-dish 1-5 stars, flavor/portion/temp tags (+1/-1 chips), and text feedback. Displays 【评价本次就餐】 for completed orders and 【查看我的评价】 for reviewed orders.
 - **Frontend Web (`food-recommend-frontend`)**:
-  - Vue 3 + Vite, Element Plus.
-  - `OwnerCopilotDrawer.vue`: Modern card drawer container, pill drag handle, pill quick capsules above input bar, structured message cards, and floating capsule input bar.
-  - `WaiterCopilotDrawer.vue`: Dedicated modern Copilot drawer for Waiters with amber-orange branding, waiter quick action capsules, command integration (`POST /api/waiter/copilot/command`), and deep links.
-  - `api/index.js`: Register `sendWaiterCopilotCommand`.
-  - `MainLayout.vue`: Mount Waiter Copilot Drawer and floating trigger button.
-- **Documentation & Release**:
-  - `docs/copilot-system.md` & `docs/dev-guide.md`: Synchronize WeChat credentials, 3-terminal drawer specifications, Action Trace, and Auto Order Loop.
-  - 404+ Backend tests, 68+ Mini-program tests, Frontend ESLint & Vite build 100% green.
-  - Git semantic release to `origin/main`.
+  - Vue 3 + Vite, Element Plus, Pinia.
+  - Admin User Management & Consumption Traceability: `src/views/UserTraceabilityView.vue` at `/owner/users` (alias `/admin/users`). Displays user list (OpenID, phone/nickname, first visit, visit count, spend stats), historical orders drawer (`UserOrdersDrawer`), and bidirectional search (by table, abnormal order ID, time range).
+  - Owner Dish Quality & Reputation Insight: `src/views/DishReputationView.vue` at `/owner/dish-reputation`. Displays store KPIs (positive rate, avg stars, negative alerts), 7-day negative review alerts with chef advisory, and comparative dynamic tag trends.
+  - Navigation: `src/layouts/MainLayout.vue` mounts menu entries for `用户与消费溯源` and `菜品质量口碑`.
+- **Documentation & Automated Verification**:
+  - `docs/copilot-system.md` & `docs/dev-guide.md`: Synchronize login separation, table pre-order guard, customer review loop, dynamic tag evolution, and admin/owner dashboards.
+  - Full-stack test execution: `mvn test` (497+ backend tests green), `npm test` & `npm run lint` in miniprogram (0 errors), `npm run lint` & `npm run build` in frontend (0 errors).
+  - Git release: Semantic commit pushed to `origin/main`.
 
 ---
 
 ## Feature Inventory
 | # | Feature | Description | Milestone | Source | Status |
 |---|---------|-------------|-----------|--------|--------|
-| 1 | WeChat AppID & Secret Global Update | In `food-recommend-backend/src/main/resources/application.yml`, configure `wx.appid: ${WX_APPID:wxccfa9c28c40e97e7}` and `wx.secret: ${WX_SECRET:8a2e3bbbefeb418ee39815f3381fb696}`. Ensure dev fallback in `CustomerAuthServiceImpl` and `UserServiceImpl` remains 100% compatible. | M1 | ORIGINAL_REQUEST R1 | COMPLETED |
-| 2 | Copilot Action Trace & Auto Submit DTO Extension | In `CustomerCopilotChatResponse`, add `actionTrace: List<String>`. In `CopilotActionCardDTO`, add `autoSubmit: Boolean`. | M1 | ORIGINAL_REQUEST R3 | COMPLETED |
-| 3 | Backend Copilot Action Trace Engine | In `AgentB1CustomerCopilotEngine`, detect auto-order phrases (e.g., "点...并下单", "下单"), generate multi-step Action Trace (`🔍 定位菜品` -> `🛒 加入购物车` -> `🧾 自动提交点单`), and set `autoSubmit: true` with `CART_ADD_AND_SUBMIT`. | M1 | ORIGINAL_REQUEST R3 | COMPLETED |
-| 4 | Mini-Program Modern Card Drawer Visual Upgrade | In `pages/dining/dining.wxml` & `wxss`, add top pill drag handle, header with status dot & settings icon, assistant glowing orb avatar, structured inner cards with category badges, and capsule input bar per reference image `微信图片_20260918214716_10785_48.jpg`. | M2 | ORIGINAL_REQUEST R2 | COMPLETED |
-| 5 | Mini-Program Bottom Quick Chips Capsule Bar | In `pages/dining/dining.wxml` & `wxss`, render horizontally scrollable quick chips capsule bar (`[🔥 招牌推荐]`, `[⏱️ 查后厨进度]`, `[🔔 呼叫服务员]`, `[💧 帮我倒水]`) anchored directly above the input bar. | M2 | ORIGINAL_REQUEST R2 | COMPLETED |
-| 6 | Embodied Action Trace Visualization in Chat | In `pages/dining/dining.js` & `dining.wxml`, render dynamic step-by-step progress cards (`🔍 定位菜品` -> `🛒 加入购物车` -> `🧾 自动提交点单`) with status badges in the chat drawer. | M2 | ORIGINAL_REQUEST R3 | COMPLETED |
-| 7 | UI & Cart Reactive Linkage | In `pages/dining/dining.js` & `dining.wxss`, highlight target dish in menu list, trigger cart badge bounce animation (`@keyframes cartBadgeBounce`), and synchronously update cart badge count and total bill. | M2 | ORIGINAL_REQUEST R3 | COMPLETED |
-| 8 | Auto Order Execution & Order Batch Status Card | In `pages/dining/dining.js`, when `autoSubmit` is true or user commanded ordering, seamlessly submit cart to `/api/customer/session/order/submit`, refresh session status, and append Order Batch Status Card with rush (`[🔔 催单]`) and refund (`[🛡️ 申请退单]`) action handlers. | M2 | ORIGINAL_REQUEST R3 | COMPLETED |
-| 9 | Owner Copilot Modern Visual Upgrade (Web) | In `food-recommend-frontend/src/components/copilot/OwnerCopilotDrawer.vue`, upgrade drawer styling to modern rounded card container, top pill drag handle, pill quick capsules above input bar, structured message cards, and floating capsule input bar. | M3 | ORIGINAL_REQUEST R2 | COMPLETED |
-| 10 | Waiter Copilot Drawer & Command Integration (Web) | Create `food-recommend-frontend/src/components/copilot/WaiterCopilotDrawer.vue`, add `sendWaiterCopilotCommand` in `api/index.js`, and mount in `MainLayout.vue` for `auth.isWaiter`. | M3 | ORIGINAL_REQUEST R2 | COMPLETED |
-| 11 | Technical Documentation Synchronization | In `docs/copilot-system.md` and `docs/dev-guide.md`, document updated WeChat credentials, 3-terminal UI system, Action Trace mechanism, and Auto Order Loop. | M4 | ORIGINAL_REQUEST R4 | COMPLETED |
-| 12 | Automated Verification, Zero Regression & Git Push | Verify backend tests (`mvn test`), mini-program tests (`npm test` + adversarial/stress), and frontend lint/build (`npm run lint`, `npm run build`). Commit with semantic message and push to `origin/main`. | M4 | ORIGINAL_REQUEST R5 | COMPLETED |
+| 1 | WeChat Login strictly assigns CUSTOMER role | In `UserServiceImpl.wxLogin`, assign `user.setRole("CUSTOMER")` and issue customer JWT. Disallow customer tokens from accessing waiter/admin APIs via Spring Security. | M1 | ORIGINAL_REQUEST R1 | DONE |
+| 2 | Miniprogram Login Routing & Staff Portal Separation | In `pages/login/login.js`, WeChat one-click login redirects via `wx.reLaunch` directly to `pages/dining/dining`. Employee login exclusively uses account/password to access `/pages/index/index`. | M1 | ORIGINAL_REQUEST R1 | DONE |
+| 3 | Backend Table & Party Size Persistence in Session | Add `party_size INT NOT NULL DEFAULT 1` to `dining_session` in `schema-mysql.sql`, `schema.sql`, and test schema. Validate partySize (1-10) in `CustomerDiningServiceImpl.bindTable`. | M1 | ORIGINAL_REQUEST R2 | DONE |
+| 4 | Miniprogram Pre-order Table & Diners Mandatory Guard | In `pages/dining/dining.js` & `dining.wxml`, present unclosable table binding & diners modal (tables A01-A06, V01-V04, party size 1-10). Intercept `addToCart`, `submitOrder`, and AI Copilot if unconfirmed. | M1 | ORIGINAL_REQUEST R2 | DONE |
+| 5 | End-to-End Order Persistence & Traceability Enrichment | In `CustomerDiningServiceImpl.submitOrder`, assert valid tableId and partySize. Persist `storeId`, `tableId`, `tableNumber`, `partySize`, `sessionId`, and `openid` in `waiter_notification_event` payload. | M2 | ORIGINAL_REQUEST R2 | DONE |
+| 6 | Customer Order History Backend API | In `CustomerDiningController`, implement `GET /api/customer/orders/history?openid=...` returning all historical orders with batch details, items, amounts, and statuses. | M2 | ORIGINAL_REQUEST R3 | DONE |
+| 7 | Miniprogram Customer Order History Page & Navigation Entry | In `app.json`, register `pages/order-history/order-history`. In `dining.wxml`, add top navigation entry 【📜 消费记录 / 我的账单】. Display orders with table, time, diners, total, status, items, and review button. | M2 | ORIGINAL_REQUEST R3 | DONE |
+| 8 | Customer Review Submission & History Lookup API | In `CustomerReviewController`, extend `POST /api/customer/session/review` with `orderId` and tags. Add `GET /api/customer/session/reviews?orderId=...&openid=...` to query review status. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
+| 9 | Miniprogram Fine-Grained Customer Review Interface | In `pages/order-history/order-history` & `dining.js`, implement bottom sheet review UI with overall 1-5 stars, per-dish 1-5 stars, flavor/portion/temp tag chips (+1/-1), and text feedback. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
+| 10 | Dynamic Dish Tag Evolution Algorithm Linkage | Verify and link `CustomerReviewServiceImpl` event publishing to `DishEvolutionEngine` (A1-A4). Update `dish_tag_evolution`, dish tags in MySQL, and Qdrant vectors dynamically with time decay. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
+| 11 | Admin User Management & Traceability Page (Web) | In `food-recommend-frontend`, create `src/views/UserTraceabilityView.vue` at `/owner/users` (alias `/admin/users`) with user list (OpenID, phone/nickname, spend stats), order drawer, and bidirectional search. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
+| 12 | Owner Dish Quality & Reputation Insight Dashboard (Web) | In `food-recommend-frontend`, create `src/views/DishReputationView.vue` at `/owner/dish-reputation` with 4 KPIs, 7-day negative review alerts, dynamic tag trend visualization, and ranking table. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
+| 13 | Backend Admin User & Owner Reputation APIs | Implement `AdminUserTraceabilityController` (`GET /api/admin/users`, `GET /api/admin/users/{openid}/orders`, `GET /api/admin/traceability/search`) and `GET /api/owner/dishes/reputation-insight`. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
+| 14 | Full-Stack Automated Verification (Backend, Miniprogram, Frontend) | Execute backend `mvn test` (497+ tests passing), miniprogram `npm test` & `npm run lint` (0 errors), frontend `npm run lint` & `npm run build` (0 errors). | M5 | ORIGINAL_REQUEST R6 | PLANNED |
+| 15 | Documentation Synchronization & Git Release | Update `docs/copilot-system.md` & `docs/dev-guide.md`. Commit changes with semantic message and push to GitHub `origin/main`. | M5 | ORIGINAL_REQUEST R6 | PLANNED |
 
 ---
 
 ## Milestones
 | # | Name | Scope | Dependencies | Status |
 |---|------|-------|-------------|--------|
-| M1 | WeChat Credentials & Backend Copilot Action Trace Engine | Features 1, 2, 3: `application.yml`, `CustomerCopilotChatResponse`, `CopilotActionCardDTO`, `AgentB1CustomerCopilotEngine`, `AgentB1CustomerCopilotEngineTest`. | none | COMPLETED |
-| M2 | Mini-Program Copilot Modern Visuals, Action Trace & Auto Order Loop | Features 4, 5, 6, 7, 8: `dining.wxml`, `dining.wxss`, `dining.js`, `dining.test.cjs`. | M1 | COMPLETED |
-| M3 | Web Frontend Copilot Modern Visuals (Owner & Waiter) | Features 9, 10: `OwnerCopilotDrawer.vue`, `WaiterCopilotDrawer.vue`, `api/index.js`, `MainLayout.vue`. | none | COMPLETED |
-| M4 | Documentation Sync, Full-Stack Verification & Git Push | Features 11, 12: `docs/copilot-system.md`, `docs/dev-guide.md`, test suites, git commit & push. | M1, M2, M3 | COMPLETED |
+| M1 | Login Identity Separation & Pre-Order Table/Diners Guard | Features 1, 2, 3, 4: `UserServiceImpl.java`, `login.js`, `login.wxml`, `schema-mysql.sql`, `dining.js`, `dining.wxml`. | none | DONE |
+| M2 | Order Traceability Loop & Customer Consumption History | Features 5, 6, 7: `CustomerDiningServiceImpl.java`, `CustomerDiningController.java`, `order-history` page, `dining.wxml`. | M1 | DONE |
+| M3 | Customer Review Closed Loop & Dynamic Tag Evolution | Features 8, 9, 10: `CustomerReviewController.java`, `CustomerReviewServiceImpl.java`, `DishEvolutionEngineImpl.java`, review UI modal. | M2 | PLANNED |
+| M4 | Admin User Management & Owner Dish Reputation Dashboards | Features 11, 12, 13: `UserTraceabilityView.vue`, `DishReputationView.vue`, `AdminUserTraceabilityController.java`, `OwnerDishEvolutionController.java`. | M2, M3 | PLANNED |
+| M5 | Full-Stack Verification, Documentation Sync & Git Push | Features 14, 15: test suites across all 3 stacks, `docs/copilot-system.md`, `docs/dev-guide.md`, git commit & push. | M1, M2, M3, M4 | PLANNED |
 
 ---
 
 ## Interface Contracts
-### Copilot Chat Response Contract (Extended)
-- Request: `POST /api/customer/copilot/chat`
-  - Body: `{ sessionId, openid, storeId, tableId, tableNumber, message, cart }`
-- Response: `CustomerCopilotChatResponse`
-  - `intent`: String
-  - `reply`: String
-  - `actionTrace`: List<String> (e.g. `["🔍 定位菜品: 精品五花肉", "🛒 加入购物车: 数量 x2", "🧾 自动提交点单"]`)
-  - `actionCard`: `CopilotActionCardDTO`
-    - `action`: `'CART_UPDATE' | 'CART_ADD' | 'CART_CLEAR' | 'DISH_RETURN_REQUEST' | 'CART_ADD_AND_SUBMIT'`
-    - `dishId`: Long
-    - `dishName`: String
-    - `delta`: Integer
-    - `currentQty`: Integer
-    - `targetQty`: Integer
-    - `unitPrice`: BigDecimal
-    - `priceDelta`: BigDecimal
-    - `autoSubmit`: Boolean
-    - `requireConfirm`: Boolean
-    - `confirmText`: String
-    - `cancelText`: String
-    - `confirmPrompt`: String
 
-### Order Submission Contract
-- Endpoint: `POST /api/customer/session/order/submit`
-  - Request: `CustomerOrderSubmitRequest` (`sessionId`, `openid`, `items: [{ dishId, quantity }]`)
-  - Response: `CustomerOrderSubmitResponse` (`orderId`, `status`, `totalAmount`, `batchNumber`)
+### 1. Customer WeChat Auth & Login Contract
+- Endpoint: `POST /api/auth/wx-login`
+  - Request: `{ code: String, userInfo?: Object }`
+  - Response: `LoginResultDTO` (`token: String`, `role: "CUSTOMER"`, `userId: Long`, `openid: String`)
+  - Semantics: Always returns `role: "CUSTOMER"`. Staff must use `POST /api/auth/login` with username & password to receive `role: "WAITER"` or `role: "OWNER"`.
 
-### Waiter Copilot Command Contract
-- Endpoint: `POST /api/waiter/copilot/command`
-  - Request: `WaiterCopilotCommandRequest` (`storeId`, `waiterId`, `command`)
-  - Response: `WaiterCopilotCommandResponse` (`action`, `message`, `data`)
+### 2. Table Binding & Diners Contract
+- Endpoint: `POST /api/customer/session/bind`
+  - Request: `CustomerSessionBindRequest` (`storeId: Long`, `tableId: Long`, `tableNumber: String`, `partySize: Integer [1-10]`)
+  - Response: `DiningSessionDTO` (`sessionId: String`, `storeId: Long`, `tableId: Long`, `tableNumber: String`, `partySize: Integer`, `status: "ACTIVE"`)
+
+### 3. Customer Order History Contract
+- Endpoint: `GET /api/customer/orders/history?openid={openid}&storeId={storeId}`
+  - Response: `List<CustomerOrderHistoryDTO>`
+    - `orderId`: Long
+    - `batchNumber`: Integer
+    - `tableNumber`: String
+    - `partySize`: Integer
+    - `createTime`: String
+    - `totalAmount`: BigDecimal
+    - `status`: String (`PENDING`, `CONFIRMED`, `SERVED`, `COMPLETED`, `PAID`)
+    - `hasReviewed`: Boolean
+    - `items`: `List<CustomerOrderItemDTO>` (`dishId`, `dishName`, `quantity`, `price`, `imageUrl`)
+
+### 4. Customer Dining Review Contract
+- Endpoint: `POST /api/customer/session/review`
+  - Request: `CustomerReviewSubmitRequest`
+    - `sessionId`: String
+    - `storeId`: Long
+    - `tableNumber`: String
+    - `openid`: String
+    - `orderId`: Long
+    - `overallRating`: Integer (1-5)
+    - `serviceRating`: Integer (1-5)
+    - `reviews`: `List<DishReviewItemDTO>`
+      - `dishId`: Long
+      - `rating`: Integer (1-5)
+      - `comment`: String
+      - `tags`: `List<String>` (e.g. `["份量足", "香浓可口", "偏咸"]`)
+  - Response: `ReviewSubmitResponseDTO` (`reviewIds: List<Long>`, `evolutionTriggered: Boolean`)
+- Endpoint: `GET /api/customer/session/reviews?orderId={orderId}&openid={openid}`
+  - Response: `CustomerOrderReviewDetailDTO` (`overallRating`, `serviceRating`, `dishReviews: List<...>`)
+
+### 5. Admin User Management & Traceability Contracts
+- Endpoint: `GET /api/admin/users?keyword={keyword}&page={page}&size={size}`
+  - Response: `PageResult<AdminUserSummaryDTO>` (`openid`, `phone`, `nickname`, `firstVisitTime`, `totalVisits`, `totalSpend`)
+- Endpoint: `GET /api/admin/users/{openid}/orders`
+  - Response: `List<AdminUserOrderDTO>` (`orderId`, `tableNumber`, `partySize`, `createTime`, `totalAmount`, `status`, `items`)
+- Endpoint: `GET /api/admin/traceability/search?tableNumber={tableNumber}&orderId={orderId}&startTime={startTime}&endTime={endTime}`
+  - Response: `List<AdminUserOrderDTO>`
+
+### 6. Owner Dish Reputation Insight Contract
+- Endpoint: `GET /api/owner/dishes/reputation-insight?storeId={storeId}`
+  - Response: `OwnerDishReputationInsightDTO`
+    - `overallPositiveRate`: Double
+    - `averageStarRating`: Double
+    - `sevenDayReviewCount`: Integer
+    - `negativeAlertCount`: Integer
+    - `anomalyAlerts`: `List<DishAnomalyAlertDTO>` (`dishId`, `dishName`, `negativeReviewCount`, `primaryComplaint`, `chefAdvisory`)
+    - `tagTrends`: `List<DishTagTrendDTO>` (`tagName`, `trendType: "STRENGTHENED" | "PENALIZED"`, `changeDelta`: Double)
+    - `dishRankings`: `List<DishQualityRankDTO>` (`dishId`, `dishName`, `positiveRate`, `avgStars`, `totalReviews`)
 
 ---
 
 ## Code Layout
-- Backend:
-  - `food-recommend-backend/src/main/resources/application.yml`
-  - `food-recommend-backend/src/main/java/com/example/foodrecommend/engine/AgentB1CustomerCopilotEngine.java`
-  - `food-recommend-backend/src/main/java/com/example/foodrecommend/dto/copilot/CustomerCopilotChatResponse.java`
-  - `food-recommend-backend/src/main/java/com/example/foodrecommend/dto/copilot/CopilotActionCardDTO.java`
-  - `food-recommend-backend/src/test/java/com/example/foodrecommend/engine/AgentB1CustomerCopilotEngineTest.java`
-  - `food-recommend-backend/src/test/java/com/example/foodrecommend/empirical/WechatAuthChallengerEmpiricalTest.java`
-  - `food-recommend-backend/src/test/java/com/example/foodrecommend/engine/M1CopilotActionTraceStressTest.java`
-- Mini-Program:
-  - `food-recommend-miniprogram/project.config.json`
-  - `food-recommend-miniprogram/pages/dining/dining.js`
-  - `food-recommend-miniprogram/pages/dining/dining.wxml`
-  - `food-recommend-miniprogram/pages/dining/dining.wxss`
-  - `food-recommend-miniprogram/pages/dining/dining_action_trace.test.cjs`
-  - `food-recommend-miniprogram/pages/dining/dining_m2_adversarial_challenge.test.cjs`
-  - `food-recommend-miniprogram/pages/dining/dining_m2_challenger2_stress.test.cjs`
-  - `food-recommend-miniprogram/package.json`
-- Frontend Web:
-  - `food-recommend-frontend/src/api/index.js`
-  - `food-recommend-frontend/src/components/copilot/OwnerCopilotDrawer.vue`
-  - `food-recommend-frontend/src/components/copilot/WaiterCopilotDrawer.vue`
-  - `food-recommend-frontend/src/layouts/MainLayout.vue`
+- Backend (`food-recommend-backend`):
+  - `src/main/resources/db/schema-mysql.sql`, `src/main/resources/db/schema.sql`, `src/test/resources/db/schema.sql`
+  - `src/main/java/com/example/foodrecommend/service/impl/UserServiceImpl.java`
+  - `src/main/java/com/example/foodrecommend/service/impl/CustomerDiningServiceImpl.java`
+  - `src/main/java/com/example/foodrecommend/controller/CustomerDiningController.java`
+  - `src/main/java/com/example/foodrecommend/controller/CustomerReviewController.java`
+  - `src/main/java/com/example/foodrecommend/controller/AdminUserTraceabilityController.java`
+  - `src/main/java/com/example/foodrecommend/controller/OwnerDishEvolutionController.java`
+  - `src/main/java/com/example/foodrecommend/service/impl/CustomerReviewServiceImpl.java`
+  - `src/main/java/com/example/foodrecommend/engine/impl/DishEvolutionEngineImpl.java`
+  - `src/main/java/com/example/foodrecommend/dto/` (request & response DTOs)
+- Mini-Program (`food-recommend-miniprogram`):
+  - `app.json`
+  - `pages/login/login.js`, `pages/login/login.wxml`, `pages/login/login.wxss`
+  - `pages/dining/dining.js`, `pages/dining/dining.wxml`, `pages/dining/dining.wxss`
+  - `pages/order-history/order-history.js`, `pages/order-history/order-history.wxml`, `pages/order-history/order-history.wxss`
+- Web Frontend (`food-recommend-frontend`):
+  - `src/router/index.js`
+  - `src/layouts/MainLayout.vue`
+  - `src/views/UserTraceabilityView.vue`
+  - `src/views/DishReputationView.vue`
+  - `src/api/index.js`
 - Documentation:
   - `docs/copilot-system.md`
   - `docs/dev-guide.md`
   - `PROJECT.md`
-

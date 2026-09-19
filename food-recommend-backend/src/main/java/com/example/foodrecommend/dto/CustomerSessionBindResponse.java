@@ -1,15 +1,13 @@
 package com.example.foodrecommend.dto;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.util.List;
 
 @Data
-public class CustomerSessionBindResponse {
-    private String sessionId;
-    private Long storeId;
-    private Long tableId;
-    private String tableNumber;
+@EqualsAndHashCode(callSuper = true)
+public class CustomerSessionBindResponse extends DiningSessionDTO {
     private Boolean newSession;
     private Integer memberCount;
     private TagInputDTO accumulatedTags;

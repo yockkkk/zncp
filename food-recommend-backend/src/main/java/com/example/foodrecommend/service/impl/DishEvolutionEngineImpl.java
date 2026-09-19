@@ -54,6 +54,9 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
 
             if (review == null) {
                 review = new DishReview();
+                if (reviewId != null) {
+                    review.setId(reviewId);
+                }
                 review.setSessionId(event.getSessionId());
                 review.setStoreId(event.getStoreId());
                 review.setTableId(event.getTableId());
@@ -66,23 +69,36 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
             }
 
             // Step 1: Agent-A1 降噪过滤与语义剥离
+            boolean hasExplicitTags = item.getTags() != null && !item.getTags().isEmpty();
             AgentA1ReviewFilter.FilterResult filterResult = agentA1.filter(item.getContent());
-            review.setAuditStatus(filterResult.isSpam() ? "REJECTED" : "APPROVED");
-            review.setFeedbackType(filterResult.getFeedbackType());
-            review.setFilteredReason(filterResult.getFilterReason());
-            review.setCleanedContent(filterResult.getCleanedCulinaryText());
+
+            if (hasExplicitTags && filterResult.isSpam() && "CONTENT_TOO_SHORT".equals(filterResult.getFilterReason())) {
+                review.setAuditStatus("APPROVED");
+                review.setFeedbackType("CULINARY");
+                review.setFilteredReason(null);
+                review.setCleanedContent(item.getContent() != null ? item.getContent() : "");
+            } else {
+                review.setAuditStatus(filterResult.isSpam() ? "REJECTED" : "APPROVED");
+                review.setFeedbackType(filterResult.getFeedbackType());
+                review.setFilteredReason(filterResult.getFilterReason());
+                review.setCleanedContent(filterResult.getCleanedCulinaryText());
+            }
             review.setUpdateTime(LocalDateTime.now());
             dishReviewMapper.updateById(review);
 
-            if (filterResult.isSpam() || !filterResult.isHasCulinaryFeedback()) {
+            if ("REJECTED".equals(review.getAuditStatus()) || (!filterResult.isHasCulinaryFeedback() && !hasExplicitTags)) {
                 log.info("[DishEvolutionEngine] Review id={} filtered: isSpam={}, reason={}",
                         review.getId(), filterResult.isSpam(), filterResult.getFilterReason());
                 continue;
             }
 
             // Step 2: Agent-A2 语义标签规范化
+            String textToNormalize = filterResult.getCleanedCulinaryText();
+            if ((textToNormalize == null || textToNormalize.isBlank()) && item.getContent() != null) {
+                textToNormalize = item.getContent();
+            }
             List<AgentA2TagNormalizer.NormalizedTag> tags = agentA2.normalize(
-                    item.getDishId(), filterResult.getCleanedCulinaryText(), item.getRating());
+                    item.getDishId(), textToNormalize, item.getRating());
 
             for (AgentA2TagNormalizer.NormalizedTag nt : tags) {
                 DishReviewTag drt = new DishReviewTag();
@@ -96,6 +112,30 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
                 drt.setSnippet(nt.getSnippet());
                 drt.setCreateTime(LocalDateTime.now());
                 dishReviewTagMapper.insert(drt);
+            }
+
+            // 若事件载荷包含顾客显式勾选标签，补充写入未在文本中识别出的标签
+            if (hasExplicitTags && review.getId() != null) {
+                for (com.example.foodrecommend.dto.DishReviewTagDTO tagDTO : item.getTags()) {
+                    if (tagDTO == null || tagDTO.getTagName() == null || tagDTO.getTagName().isBlank()) {
+                        continue;
+                    }
+                    String tagName = tagDTO.getTagName().trim();
+                    boolean alreadyExists = tags != null && tags.stream().anyMatch(t -> t.getTagName().equals(tagName));
+                    if (!alreadyExists) {
+                        DishReviewTag drt = new DishReviewTag();
+                        drt.setReviewId(review.getId());
+                        drt.setDishId(item.getDishId());
+                        drt.setTagId(tagDTO.getTagId() != null ? tagDTO.getTagId() : 0L);
+                        drt.setTagName(tagName);
+                        drt.setCategory(tagDTO.getCategory() != null ? tagDTO.getCategory() : "FLAVOR");
+                        drt.setPolarity(tagDTO.getPolarity() != null ? tagDTO.getPolarity() : 1);
+                        drt.setConfidence(java.math.BigDecimal.valueOf(1.000));
+                        drt.setSnippet("顾客评价勾选");
+                        drt.setCreateTime(LocalDateTime.now());
+                        dishReviewTagMapper.insert(drt);
+                    }
+                }
             }
 
             affectedDishIds.add(item.getDishId());

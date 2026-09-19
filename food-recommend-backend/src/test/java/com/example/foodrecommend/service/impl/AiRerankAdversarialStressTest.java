@@ -531,7 +531,9 @@ public class AiRerankAdversarialStressTest {
         session.setId(sessionId);
         session.setStoreId(10L);
         session.setTableId(20L);
+        session.setPartySize(2);
         session.setStatus("ACTIVE");
+
         session.setAccumulatedTagsJson("{}");
         when(diningSessionMapper.selectById(sessionId)).thenReturn(session);
 

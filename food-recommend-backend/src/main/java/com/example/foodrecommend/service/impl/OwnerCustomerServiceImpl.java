@@ -1,0 +1,434 @@
+package com.example.foodrecommend.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.example.foodrecommend.dto.*;
+import com.example.foodrecommend.entity.*;
+import com.example.foodrecommend.mapper.*;
+import com.example.foodrecommend.security.PrivacyCryptoService;
+import com.example.foodrecommend.service.CustomerReviewService;
+import com.example.foodrecommend.service.OwnerCustomerService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OwnerCustomerServiceImpl implements OwnerCustomerService {
+
+    private final UserMapper userMapper;
+    private final WaiterNotificationEventMapper eventMapper;
+    private final DishReviewMapper dishReviewMapper;
+    private final DishReviewTagMapper dishReviewTagMapper;
+    private final DishAnomalyLogMapper dishAnomalyLogMapper;
+    private final DishMapper dishMapper;
+    private final PrivacyCryptoService privacyCryptoService;
+    private final CustomerReviewService customerReviewService;
+    private final ObjectMapper objectMapper;
+
+    private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    @Override
+    public List<OwnerCustomerVO> listCustomers(String keyword, Long storeId) {
+        // 1. 查询所有顾客系统用户
+        LambdaQueryWrapper<User> userWrapper = new LambdaQueryWrapper<User>()
+                .eq(User::getRole, "CUSTOMER")
+                .orderByDesc(User::getCreateTime);
+
+        List<User> userList = userMapper.selectList(userWrapper);
+        if (userList == null) userList = new ArrayList<>();
+
+        // 2. 预加载所有点单事件
+        LambdaQueryWrapper<WaiterNotificationEvent> eventWrapper = new LambdaQueryWrapper<WaiterNotificationEvent>()
+                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER");
+        if (storeId != null) {
+            eventWrapper.eq(WaiterNotificationEvent::getStoreId, storeId);
+        }
+        eventWrapper.orderByDesc(WaiterNotificationEvent::getId).last("LIMIT 1000");
+        List<WaiterNotificationEvent> allEvents = eventMapper.selectList(eventWrapper);
+        if (allEvents == null) allEvents = new ArrayList<>();
+
+        // 3. 将订单按 openid 归类
+        Map<String, List<WaiterRecommendationEventDTO>> ordersByOpenid = new HashMap<>();
+        Map<String, List<WaiterNotificationEvent>> rawEventsByOpenid = new HashMap<>();
+
+        for (WaiterNotificationEvent ev : allEvents) {
+            if (ev.getPayloadJson() == null) continue;
+            try {
+                WaiterRecommendationEventDTO payload = objectMapper.readValue(ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                String openid = payload.getOpenid();
+                if (openid != null && !openid.isBlank()) {
+                    ordersByOpenid.computeIfAbsent(openid, k -> new ArrayList<>()).add(payload);
+                    rawEventsByOpenid.computeIfAbsent(openid, k -> new ArrayList<>()).add(ev);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // 4. 汇总组装客户列表（去重 openid）
+        Map<String, OwnerCustomerVO> customerMap = new LinkedHashMap<>();
+
+        for (User u : userList) {
+            String openid = u.getOpenid();
+            if (openid == null || openid.isBlank()) continue;
+
+            String realName = privacyCryptoService != null ? privacyCryptoService.decryptNullable(u.getRealName()) : u.getRealName();
+            String phone = privacyCryptoService != null ? privacyCryptoService.decryptNullable(u.getPhone()) : u.getPhone();
+
+            OwnerCustomerVO vo = OwnerCustomerVO.builder()
+                    .id(u.getId())
+                    .openid(openid)
+                    .username(u.getUsername())
+                    .nickname(realName != null ? realName : "微信顾客")
+                    .phone(phone != null ? phone : "")
+                    .createTime(u.getCreateTime() != null ? u.getCreateTime().format(FMT) : "")
+                    .orderCount(0)
+                    .totalSpend(BigDecimal.ZERO)
+                    .build();
+
+            customerMap.put(openid, vo);
+        }
+
+        // 也涵盖有落单记录但暂未落入 sys_user 的顾客
+        for (String openid : ordersByOpenid.keySet()) {
+            if (!customerMap.containsKey(openid)) {
+                customerMap.put(openid, OwnerCustomerVO.builder()
+                        .openid(openid)
+                        .username("wx_" + (openid.length() > 8 ? openid.substring(openid.length() - 8) : openid))
+                        .nickname("微信顾客")
+                        .phone("")
+                        .orderCount(0)
+                        .totalSpend(BigDecimal.ZERO)
+                        .build());
+            }
+        }
+
+        // 5. 聚合消费指标与最近就餐信息
+        for (Map.Entry<String, OwnerCustomerVO> entry : customerMap.entrySet()) {
+            String openid = entry.getKey();
+            OwnerCustomerVO vo = entry.getValue();
+
+            List<WaiterRecommendationEventDTO> orders = ordersByOpenid.getOrDefault(openid, Collections.emptyList());
+            List<WaiterNotificationEvent> rawEvs = rawEventsByOpenid.getOrDefault(openid, Collections.emptyList());
+
+            vo.setOrderCount(orders.size());
+            BigDecimal total = BigDecimal.ZERO;
+            for (WaiterRecommendationEventDTO o : orders) {
+                if (!"CANCELLED".equalsIgnoreCase(o.getStatus()) && o.getTotalAmount() != null) {
+                    total = total.add(o.getTotalAmount());
+                }
+            }
+            vo.setTotalSpend(total);
+
+            if (!orders.isEmpty()) {
+                WaiterRecommendationEventDTO latest = orders.get(0);
+                vo.setLastTableNumber(latest.getTableNumber());
+                if (latest.getCreateTime() != null && !latest.getCreateTime().isBlank()) {
+                    vo.setLastVisitTime(latest.getCreateTime());
+                } else if (!rawEvs.isEmpty() && rawEvs.get(0).getCreateTime() != null) {
+                    vo.setLastVisitTime(rawEvs.get(0).getCreateTime().format(FMT));
+                }
+            }
+        }
+
+        // 6. 关键词过滤 (支持 openid, 昵称, 手机号, 用户名)
+        List<OwnerCustomerVO> result = new ArrayList<>(customerMap.values());
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            result = result.stream().filter(c ->
+                    (c.getOpenid() != null && c.getOpenid().toLowerCase().contains(kw)) ||
+                    (c.getNickname() != null && c.getNickname().toLowerCase().contains(kw)) ||
+                    (c.getPhone() != null && c.getPhone().contains(kw)) ||
+                    (c.getUsername() != null && c.getUsername().toLowerCase().contains(kw))
+            ).collect(Collectors.toList());
+        }
+
+        // 排序：有消费记录的优先按最近到店时间倒序
+        result.sort((a, b) -> {
+            String t1 = a.getLastVisitTime() != null ? a.getLastVisitTime() : (a.getCreateTime() != null ? a.getCreateTime() : "");
+            String t2 = b.getLastVisitTime() != null ? b.getLastVisitTime() : (b.getCreateTime() != null ? b.getCreateTime() : "");
+            return t2.compareTo(t1);
+        });
+
+        return result;
+    }
+
+    @Override
+    public List<OwnerOrderTraceVO> getCustomerOrders(String openid, Long storeId) {
+        if (openid == null || openid.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        return traceOrders(null, null, null, openid.trim(), null, storeId);
+    }
+
+    @Override
+    public List<OwnerOrderTraceVO> traceOrders(Long orderId, String tableNumber, String sessionId, String openid, String status, Long storeId) {
+        LambdaQueryWrapper<WaiterNotificationEvent> wrapper = new LambdaQueryWrapper<WaiterNotificationEvent>()
+                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER");
+
+        if (orderId != null) {
+            wrapper.eq(WaiterNotificationEvent::getId, orderId);
+        }
+        if (sessionId != null && !sessionId.isBlank()) {
+            wrapper.eq(WaiterNotificationEvent::getSessionId, sessionId);
+        }
+        if (storeId != null) {
+            wrapper.eq(WaiterNotificationEvent::getStoreId, storeId);
+        }
+        wrapper.orderByDesc(WaiterNotificationEvent::getId).last("LIMIT 200");
+
+        List<WaiterNotificationEvent> events = eventMapper.selectList(wrapper);
+        if (events == null || events.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<OwnerOrderTraceVO> list = new ArrayList<>();
+
+        for (WaiterNotificationEvent ev : events) {
+            WaiterRecommendationEventDTO payload = null;
+            if (ev.getPayloadJson() != null) {
+                try {
+                    payload = objectMapper.readValue(ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                } catch (Exception ignored) {}
+            }
+
+            // 过滤 openid / tableNumber / status
+            if (openid != null && !openid.isBlank()) {
+                String evOpenid = payload != null ? payload.getOpenid() : null;
+                if (!openid.equals(evOpenid)) {
+                    continue;
+                }
+            }
+            if (tableNumber != null && !tableNumber.isBlank()) {
+                String evTable = payload != null ? payload.getTableNumber() : null;
+                if (evTable == null || !evTable.contains(tableNumber.trim())) {
+                    continue;
+                }
+            }
+            String currentStatus = payload != null && payload.getStatus() != null ? payload.getStatus() : ev.getStatus();
+            if (status != null && !status.isBlank()) {
+                if (!status.equalsIgnoreCase(currentStatus)) {
+                    continue;
+                }
+            }
+
+            // 获取菜品清单
+            List<CustomerOrderItemDTO> items = new ArrayList<>();
+            if (payload != null && payload.getItems() != null) {
+                items.addAll(payload.getItems());
+            }
+
+            // 追查该订单评价详情
+            CustomerOrderReviewDetailDTO reviewDetail = null;
+            Integer overallRating = null;
+            Integer serviceRating = null;
+            Boolean hasReviewed = false;
+            try {
+                reviewDetail = customerReviewService.getOrderReviewDetail(ev.getId(), ev.getSessionId(), payload != null ? payload.getOpenid() : null);
+                if (reviewDetail != null && Boolean.TRUE.equals(reviewDetail.getReviewed())) {
+                    hasReviewed = true;
+                    overallRating = reviewDetail.getOverallRating();
+                    serviceRating = reviewDetail.getServiceRating();
+                }
+            } catch (Exception ignored) {}
+
+            String timeStr = ev.getCreateTime() != null ? ev.getCreateTime().format(FMT) : "";
+            if (payload != null && payload.getCreateTime() != null && !payload.getCreateTime().isBlank()) {
+                timeStr = payload.getCreateTime();
+            }
+
+            OwnerOrderTraceVO vo = OwnerOrderTraceVO.builder()
+                    .orderId(ev.getId())
+                    .batchNumber(payload != null ? payload.getBatchNumber() : 1)
+                    .sessionId(ev.getSessionId() != null ? ev.getSessionId() : (payload != null ? payload.getSessionId() : ""))
+                    .storeId(ev.getStoreId() != null ? ev.getStoreId() : (payload != null ? payload.getStoreId() : 1L))
+                    .tableId(payload != null ? payload.getTableId() : null)
+                    .tableNumber(payload != null ? payload.getTableNumber() : "未定桌")
+                    .partySize(payload != null ? payload.getPartySize() : 1)
+                    .openid(payload != null ? payload.getOpenid() : "")
+                    .customerName("微信顾客")
+                    .customerPhone("")
+                    .status(currentStatus != null ? currentStatus : "PENDING")
+                    .totalAmount(payload != null && payload.getTotalAmount() != null ? payload.getTotalAmount() : BigDecimal.ZERO)
+                    .createTime(timeStr)
+                    .items(items)
+                    .hasReviewed(hasReviewed)
+                    .overallRating(overallRating)
+                    .serviceRating(serviceRating)
+                    .reviewDetail(reviewDetail)
+                    .build();
+
+            list.add(vo);
+        }
+
+        return list;
+    }
+
+    @Override
+    public DishQualityOverviewVO getQualityOverview(Long storeId) {
+        // 1. 查询全部已审核评价
+        LambdaQueryWrapper<DishReview> reviewWrapper = new LambdaQueryWrapper<DishReview>()
+                .eq(DishReview::getAuditStatus, "APPROVED")
+                .orderByDesc(DishReview::getId);
+        if (storeId != null) {
+            reviewWrapper.eq(DishReview::getStoreId, storeId);
+        }
+        reviewWrapper.last("LIMIT 1000");
+
+        List<DishReview> reviews = dishReviewMapper.selectList(reviewWrapper);
+        if (reviews == null) reviews = new ArrayList<>();
+
+        long totalReviews = reviews.size();
+        double avgRating = 0.0;
+        double goodRate = 0.0;
+
+        if (totalReviews > 0) {
+            double totalStars = reviews.stream().mapToInt(r -> r.getRating() != null ? r.getRating() : 5).sum();
+            avgRating = Math.round((totalStars / totalReviews) * 10.0) / 10.0;
+            long goodCount = reviews.stream().filter(r -> r.getRating() != null && r.getRating() >= 4).count();
+            goodRate = Math.round((goodCount * 1000.0) / totalReviews) / 10.0;
+        }
+
+        // 2. 预加载全部菜品映射
+        List<Dish> allDishes = dishMapper.selectList(null);
+        Map<Long, Dish> dishMap = allDishes != null
+                ? allDishes.stream().filter(d -> d.getId() != null).collect(Collectors.toMap(Dish::getId, d -> d, (a, b) -> a))
+                : Collections.emptyMap();
+
+        // 3. 预加载评价标签
+        List<DishReviewTag> allReviewTags = dishReviewTagMapper.selectList(null);
+        if (allReviewTags == null) allReviewTags = new ArrayList<>();
+        Map<Long, List<DishReviewTag>> tagsByDish = allReviewTags.stream()
+                .filter(t -> t.getDishId() != null)
+                .collect(Collectors.groupingBy(DishReviewTag::getDishId));
+
+        // 4. 按菜品聚合统计
+        Map<Long, List<DishReview>> reviewsByDish = reviews.stream()
+                .filter(r -> r.getDishId() != null)
+                .collect(Collectors.groupingBy(DishReview::getDishId));
+
+        List<DishQualityOverviewVO.DishQualityItemVO> qualityItems = new ArrayList<>();
+
+        for (Map.Entry<Long, List<DishReview>> entry : reviewsByDish.entrySet()) {
+            Long dishId = entry.getKey();
+            List<DishReview> dReviews = entry.getValue();
+            Dish dish = dishMap.get(dishId);
+            String dishName = dish != null ? dish.getName() : ("菜品#" + dishId);
+
+            long dCount = dReviews.size();
+            double dSum = dReviews.stream().mapToInt(r -> r.getRating() != null ? r.getRating() : 5).sum();
+            double dAvg = Math.round((dSum / dCount) * 10.0) / 10.0;
+            long dGood = dReviews.stream().filter(r -> r.getRating() != null && r.getRating() >= 4).count();
+            double dGoodRate = Math.round((dGood * 1000.0) / dCount) / 10.0;
+
+            // 提取该菜品的热门标签
+            List<DishReviewTag> dTags = tagsByDish.getOrDefault(dishId, Collections.emptyList());
+            List<String> topTags = dTags.stream()
+                    .collect(Collectors.groupingBy(DishReviewTag::getTagName, Collectors.counting()))
+                    .entrySet().stream()
+                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                    .limit(5)
+                    .map(Map.Entry::getKey)
+                    .toList();
+
+            qualityItems.add(DishQualityOverviewVO.DishQualityItemVO.builder()
+                    .dishId(dishId)
+                    .dishName(dishName)
+                    .averageRating(dAvg)
+                    .reviewCount(dCount)
+                    .goodRate(dGoodRate)
+                    .topTags(topTags)
+                    .build());
+        }
+
+        // 好评榜单 (好评率高 & 评分高)
+        List<DishQualityOverviewVO.DishQualityItemVO> topDishes = qualityItems.stream()
+                .sorted(Comparator.comparing(DishQualityOverviewVO.DishQualityItemVO::getAverageRating).reversed()
+                        .thenComparing(Comparator.comparing(DishQualityOverviewVO.DishQualityItemVO::getReviewCount).reversed()))
+                .limit(10)
+                .toList();
+
+        // 5. 预警列表（包含未解决的品质告警和低分菜品）
+        LambdaQueryWrapper<DishAnomalyLog> anomalyWrapper = new LambdaQueryWrapper<DishAnomalyLog>()
+                .eq(DishAnomalyLog::getStatus, "UNRESOLVED")
+                .orderByDesc(DishAnomalyLog::getId);
+        if (storeId != null) {
+            anomalyWrapper.eq(DishAnomalyLog::getStoreId, storeId);
+        }
+        List<DishAnomalyLog> anomalyLogs = dishAnomalyLogMapper.selectList(anomalyWrapper);
+        if (anomalyLogs == null) anomalyLogs = new ArrayList<>();
+
+        long unresolvedCount = anomalyLogs.size();
+
+        List<DishAnomalyVO> recentAnomalies = anomalyLogs.stream().map(a -> {
+            Dish d = dishMap.get(a.getDishId());
+            return DishAnomalyVO.builder()
+                    .id(a.getId())
+                    .storeId(a.getStoreId())
+                    .dishId(a.getDishId())
+                    .dishName(d != null ? d.getName() : "菜品#" + a.getDishId())
+                    .anomalyType(a.getAnomalyType())
+                    .severity(a.getSeverity())
+                    .metricName(a.getMetricName())
+                    .metricValue(a.getMetricValue() != null ? a.getMetricValue().doubleValue() : null)
+                    .thresholdValue(a.getThresholdValue() != null ? a.getThresholdValue().doubleValue() : null)
+                    .triggerReason(a.getTriggerReason())
+                    .chefRecommendation(a.getChefRecommendation())
+                    .status(a.getStatus() != null ? a.getStatus() : "UNRESOLVED")
+                    .createTime(a.getCreateTime())
+                    .resolveTime(a.getResolveTime())
+                    .build();
+        }).limit(10).toList();
+
+        // 预警菜品列表
+        Set<Long> anomalyDishIds = anomalyLogs.stream().map(DishAnomalyLog::getDishId).collect(Collectors.toSet());
+        List<DishQualityOverviewVO.DishQualityItemVO> warningDishes = qualityItems.stream()
+                .filter(item -> item.getAverageRating() < 4.0 || anomalyDishIds.contains(item.getDishId()))
+                .sorted(Comparator.comparing(DishQualityOverviewVO.DishQualityItemVO::getAverageRating))
+                .limit(10)
+                .toList();
+
+        // 6. 最新评价流水
+        List<DishQualityOverviewVO.DishRecentReviewVO> recentReviews = new ArrayList<>();
+        int reviewLimit = 0;
+        for (DishReview r : reviews) {
+            if (reviewLimit++ >= 20) break;
+            Dish d = dishMap.get(r.getDishId());
+            Long rid = r.getId();
+            List<String> tagNames = new ArrayList<>();
+            if (rid != null) {
+                for (DishReviewTag t : allReviewTags) {
+                    if (rid.equals(t.getReviewId()) && t.getTagName() != null) {
+                        tagNames.add(t.getTagName());
+                    }
+                }
+            }
+            recentReviews.add(DishQualityOverviewVO.DishRecentReviewVO.builder()
+                    .reviewId(r.getId())
+                    .orderId(r.getOrderId())
+                    .dishId(r.getDishId())
+                    .dishName(d != null ? d.getName() : "菜品#" + r.getDishId())
+                    .rating(r.getRating())
+                    .content(r.getContent())
+                    .tags(tagNames)
+                    .createTime(r.getCreateTime() != null ? r.getCreateTime().format(FMT) : "")
+                    .build());
+        }
+
+        return DishQualityOverviewVO.builder()
+                .totalReviews(totalReviews)
+                .averageRating(avgRating)
+                .positiveRate(goodRate)
+                .unresolvedAnomalyCount(unresolvedCount)
+                .topDishes(topDishes)
+                .warningDishes(warningDishes)
+                .recentAnomalies(recentAnomalies)
+                .recentReviews(recentReviews)
+                .build();
+    }
+}

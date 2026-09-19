@@ -23,6 +23,14 @@ public class CustomerOrderSubmitRequest {
     @NotBlank(message = "openid 不能为空")
     private String openid;
 
+    /** 桌台 ID（可选，若未传则继承当前会话绑定桌台） */
+    private Long tableId;
+
+    /** 就餐人数（可选，1-10人，若未传则继承当前会话就餐人数） */
+    @Min(value = 1, message = "就餐人数至少为 1 人")
+    @Max(value = 10, message = "就餐人数最多为 10 人")
+    private Integer partySize;
+
     @NotEmpty(message = "请先勾选要采纳的菜品")
     @Size(max = 20, message = "一次最多提交 20 道菜")
     @Valid

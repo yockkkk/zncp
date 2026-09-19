@@ -1,8 +1,8 @@
 <view class="login-container">
   <view class="logo-area">
     <text class="logo-emoji">🍲</text>
-    <view class="app-title">智味 AI 智能配餐系统</view>
-    <view class="app-subtitle">服务员工作站</view>
+    <view class="app-title">智味 AI 智能餐饮系统</view>
+    <view class="app-subtitle">扫码点餐 · AI 智能配餐 · 极速出餐</view>
   </view>
 
   <view class="login-card glass-card">
@@ -15,7 +15,7 @@
     <view class="form-panel" wx:if="{{loginType === 'customer'}}">
       <view class="wx-tips">
         <text class="tips-icon">🟢</text>
-        <text class="tips-text">顾客免输账号密码，使用微信一键快捷授权即可入座点餐、体验 AI 智能配餐与管家呼叫。</text>
+        <text class="tips-text">微信一键快捷登录，立享 AI 智能个性化配餐与自助选菜点单服务。</text>
       </view>
       
       <button class="btn-wx-login" bindtap="handleCustomerWxLogin" loading="{{loading}}">

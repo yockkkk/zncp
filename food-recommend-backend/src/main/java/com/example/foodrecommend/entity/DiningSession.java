@@ -13,10 +13,16 @@ public class DiningSession {
     private String id;
     private Long storeId;
     private Long tableId;
+    private Integer partySize;
     private String status;
     private String accumulatedTagsJson;
     private Integer isRecommendationReady;
     private Long recommendationRecordId;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+
+    /** 临时透传下单顾客 openid，不入库 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String openid;
 }
+

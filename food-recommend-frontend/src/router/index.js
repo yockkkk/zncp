@@ -74,6 +74,18 @@ const routes = [
         name: 'owner-tables',
         component: () => import('../views/TableManageView.vue'),
         meta: { title: '桌台与桌码', role: 'OWNER' }
+      },
+      {
+        path: 'customers',
+        name: 'owner-customers',
+        component: () => import('../views/OwnerCustomerView.vue'),
+        meta: { title: '顾客与消费溯源', role: 'OWNER' }
+      },
+      {
+        path: 'quality',
+        name: 'owner-quality',
+        component: () => import('../views/OwnerQualityView.vue'),
+        meta: { title: '菜品品质看板', role: 'OWNER' }
       }
     ]
   },

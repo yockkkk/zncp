@@ -17,6 +17,12 @@ public class WaiterOrderDTO {
     private Long tableId;
     private String tableNumber;
     private String sessionId;
+    /** 就餐人数 (1-10) */
+    private Integer partySize;
+    /** 下单顾客 OpenID */
+    private String openid;
+    /** 点单批次号 (1, 2, ...) */
+    private Integer batchNumber;
     private Long recordId;
     /** 菜品明细 */
     private List<CustomerOrderItemDTO> items;

@@ -34,4 +34,13 @@ public interface CustomerDiningService {
 
     /** 顾客自主点餐：获取全店菜品分类及列表 */
     java.util.List<com.example.foodrecommend.dto.DishCategoryGroupDTO> getStoreDishesGrouped(Long storeId, String category, String keyword);
+
+    /** 查询顾客历史点单记录列表 */
+    java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getOrderHistory(String openid, Long storeId);
+
+    /** 兼容别名方法 */
+    default java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getCustomerOrderHistory(String openid, Long storeId) {
+        return getOrderHistory(openid, storeId);
+    }
 }
+

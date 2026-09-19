@@ -1,5 +1,6 @@
 package com.example.foodrecommend.event;
 
+import com.example.foodrecommend.dto.DishReviewTagDTO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -24,6 +25,9 @@ public class ReviewSubmittedEvent implements Serializable {
     /** 评价批次追踪ID */
     private String batchId;
 
+    /** 关联订单ID */
+    private Long orderId;
+
     /** 就餐会话ID */
     private String sessionId;
 
@@ -35,6 +39,12 @@ public class ReviewSubmittedEvent implements Serializable {
 
     /** 顾客微信OpenID（可选） */
     private String openid;
+
+    /** 总体就餐评分 */
+    private Integer overallRating;
+
+    /** 服务评分 */
+    private Integer serviceRating;
 
     /** 提交时间 */
     private LocalDateTime submittedAt;
@@ -60,5 +70,8 @@ public class ReviewSubmittedEvent implements Serializable {
 
         /** 评价内容 */
         private String content;
+
+        /** 顾客勾选的标签列表（可选） */
+        private List<DishReviewTagDTO> tags;
     }
 }
