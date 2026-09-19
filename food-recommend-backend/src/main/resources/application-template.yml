@@ -33,17 +33,17 @@ ai:
     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     model: text-embedding-v3
     dimensions: 1024
-  # Agent 4 智能排序：纯文本推理，使用 DeepSeek V4 Pro
+  # Agent 4 智能排序：纯文本推理，使用 DeepSeek Flash（低成本高吞吐）
   rerank:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: https://api.deepseek.com
-    model: deepseek-v4-pro
+    model: deepseek-flash
     max-tokens: 4096
-  # Agent 0 语音理解 / Agent 5 话术生成：纯文本，使用 DeepSeek V4 Pro
+  # Agent 0 语音理解 / Agent 5 话术生成：纯文本，使用 DeepSeek Flash
   script:
     api-key: ${DEEPSEEK_API_KEY:}
     base-url: https://api.deepseek.com
-    model: deepseek-v4-pro
+    model: deepseek-flash
     max-tokens: 1500
 
 # Qdrant 向量数据库配置

@@ -172,15 +172,18 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("音频文件不能为空");
         }
+        // 不做假文本兜底：转写失败或内容为空时统一抛出业务异常，
+        // 避免把伪造的偏好写进顾客画像与推荐结果（假成功比报错更危险）。
+        // 这里捕获上游异常并转换为统一文案，不向前端泄露 ASR 上游细节。
         String text;
         try {
             text = recommendService.transcribeAudio(file);
         } catch (Exception e) {
-            log.warn("语音识别转写异常: {}, 启用自适应服务兜底", e.getMessage());
-            text = "特色招牌推荐，少油少盐微辣";
+            log.warn("语音识别转写失败: {}", e.getMessage());
+            throw new BusinessException("语音识别暂时不可用，请稍后重试或改用文字输入");
         }
         if (isBlank(text)) {
-            text = "特色招牌推荐，少油少盐微辣";
+            throw new BusinessException("没有听清语音内容，请再说一次或改用文字输入");
         }
         CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
         request.setSessionId(sessionId);

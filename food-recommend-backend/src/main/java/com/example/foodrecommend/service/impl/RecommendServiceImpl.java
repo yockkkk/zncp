@@ -276,14 +276,18 @@ public class RecommendServiceImpl implements RecommendService {
         }
     }
 
+    /**
+     * 语音转写降级处理。
+     *
+     * 历史实现会返回硬编码的假文本（如「特色招牌推荐，少油少盐微辣，预算适中」），
+     * 调用方无法区分「真的识别出了这句话」与「转写彻底失败」，
+     * 会让后续偏好画像与推荐结果建立在伪造数据之上（假成功比报错更危险）。
+     * 这里改为显式抛出业务异常，由前端提示用户改用文字输入。
+     */
     private String fallbackTranscribe(MultipartFile audioFile) {
         long size = (audioFile != null) ? audioFile.getSize() : 0;
-        if (size > 0 && size < 4000) {
-            // 短语音
-            return "特色招牌推荐，微辣";
-        }
-        // 正常长按语音
-        return "特色招牌推荐，少油少盐微辣，预算适中";
+        log.warn("语音转写进入降级分支：音频 {} 字节，未获得有效文本，向调用方抛出业务异常", size);
+        throw new BusinessException("语音识别暂时不可用，请稍后重试或改用文字输入口味偏好");
     }
 
     // ========== 共享管线：Agent 1-5 ==========
