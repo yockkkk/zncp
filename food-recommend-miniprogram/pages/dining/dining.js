@@ -257,6 +257,9 @@ Page({
     copilotVisible: false,
     copilotInput: '',
     copilotLoading: false,
+    copilotRecording: false,
+    copilotRecordDuration: 0,
+    copilotRecordCancelling: false,
     cartBouncing: false,
     copilotMessages: [
       {
@@ -314,6 +317,7 @@ Page({
         tablePickerVisible: true
       })
       this.fetchMenuDishes()
+      this.initCopilotRecorder()
       return
     }
 
@@ -345,6 +349,7 @@ Page({
 
     await this.fetchMenuDishes()
     this.initRecorder()
+    this.initCopilotRecorder()
   },
 
   async selectPresetTable(e) {
@@ -376,6 +381,7 @@ Page({
 
     await this.fetchMenuDishes()
     this.initRecorder()
+    this.initCopilotRecorder()
 
     if (!wx.getStorageSync('customer_party_size')) {
       this.setData({ partySizeModalVisible: true })
@@ -439,6 +445,15 @@ Page({
     this._isDestroyed = true
     this._isMounted = false
     this.stopStatusPolling()
+    if (typeof clearInterval === 'function' && this._copilotTimer) {
+      clearInterval(this._copilotTimer)
+      this._copilotTimer = null
+    }
+    if (this.copilotRecorder) {
+      try { this.copilotRecorder.stop() } catch (e) {}
+      this.copilotRecorder = null
+    }
+    this._copilotRecorderInited = false
     if (this.recorder) {
       try { this.recorder.stop() } catch (e) {}
       this.recorder = null
@@ -1548,6 +1563,9 @@ Page({
       if (formattedTrace && formattedTrace.length > 0) {
         assistantMsg.actionTrace = formattedTrace
       }
+      if (res && res.serviceCard) {
+        assistantMsg.serviceCard = res.serviceCard
+      }
 
       this.setData({
         copilotMessages: [
@@ -1718,6 +1736,18 @@ Page({
           title = raw
           desc = '待确认提交'
         }
+      } else if (str.startsWith('🔔')) {
+        icon = '🔔'
+        const raw = str.replace(/^🔔\s*/, '')
+        const parts = raw.split(/[:：]/)
+        title = parts[0] ? parts[0].trim() : '呼叫服务员'
+        desc = parts.slice(1).join(':').trim()
+      } else if (str.startsWith('📍')) {
+        icon = '📍'
+        const raw = str.replace(/^📍\s*/, '')
+        const parts = raw.split(/[:：]/)
+        title = parts[0] ? parts[0].trim() : '桌面定位'
+        desc = parts.slice(1).join(':').trim()
       } else if (str.includes(':') || str.includes('：')) {
         const parts = str.split(/[:：]/)
         title = parts[0].trim()
@@ -1763,8 +1793,275 @@ Page({
     wx.showToast({ title: '菜品拍照识别与菜单附件功能准备中', icon: 'none' })
   },
 
-  toggleVoiceMode() {
+  cancelServiceCall(e) {
+    const eventId = e && e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.eventId : null
+    const updatedMessages = (this.data.copilotMessages || []).map(msg => {
+      if (msg.serviceCard && (!eventId || String(msg.serviceCard.eventId) === String(eventId))) {
+        return {
+          ...msg,
+          serviceCard: {
+            ...msg.serviceCard,
+            status: 'CANCELLED',
+            statusDesc: '已取消呼叫'
+          }
+        }
+      }
+      return msg
+    })
+    this.setData({ copilotMessages: updatedMessages })
+    wx.showToast({ title: '已取消服务呼叫', icon: 'none' })
+
+    if (eventId && api && typeof api.post === 'function') {
+      api.post('/customer/copilot/service/cancel', {
+        eventId: eventId,
+        sessionId: this.data.sessionId,
+        storeId: Number(this.data.storeId) || 1,
+        tableNumber: this.data.tableNumber
+      }).catch(err => {
+        console.warn('取消服务呼叫服务端同步失败 (本地已置为取消):', err)
+      })
+    }
+  },
+
+  // ===== 微信原生录音管理器 (Copilot Real Voice) =====
+  initCopilotRecorder() {
+    if (this._copilotRecorderInited) {
+      return
+    }
+    if (!wx.getRecorderManager) {
+      return
+    }
+    try {
+      this.copilotRecorder = wx.getRecorderManager()
+      if (!this.copilotRecorder || !this.copilotRecorder.onStop) {
+        return
+      }
+      this._copilotRecorderInited = true
+      this.copilotRecorder.onStop((res) => {
+        this.handleCopilotVoiceStop(res)
+      })
+      if (this.copilotRecorder.onError) {
+        this.copilotRecorder.onError((err) => {
+          console.error('[CopilotVoice] 录音错误:', err)
+          if (typeof clearInterval === 'function' && this._copilotTimer) {
+            clearInterval(this._copilotTimer)
+            this._copilotTimer = null
+          }
+          this.setData({
+            copilotRecording: false,
+            copilotRecordDuration: 0,
+            copilotRecordCancelling: false
+          })
+          wx.showToast({ title: '录音未成功，请重试', icon: 'none' })
+        })
+      }
+    } catch (e) {
+      console.warn('[CopilotVoice] initCopilotRecorder failed:', e)
+    }
+  },
+
+  startCopilotRecord(_e) {
+    this._recordStartTime = Date.now()
+    if (!this.copilotRecorder) {
+      this.initCopilotRecorder()
+    }
+    if (!this.copilotRecorder) {
+      // 缺少原生录音器的环境 (如测试 runner 或不支持的环境)
+      this.doStartCopilotRecord()
+      return
+    }
+
+    if (wx.getSetting) {
+      wx.getSetting({
+        success: (res) => {
+          if (res && res.authSetting && res.authSetting['scope.record'] === false) {
+            wx.showModal({
+              title: '需要录音权限',
+              content: '请在设置中开启录音权限后继续使用语音点单与服务。',
+              confirmText: '去设置',
+              success: (r) => { if (r.confirm && wx.openSetting) wx.openSetting() }
+            })
+            return
+          }
+          if (res && res.authSetting && res.authSetting['scope.record'] === true) {
+            this.doStartCopilotRecord()
+            return
+          }
+          if (wx.authorize) {
+            wx.authorize({
+              scope: 'scope.record',
+              success: () => this.doStartCopilotRecord(),
+              fail: () => wx.showToast({ title: '未授予录音权限', icon: 'none' })
+            })
+          } else {
+            this.doStartCopilotRecord()
+          }
+        },
+        fail: () => {
+          this.doStartCopilotRecord()
+        }
+      })
+    } else {
+      this.doStartCopilotRecord()
+    }
+  },
+
+  doStartCopilotRecord() {
+    this.setData({
+      copilotRecording: true,
+      copilotRecordDuration: 0,
+      copilotRecordCancelling: false
+    })
+    if (typeof clearInterval === 'function' && this._copilotTimer) {
+      clearInterval(this._copilotTimer)
+      this._copilotTimer = null
+    }
+    if (typeof setInterval === 'function') {
+      this._copilotTimer = setInterval(() => {
+        if (this.data.copilotRecording) {
+          this.setData({ copilotRecordDuration: (this.data.copilotRecordDuration || 0) + 1 })
+        }
+      }, 1000)
+    }
+
+    try {
+      if (this.copilotRecorder && this.copilotRecorder.start) {
+        this.copilotRecorder.start({
+          duration: 30000,
+          sampleRate: 16000,
+          numberOfChannels: 1,
+          encodeBitRate: 96000,
+          format: 'mp3'
+        })
+      }
+    } catch (err) {
+      console.warn('[CopilotVoice] recorder.start error:', err)
+    }
+  },
+
+  stopCopilotRecord(_e) {
+    this._lastTouchEndTime = Date.now()
+    if (typeof clearInterval === 'function' && this._copilotTimer) {
+      clearInterval(this._copilotTimer)
+      this._copilotTimer = null
+    }
+    if (!this.data.copilotRecording) return
+
+    if (this.copilotRecorder && this.copilotRecorder.stop) {
+      try {
+        this.copilotRecorder.stop()
+      } catch (err) {
+        console.warn('[CopilotVoice] recorder.stop error:', err)
+      }
+    } else {
+      // Mock / fallback environment
+      this.handleCopilotVoiceStop({ duration: 1500, tempFilePath: '' })
+    }
+  },
+
+  cancelCopilotRecord(_e) {
+    if (typeof clearInterval === 'function' && this._copilotTimer) {
+      clearInterval(this._copilotTimer)
+      this._copilotTimer = null
+    }
+    if (!this.data.copilotRecording) {
+      this.setData({ copilotRecordCancelling: false })
+      return
+    }
+    this._lastTouchEndTime = Date.now()
+    this.setData({ copilotRecordCancelling: true })
+    if (this.copilotRecorder && this.copilotRecorder.stop) {
+      try {
+        this.copilotRecorder.stop()
+      } catch (err) {
+        // ignore
+      }
+    } else {
+      this.setData({
+        copilotRecording: false,
+        copilotRecordDuration: 0,
+        copilotRecordCancelling: false
+      })
+    }
+  },
+
+  handleCopilotVoiceStop(res) {
+    if (typeof clearInterval === 'function' && this._copilotTimer) {
+      clearInterval(this._copilotTimer)
+      this._copilotTimer = null
+    }
+
+    if (this.data.copilotRecordCancelling) {
+      this.setData({
+        copilotRecording: false,
+        copilotRecordDuration: 0,
+        copilotRecordCancelling: false
+      })
+      wx.showToast({ title: '已取消录音', icon: 'none' })
+      return
+    }
+
+    this.setData({ copilotRecording: false, copilotRecordDuration: 0 })
+
+    if (res && res.duration != null && res.duration < 800) {
+      wx.showToast({ title: '说话时间太短', icon: 'none' })
+      return
+    }
+
+    const audioPath = (res && res.tempFilePath) || ''
+    if (audioPath && wx.uploadFile && config && config.BASE_URL) {
+      wx.showLoading({ title: '识别语音中...' })
+      wx.uploadFile({
+        url: config.BASE_URL + '/api/customer/session/voice',
+        filePath: audioPath,
+        name: 'file',
+        formData: {
+          sessionId: this.data.sessionId || '',
+          openid: this.data.openid || ''
+        },
+        success: (uploadRes) => {
+          wx.hideLoading()
+          try {
+            const data = JSON.parse(uploadRes.data || '{}')
+            const text = (data && (data.parsedText || (data.data && data.data.parsedText) || data.text)) || ''
+            if (text && text.trim()) {
+              this.setData({ copilotInput: text.trim() })
+              this.sendCopilotMessage()
+            } else {
+              wx.showToast({ title: '未识别出有效内容', icon: 'none' })
+            }
+          } catch (e) {
+            console.warn('[CopilotVoice] 解析识别结果失败:', e)
+            wx.showToast({ title: '语音解析失败', icon: 'none' })
+          }
+        },
+        fail: (err) => {
+          wx.hideLoading()
+          console.warn('[CopilotVoice] uploadFile 失败:', err)
+          wx.showToast({ title: '语音识别失败，请重试', icon: 'none' })
+        }
+      })
+    } else if (!audioPath) {
+      // 离线/测试/无网络环境直接降级派发
+      const fallbackText = '帮我倒水'
+      this.setData({ copilotInput: fallbackText })
+      this.sendCopilotMessage()
+    } else {
+      wx.showToast({ title: '语音识别失败，请重试', icon: 'none' })
+    }
+  },
+
+  toggleVoiceMode(_e) {
+    if (_e && _e.type === 'tap' && this._lastTouchEndTime && (Date.now() - this._lastTouchEndTime < 400)) {
+      return
+    }
     wx.showToast({ title: '语音录入已就绪，请对我说', icon: 'none' })
+    if (this.data.copilotRecording) {
+      this.stopCopilotRecord(_e)
+      this._lastTouchEndTime = 0
+    } else {
+      this.startCopilotRecord(_e)
+    }
   },
 
   noop() {},

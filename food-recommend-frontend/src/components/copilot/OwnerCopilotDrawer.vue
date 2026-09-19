@@ -226,8 +226,29 @@
             </div>
           </div>
 
+          <!-- 语音倾听波形指示器 (仅在语音倾听中展示) -->
+          <div v-if="isListening" class="voice-listening-banner">
+            <div class="voice-wave-bars">
+              <span class="wave-bar bar-1" />
+              <span class="wave-bar bar-2" />
+              <span class="wave-bar bar-3" />
+              <span class="wave-bar bar-4" />
+              <span class="wave-bar bar-5" />
+            </div>
+            <span class="voice-listening-text">正在倾听经营决策诉求... 请说话</span>
+            <el-button
+              type="danger"
+              link
+              size="small"
+              class="cancel-voice-btn"
+              @click="stopSpeechRecognition"
+            >
+              取消
+            </el-button>
+          </div>
+
           <!-- 悬浮胶囊输入栏 -->
-          <div class="floating-capsule-input">
+          <div class="floating-capsule-input" :class="{ 'is-listening': isListening }">
             <div class="input-prefix-icon">
               <el-icon :size="18"><ChatDotRound /></el-icon>
             </div>
@@ -235,10 +256,29 @@
               v-model="inputPrompt"
               type="text"
               class="capsule-native-input"
-              placeholder="打字向 AI 提问，如：统计近两日高销量菜品..."
+              :placeholder="
+                isListening ? '正在倾听中，请说话...' : '打字向 AI 提问，或点击话筒语音输入...'
+              "
               :disabled="loading"
               @keydown.enter.prevent="sendMessage"
             />
+            <!-- 浏览器原生语音识别麦克风按钮 -->
+            <button
+              type="button"
+              class="capsule-mic-btn"
+              :class="{ 'is-listening': isListening }"
+              :disabled="loading"
+              :title="
+                isListening
+                  ? '点击停止语音输入'
+                  : speechSupported
+                    ? '语音输入经营决策指令'
+                    : '当前环境暂不支持语音识别'
+              "
+              @click="toggleSpeechRecognition"
+            >
+              <el-icon :size="16"><Microphone /></el-icon>
+            </button>
             <button
               class="capsule-send-btn"
               :class="{ active: inputPrompt.trim().length > 0 && !loading }"
@@ -256,8 +296,9 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, watch, nextTick, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElNotification } from 'element-plus'
 import {
   MagicStick,
   Cpu,
@@ -268,13 +309,23 @@ import {
   ArrowUp,
   Loading,
   ChatDotRound,
-  Delete
+  Delete,
+  Microphone
 } from '@element-plus/icons-vue'
 import { sendOwnerCopilotChat } from '../../api'
 
 const router = useRouter()
 const drawerVisible = ref(false)
 const loading = ref(false)
+const isListening = ref(false)
+let recognition = null
+
+const getSpeechRecognitionClass = () => {
+  if (typeof window === 'undefined') return null
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null
+}
+
+const speechSupported = ref(Boolean(getSpeechRecognitionClass()))
 const inputPrompt = ref('')
 const chatScrollRef = ref(null)
 
@@ -361,9 +412,123 @@ const getPercentWidth = (share, list) => {
   return Math.min(100, Math.max(15, Number(share) * 2.5))
 }
 
+const initSpeechRecognition = () => {
+  const SpeechRecognitionClass = getSpeechRecognitionClass()
+  if (!SpeechRecognitionClass) return null
+
+  const rec = new SpeechRecognitionClass()
+  rec.lang = 'zh-CN'
+  rec.continuous = false
+  rec.interimResults = false
+  rec.maxAlternatives = 1
+
+  rec.onstart = () => {
+    isListening.value = true
+    ElNotification({
+      title: '语音输入已启动',
+      message: '正在倾听，请说出经营决策指令（如：统计近两日高销量菜品）...',
+      type: 'info',
+      duration: 2500,
+      position: 'bottom-right'
+    })
+  }
+
+  rec.onresult = (event) => {
+    isListening.value = false
+    const results = event.results
+    if (results && results.length > 0 && results[0].length > 0) {
+      const transcript = results[0][0].transcript?.trim() || ''
+      if (transcript) {
+        inputPrompt.value = transcript
+        sendMessage()
+      }
+    }
+  }
+
+  rec.onerror = (event) => {
+    isListening.value = false
+    recognition = null
+    console.warn('[OwnerCopilot] Speech recognition error:', event.error)
+    if (event.error === 'no-speech') {
+      ElMessage.warning('未检测到语音输入，请靠近麦克风后重试。')
+    } else if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      ElMessage.error('麦克风权限被拒绝，请在浏览器地址栏允许麦克风访问权限。')
+    } else if (event.error === 'network') {
+      ElMessage.warning('语音识别网络连接超时，请直接打字提问。')
+    } else if (event.error === 'audio-capture') {
+      ElMessage.error('未找到可用麦克风硬件设备，请检查连接。')
+    } else if (event.error !== 'aborted') {
+      ElMessage.warning(`语音识别异常 (${event.error})，请重试或打字输入。`)
+    }
+  }
+
+  rec.onend = () => {
+    isListening.value = false
+    recognition = null
+  }
+
+  return rec
+}
+
+const startSpeechRecognition = () => {
+  if (loading.value) return
+
+  try {
+    if (recognition) {
+      try {
+        recognition.abort()
+      } catch (_e) {}
+      recognition = null
+    }
+
+    recognition = initSpeechRecognition()
+    if (recognition) {
+      recognition.start()
+    } else {
+      ElMessage.warning('无法初始化语音识别模块，请刷新后重试。')
+    }
+  } catch (err) {
+    console.error('[OwnerCopilot] Failed to start speech recognition:', err)
+    isListening.value = false
+    ElMessage.warning('启动语音识别失败，请检查浏览器权限。')
+  }
+}
+
+const stopSpeechRecognition = () => {
+  if (recognition) {
+    try {
+      recognition.stop()
+    } catch (_e) {}
+    recognition = null
+  }
+  isListening.value = false
+}
+
+const toggleSpeechRecognition = () => {
+  if (loading.value) return
+
+  if (!speechSupported.value) {
+    ElMessage.warning(
+      '当前浏览器暂不支持 Web Speech API 语音识别，建议使用 Chrome 或 Edge 浏览器访问。'
+    )
+    return
+  }
+
+  if (isListening.value) {
+    stopSpeechRecognition()
+    return
+  }
+
+  startSpeechRecognition()
+}
+
 const sendMessage = async () => {
   const query = inputPrompt.value.trim()
   if (!query || loading.value) return
+
+  if (isListening.value) {
+    stopSpeechRecognition()
+  }
 
   messages.value.push({
     role: 'user',
@@ -411,6 +576,21 @@ const handleDeepLink = (link) => {
     query: link.query || {}
   })
 }
+
+watch(drawerVisible, (visible) => {
+  if (!visible && isListening.value) {
+    stopSpeechRecognition()
+  }
+})
+
+onUnmounted(() => {
+  if (recognition) {
+    try {
+      recognition.abort()
+    } catch (_e) {}
+    recognition = null
+  }
+})
 </script>
 
 <style scoped>
@@ -1063,6 +1243,134 @@ const handleDeepLink = (link) => {
 
 .capsule-send-btn.active:hover {
   transform: scale(1.05);
+}
+
+/* 语音波形与倾听横幅 */
+.voice-listening-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  padding: 8px 14px;
+  margin-bottom: 2px;
+  animation: banner-fade-in 0.25s ease;
+}
+
+@keyframes banner-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.voice-wave-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+
+.wave-bar {
+  width: 3px;
+  background: #3b82f6;
+  border-radius: 2px;
+  animation: wave-pulse 1.2s ease-in-out infinite;
+}
+
+.bar-1 {
+  height: 6px;
+  animation-delay: 0.1s;
+}
+.bar-2 {
+  height: 12px;
+  animation-delay: 0.25s;
+}
+.bar-3 {
+  height: 16px;
+  animation-delay: 0.4s;
+}
+.bar-4 {
+  height: 10px;
+  animation-delay: 0.15s;
+}
+.bar-5 {
+  height: 8px;
+  animation-delay: 0.3s;
+}
+
+@keyframes wave-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.voice-listening-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: #1e40af;
+  flex: 1;
+  margin: 0 10px;
+}
+
+.cancel-voice-btn {
+  font-size: 12px;
+  padding: 0;
+}
+
+/* 麦克风按钮样式 */
+.capsule-mic-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+}
+
+.capsule-mic-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #1e293b;
+  transform: scale(1.05);
+}
+
+.capsule-mic-btn.is-listening {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff;
+  animation: mic-pulsing 1.5s infinite;
+}
+
+@keyframes mic-pulsing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+.floating-capsule-input.is-listening {
+  border-color: #ef4444;
+  background: #fff5f5;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
 }
 
 .loading-bubble {

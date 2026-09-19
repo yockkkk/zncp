@@ -1,10 +1,12 @@
 package com.example.foodrecommend.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 
 import java.util.List;
 
 @Data
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class WaiterRecommendationEventDTO {
     private String type;
     private Long storeId;
@@ -26,4 +28,12 @@ public class WaiterRecommendationEventDTO {
     private Integer totalQuantity;
     private java.math.BigDecimal totalAmount;
     private String createTime;
+    /** 服务类型 (例如 "倒水服务", "纸巾服务", "餐具服务", "打包服务", "呼叫服务员") */
+    private String serviceType;
+    /** 服务卡片图标 (例如 🚰, 🥢, 🧻, 🥡, 🔔) */
+    private String serviceIcon;
+    /** 门店自助温馨引导 */
+    private String selfServiceTip;
+    /** 提醒消息摘要 */
+    private String message;
 }

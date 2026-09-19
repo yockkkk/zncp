@@ -741,5 +741,237 @@ test('Copilot message has valid sessionId and prompts table selection if missing
   assert.equal(chatCall.data.sessionId, 'sess_auto_bound')
 })
 
+test('M1: Customer Copilot modern drawer backward compatibility, camera removal and service card interaction', async () => {
+  let toastMsg = ''
+  const wxOverrides = {
+    showToast(opts) { toastMsg = opts && opts.title }
+  }
+  const api = { async post() { return {} } }
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    copilotVisible: true,
+    copilotMessages: [
+      {
+        role: 'assistant',
+        content: '好的，已为您呼叫服务员提供倒水服务',
+        serviceCard: {
+          eventId: 'evt_water_001',
+          icon: '🚰',
+          title: '桌面专属服务',
+          status: 'PENDING',
+          statusDesc: '服务员已接单前往',
+          serviceType: '倒水服务',
+          selfServiceTip: '茶水自助区位于调料台右侧，可免费自取'
+        }
+      }
+    ]
+  })
+
+  // 1. Backward-compatibility: onCopilotAccessory callable and doesn't crash
+  page.onCopilotAccessory()
+  assert.match(toastMsg, /拍照识别/, 'onCopilotAccessory maintains backward compatibility toast')
+
+  // 2. Service card cancel interaction: cancelServiceCall sets serviceCard to CANCELLED
+  page.cancelServiceCall({ currentTarget: { dataset: { eventId: 'evt_water_001' } } })
+  assert.equal(toastMsg, '已取消服务呼叫')
+  assert.equal(page.data.copilotMessages[0].serviceCard.status, 'CANCELLED')
+  assert.equal(page.data.copilotMessages[0].serviceCard.statusDesc, '已取消呼叫')
+
+  // 3. toggleVoiceMode maintains voice prompt
+  page.toggleVoiceMode()
+  assert.match(toastMsg, /语音录入/, 'toggleVoiceMode shows voice ready toast')
+
+  // 4. Static verification: dining.wxml has removed fake camera icon and added service card template
+  const wxmlContent = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.equal(wxmlContent.includes('copilot-accessory-btn'), false, 'WXML must NOT contain copilot-accessory-btn')
+  assert.equal(wxmlContent.includes('📷'), false, 'WXML must NOT contain camera emoji')
+  assert.equal(wxmlContent.includes('copilot-service-card'), true, 'WXML must contain copilot-service-card template')
+
+  // 5. Static verification: dining.wxss uses light theme modern card specs
+  const wxssContent = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.equal(wxssContent.includes('background: #f8fafc;'), true, 'WXSS drawer body must be #f8fafc')
+  assert.equal(wxssContent.includes('.copilot-service-card'), true, 'WXSS must contain .copilot-service-card')
+  assert.equal(wxssContent.includes('border-top-left-radius: 40rpx;'), true, 'WXSS drawer must have 40rpx rounded top corners')
+})
+
+test('formatActionTrace supports 🔔 and 📍 step icons and parses correctly', () => {
+  const page = loadDiningPage({})
+  const traces = [
+    '🔍 识别需求: 倒水服务',
+    '🔔 呼叫服务员: 已向值班服务员广播待办',
+    '📍 桌面定位: A01号桌（等待服务员前往）'
+  ]
+  const formatted = page.formatActionTrace(traces)
+  assert.equal(formatted.length, 3)
+  assert.equal(formatted[0].icon, '🔍')
+  assert.equal(formatted[0].title, '识别需求')
+  assert.equal(formatted[0].desc, '倒水服务')
+
+  assert.equal(formatted[1].icon, '🔔')
+  assert.equal(formatted[1].title, '呼叫服务员')
+  assert.equal(formatted[1].desc, '已向值班服务员广播待办')
+
+  assert.equal(formatted[2].icon, '📍')
+  assert.equal(formatted[2].title, '桌面定位')
+  assert.equal(formatted[2].desc, 'A01号桌（等待服务员前往）')
+})
+
+test('sendMessageToCopilot attaches res.serviceCard and cancelServiceCall invokes backend cancel API', async () => {
+  const apiCalls = []
+  const api = {
+    async post(path, data) {
+      apiCalls.push({ path, data })
+      if (path === '/customer/copilot/chat') {
+        return {
+          reply: '收到！已通知值班服务员为您斟水~',
+          intent: 'SERVICE_ASSISTANCE',
+          actionTrace: [
+            '🔍 识别需求: 倒水服务',
+            '🔔 呼叫服务员: 已向值班服务员广播待办',
+            '📍 桌面定位: A01号桌（等待服务员前往）'
+          ],
+          serviceCard: {
+            eventId: 102,
+            icon: '🚰',
+            title: '桌面专属服务',
+            status: 'PENDING',
+            statusDesc: '服务员已接单前往',
+            serviceType: '倒水服务',
+            tableNumber: 'A01',
+            selfServiceTip: '茶水自助区位于调料台右侧，可免费自取'
+          }
+        }
+      }
+      if (path === '/customer/copilot/service/cancel') {
+        return {
+          eventId: data.eventId,
+          status: 'CANCELLED'
+        }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(api), {
+    copilotVisible: true,
+    copilotInput: '帮我倒水',
+    sessionId: 'sess_cancel_test',
+    tableNumber: 'A01',
+    storeId: 1,
+    copilotMessages: []
+  })
+
+  // 发送消息
+  await page.sendCopilotMessage()
+
+  // 验证 copilotMessages 包含 serviceCard
+  assert.equal(page.data.copilotMessages.length, 2)
+  const assistantMsg = page.data.copilotMessages[1]
+  assert.ok(assistantMsg.serviceCard, 'assistant message should contain serviceCard')
+  assert.equal(assistantMsg.serviceCard.eventId, 102)
+  assert.equal(assistantMsg.serviceCard.serviceType, '倒水服务')
+  assert.equal(assistantMsg.serviceCard.status, 'PENDING')
+  assert.equal(assistantMsg.actionTrace.length, 3)
+  assert.equal(assistantMsg.actionTrace[1].icon, '🔔')
+  assert.equal(assistantMsg.actionTrace[2].icon, '📍')
+
+  // 取消呼叫 (传递数字转字符串 eventId 兼容)
+  page.cancelServiceCall({ currentTarget: { dataset: { eventId: '102' } } })
+
+  // 验证乐观更新状态为 CANCELLED
+  assert.equal(page.data.copilotMessages[1].serviceCard.status, 'CANCELLED')
+  assert.equal(page.data.copilotMessages[1].serviceCard.statusDesc, '已取消呼叫')
+
+  // 验证调用了后端 /customer/copilot/service/cancel
+  const cancelCall = apiCalls.find(c => c.path === '/customer/copilot/service/cancel')
+  assert.ok(cancelCall, 'should have called /customer/copilot/service/cancel API')
+  assert.equal(cancelCall.data.eventId, '102')
+  assert.equal(cancelCall.data.sessionId, 'sess_cancel_test')
+})
+
+test('Customer Copilot real voice recording lifecycle, cancel, and auto-dispatch', async () => {
+  let recorderStarted = false
+  let recorderStopped = false
+  let recorderCallbacks = {}
+  let lastToast = ''
+
+  const mockRecorder = {
+    start(opts) { recorderStarted = true },
+    stop() {
+      recorderStopped = true
+      if (recorderCallbacks.onStop) {
+        recorderCallbacks.onStop({ duration: 2500, tempFilePath: 'tmp/audio123.mp3' })
+      }
+    },
+    onStop(cb) { recorderCallbacks.onStop = cb },
+    onError(cb) { recorderCallbacks.onError = cb }
+  }
+
+  const apiCalls = []
+  const mockApi = {
+    post: async (path, data) => {
+      apiCalls.push({ path, data })
+      return { reply: '收到语音指令：已为您倒水' }
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(mockApi), {
+    copilotVisible: true,
+    sessionId: 'sess_voice_test',
+    tableNumber: 'A01',
+    storeId: 1,
+    copilotMessages: []
+  })
+
+  // 1. 初始化自定义 Recorder
+  page.copilotRecorder = mockRecorder
+  mockRecorder.onStop((res) => page.handleCopilotVoiceStop(res))
+
+  // 2. 启动录音
+  page.startCopilotRecord()
+  assert.equal(page.data.copilotRecording, true, 'copilotRecording should be true')
+  assert.equal(page.data.copilotRecordDuration, 0, 'copilotRecordDuration initializes to 0')
+  assert.equal(recorderStarted, true, 'recorder.start should be invoked')
+
+  // 3. 取消录音测试
+  page.cancelCopilotRecord()
+  assert.equal(page.data.copilotRecording, false, 'copilotRecording should reset to false after cancel')
+  assert.equal(page.data.copilotRecordCancelling, false, 'copilotRecordCancelling should reset to false after cancel')
+
+  // 4. 说话时间过短测试
+  page.setData({ copilotRecording: true })
+  page.handleCopilotVoiceStop({ duration: 500, tempFilePath: 'tmp/short.mp3' })
+  assert.equal(page.data.copilotRecording, false, 'recording should reset')
+
+  // 5. 语音识别完成并自动触发 sendCopilotMessage
+  page.setData({ copilotRecording: true, sessionId: 'sess_voice_test' })
+  page.handleCopilotVoiceStop({ duration: 2000, tempFilePath: '' })
+  // 等待异步 sendCopilotMessage
+  await new Promise(r => setImmediate(r))
+  assert.equal(page.data.copilotRecording, false, 'recording should be false')
+  const voicePost = apiCalls.find(c => c.path === '/customer/copilot/chat')
+  assert.ok(voicePost, 'should automatically dispatch copilot chat message')
+
+  // 6. toggleVoiceMode 切换测试
+  page.setData({ copilotRecording: false })
+  page.toggleVoiceMode()
+  assert.equal(page.data.copilotRecording, true, 'toggleVoiceMode when idle starts recording')
+  page.toggleVoiceMode()
+  assert.equal(page.data.copilotRecording, false, 'toggleVoiceMode when recording stops recording')
+
+  // 7. WXML 静态检查：包含 .copilot-voice-hud 与 touch 事件
+  const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.ok(wxml.includes('copilot-voice-hud'), 'dining.wxml must contain copilot-voice-hud')
+  assert.ok(wxml.includes('catchtouchstart="startCopilotRecord"'), 'dining.wxml must bind catchtouchstart')
+  assert.ok(wxml.includes('catchtouchend="stopCopilotRecord"'), 'dining.wxml must bind catchtouchend')
+
+  // 8. WXSS 静态检查：包含 .copilot-voice-hud 与 soundWave 动画
+  const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.ok(wxss.includes('.copilot-voice-hud'), 'dining.wxss must contain .copilot-voice-hud')
+  assert.ok(wxss.includes('soundWave'), 'dining.wxss must contain soundWave animation')
+  assert.ok(wxss.includes('.copilot-voice-btn.recording'), 'dining.wxss must contain .copilot-voice-btn.recording')
+})
+
+
+
 
 

@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 // 公开接口
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/customer/**").permitAll()
+                .requestMatchers("/api/customer/**", "/api/customer/copilot/service/cancel").permitAll()
                 .requestMatchers("/ws/**", "/ws").permitAll()
                 // 静态资源
                 .requestMatchers("/uploads/**").permitAll()

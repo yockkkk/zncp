@@ -25,7 +25,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -70,7 +72,14 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
         }
 
         // 执行意图识别、两阶段行动卡片与后厨拦截防卫
-        return copilotEngine.analyze(request, availableDishes, activeOrders);
+        CustomerCopilotChatResponse response = copilotEngine.analyze(request, availableDishes, activeOrders);
+
+        // 若识别为店内服务需求并生成了 ServiceCardDTO，则持久化 WAITER_CALL 事件并实时广播服务员端
+        if (response != null && response.getServiceCard() != null) {
+            persistAndBroadcastServiceCall(request, response.getServiceCard());
+        }
+
+        return response;
     }
 
     @Override
@@ -187,5 +196,157 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
                 .message("退菜申请已送达服务员端工作台，服务员正为您处理并核对后厨制作进度，请稍候~")
                 .createTime(LocalDateTime.now().toString())
                 .build();
+    }
+
+    /**
+     * 持久化 WAITER_CALL 事件到 waiter_notification_event 表，并向服务员端广播 WebSocket 实时消息
+     */
+    private void persistAndBroadcastServiceCall(CustomerCopilotChatRequest request, ServiceCardDTO serviceCard) {
+        try {
+            Long storeId = request.getStoreId() != null ? request.getStoreId() : 1L;
+            String tableNumber = serviceCard.getTableNumber() != null ? serviceCard.getTableNumber()
+                    : (request.getTableNumber() != null ? request.getTableNumber() : "当前桌");
+
+            WaiterNotificationEvent event = new WaiterNotificationEvent();
+            event.setStoreId(storeId);
+            event.setEventType("WAITER_CALL");
+            event.setStatus("PENDING");
+            event.setSessionId(request.getSessionId());
+
+            WaiterRecommendationEventDTO eventDTO = new WaiterRecommendationEventDTO();
+            eventDTO.setType("WAITER_CALL");
+            eventDTO.setStoreId(storeId);
+            eventDTO.setTableId(request.getTableId());
+            eventDTO.setTableNumber(tableNumber);
+            eventDTO.setSessionId(request.getSessionId());
+            eventDTO.setStatus("PENDING");
+            eventDTO.setServiceType(serviceCard.getServiceType());
+            eventDTO.setServiceIcon(serviceCard.getIcon());
+            eventDTO.setSelfServiceTip(serviceCard.getSelfServiceTip());
+            eventDTO.setMessage("【" + tableNumber + "】顾客需要" + serviceCard.getServiceType());
+            eventDTO.setCreateTime(LocalDateTime.now().toString());
+
+            // 1. 初始持久化
+            event.setPayloadJson(objectMapper.writeValueAsString(eventDTO));
+            notificationEventMapper.insert(event);
+
+            // 2. 回填自增 ID 到卡片与 payload_json
+            serviceCard.setEventId(event.getId());
+            eventDTO.setOrderId(event.getId());
+            event.setPayloadJson(objectMapper.writeValueAsString(eventDTO));
+            notificationEventMapper.updateById(event);
+
+            // 3. 实时广播至服务员端工作台
+            try {
+                messagingTemplate.convertAndSend("/topic/store/" + storeId + "/waiters", eventDTO);
+                log.info("[CustomerCopilot] Broadcasted WAITER_CALL event #{} to /topic/store/{}/waiters: table={}, service={}",
+                        event.getId(), storeId, tableNumber, serviceCard.getServiceType());
+            } catch (Exception wsEx) {
+                log.warn("[CustomerCopilot] Direct WebSocket broadcast failed, outbox will dispatch: {}", wsEx.getMessage());
+            }
+        } catch (Exception e) {
+            log.error("[CustomerCopilot] Failed to persist WAITER_CALL event: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 取消店内服务呼叫：更新状态为 CANCELLED 并向服务员端广播取消通知
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> cancelServiceCall(Map<String, Object> params) {
+        if (params == null) {
+            throw new BusinessException("参数不能为空");
+        }
+
+        Object eventIdObj = params.get("eventId");
+        String sessionId = params.get("sessionId") != null ? String.valueOf(params.get("sessionId")) : null;
+        Long storeId = null;
+        if (params.get("storeId") != null) {
+            try {
+                storeId = Long.parseLong(String.valueOf(params.get("storeId")));
+            } catch (Exception ignored) {}
+        }
+        String tableNumber = params.get("tableNumber") != null ? String.valueOf(params.get("tableNumber")) : null;
+
+        Long eventId = null;
+        if (eventIdObj != null) {
+            String raw = String.valueOf(eventIdObj).trim().replaceAll("^(evt_call_|evt_)", "");
+            try {
+                eventId = Long.parseLong(raw);
+            } catch (NumberFormatException ignored) {}
+        }
+
+        WaiterNotificationEvent event = null;
+        if (eventId != null) {
+            event = notificationEventMapper.selectById(eventId);
+        }
+
+        // 若根据 ID 未找到，且提供了 sessionId，尝试查询该会话下最新的 PENDING WAITER_CALL 事件
+        if (event == null && sessionId != null && !sessionId.trim().isEmpty()) {
+            event = notificationEventMapper.selectOne(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<WaiterNotificationEvent>()
+                            .eq(WaiterNotificationEvent::getSessionId, sessionId)
+                            .eq(WaiterNotificationEvent::getEventType, "WAITER_CALL")
+                            .eq(WaiterNotificationEvent::getStatus, "PENDING")
+                            .orderByDesc(WaiterNotificationEvent::getId)
+                            .last("LIMIT 1")
+            );
+        }
+
+        if (event == null) {
+            log.warn("[CustomerCopilot] Service call event not found for eventId={}, sessionId={}. Returning idempotent cancel.", eventIdObj, sessionId);
+            Map<String, Object> result = new HashMap<>();
+            result.put("eventId", eventIdObj != null ? String.valueOf(eventIdObj) : "0");
+            result.put("status", "CANCELLED");
+            result.put("message", "服务呼叫已取消");
+            result.put("cancelTime", LocalDateTime.now().toString());
+            return result;
+        }
+
+        if (storeId == null) {
+            storeId = event.getStoreId() != null ? event.getStoreId() : 1L;
+        }
+
+        // 更新数据库状态为 CANCELLED
+        event.setStatus("CANCELLED");
+        try {
+            if (event.getPayloadJson() != null) {
+                WaiterRecommendationEventDTO dto = objectMapper.readValue(event.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                dto.setStatus("CANCELLED");
+                event.setPayloadJson(objectMapper.writeValueAsString(dto));
+                if (tableNumber == null) {
+                    tableNumber = dto.getTableNumber();
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[CustomerCopilot] Failed to update payloadJson status to CANCELLED: {}", e.getMessage());
+        }
+        notificationEventMapper.updateById(event);
+
+        // 广播取消事件 WAITER_CALL_CANCEL 给服务员端
+        try {
+            WaiterRecommendationEventDTO cancelNotice = new WaiterRecommendationEventDTO();
+            cancelNotice.setType("WAITER_CALL_CANCEL");
+            cancelNotice.setOrderId(event.getId());
+            cancelNotice.setStoreId(storeId);
+            cancelNotice.setSessionId(event.getSessionId());
+            cancelNotice.setStatus("CANCELLED");
+            cancelNotice.setTableNumber(tableNumber != null ? tableNumber : "当前桌");
+            cancelNotice.setMessage("【" + (tableNumber != null ? tableNumber : "餐桌") + "】顾客已取消服务呼叫");
+            cancelNotice.setCreateTime(LocalDateTime.now().toString());
+
+            messagingTemplate.convertAndSend("/topic/store/" + storeId + "/waiters", cancelNotice);
+            log.info("[CustomerCopilot] Broadcasted WAITER_CALL_CANCEL for event #{} to /topic/store/{}/waiters",
+                    event.getId(), storeId);
+        } catch (Exception wsEx) {
+            log.warn("[CustomerCopilot] Broadcast WAITER_CALL_CANCEL failed: {}", wsEx.getMessage());
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("eventId", String.valueOf(event.getId()));
+        result.put("status", "CANCELLED");
+        result.put("message", "服务呼叫已取消");
+        result.put("cancelTime", LocalDateTime.now().toString());
+        return result;
     }
 }

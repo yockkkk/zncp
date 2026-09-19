@@ -306,3 +306,76 @@ sequenceDiagram
      - **`[🔔 催单]`**：调用 `sendCopilotPreset` 发起加急催单，向后厨广播提醒；
      - **`[🛡️ 申请退单]`**：调用 `onBatchCardReturn`，向服务员端提交该批次未出餐菜品的退单审批。
 
+---
+
+## 7. 纯净浅色现代卡片体系与服务呼叫真链路闭环
+
+### 7.1 图二 1:1 纯净白现代卡片与伪功能剥离
+针对上一版本深暗主题，系统全面切换为对标设计图（图二）的**纯净白/浅灰色系卡片抽屉**：
+1. **轻量纯白独立卡片**：
+   - 信息卡片采用纯白 `#ffffff` 背景，搭配 `rgba(0, 0, 0, 0.04)` 微柔弥散阴影与 `1px solid #f1f5f9` 细腻边框；
+   - 抽屉背景采用 `#f8fafc` 浅灰极简底衬，顶部浅灰药丸拖拽手柄 (`#cbd5e1`)；
+   - 彻底移除了深黑色/暗夜色生硬风格，保证日间点餐光线下文字清晰度极高。
+2. **坚决剥离无用伪入口**：
+   - 彻底移除输入框左侧无实际落地业务场景的“拍照识别/相机 📷”图标，保持输入栏纯粹聚焦于文字与真实语音交互。
+
+### 7.2 “帮我倒水/加水/呼叫服务员”端到端真实闭环
+系统彻底杜绝大模型口头空泛答应，构建由后端真实持久化、WebSocket 实时广播到端侧可操作服务卡片的闭环：
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Customer as 顾客
+  participant MP as 小程序 (dining.js)
+  participant B1 as 顾客端 Copilot (Backend)
+  participant Outbox as 数据库 (waiter_notification_event)
+  participant WaiterWS as 服务员工作台 (WebSocket)
+
+  Customer->>MP: 发送 “帮我倒水”
+  MP->>B1: POST /api/customer/copilot/chat
+  Note over B1: 识别 SERVICE_ASSISTANCE<br/>持久化 WAITER_CALL 事件入 Outbox<br/>构建 ServiceCardDTO
+  B1->>Outbox: INSERT INTO waiter_notification_event (event_type='WAITER_CALL')
+  B1->>WaiterWS: STOMP 广播 /topic/store/{id}/waiters
+  WaiterWS-->>WaiterWS: 播放铃声提醒 + 弹出待办：“【A01桌】需要倒水”
+  B1-->>MP: actionTrace + serviceCard (包含事件ID与自助说明)
+  MP->>Customer: 渲染 🚰 桌面专属服务卡片<br/>（展示状态、调料台自取水指引、取消呼叫按钮）
+  
+  opt 顾客点击取消呼叫
+    Customer->>MP: 点击【取消呼叫】
+    MP->>B1: POST /api/customer/copilot/service/cancel
+    B1->>Outbox: UPDATE status='CANCELLED'
+    B1->>WaiterWS: STOMP 广播 WAITER_CALL_CANCEL
+    MP->>Customer: 卡片状态即刻更新为“已取消”，恢复常态
+  end
+```
+
+- **Action Trace 步骤指示**：
+  `[ "🔍 识别需求: 倒水服务", "🔔 呼叫服务员: 已向值班服务员广播待办", "📍 桌面定位: A01号桌（等待服务员前往）" ]`
+- **具身服务卡片 (`copilot-service-card`)**：
+  - 显示服务桌号（`#A01`）、需求项目（`倒水服务`）；
+  - 贴心展示自助提示（`💡 店内自助饮水区位于调料台右侧，温水/大麦茶可免费自取`）；
+  - 附带【取消呼叫】按钮，点击安全调用 `/api/customer/copilot/service/cancel`，前后端状态强一致。
+
+---
+
+## 8. 三端真实语音交互能力全量实装 (3-Terminal Real Voice)
+
+### 8.1 微信小程序端 (WeChat Native Recorder)
+1. **原生录音管理 (`wx.getRecorderManager`)**：
+   - 麦克风按钮支持长按/点击录音，状态机严格处理录音生命周期（`start`、`stop`、`error`、`cancel`）；
+   - 配备 400ms 触摸/点击防碰撞手势消抖机制，杜绝 `touchend` 与 `tap` 双触发。
+2. **纯白卡片式声波 HUD 动效**：
+   - 录音时弹出现代圆角录音悬浮条，配备绿点呼吸灯、动态计时器与 5 柱动态跳动音频波形（Waveform）；
+   - 手指滑开时即刻切换为“松开手指，取消录音”，提示色温和过渡。
+3. **语音识别与自动指令派发**：
+   - 录音完成（时长 >= 800ms）后，调用后端音频识别接口（或离线降级），解析为文字后自动送入 Copilot 执行闭环。
+
+### 8.2 Web 服务员端 (Waiter Copilot Web Speech API)
+- 在 `WaiterCopilotDrawer.vue` 抽屉输入栏中集成现代浏览器原生 `SpeechRecognition` / `webkitSpeechRecognition`；
+- 服务员点击话筒说话，即刻实时转写并填入输入框，自动触发查台、催单、退单审核指令，作业零敲击负担。
+
+### 8.3 Web 店主端 (Owner Copilot Web Speech API)
+- 在 `OwnerCopilotDrawer.vue` 经营抽屉中同样集成 Web Speech 原生语音识别引擎；
+- 每次启动时动态创建干净的语音识别实例并于结束时妥善注销，彻底消除浏览器 `InvalidStateError`；
+- 店主可通过口头语言快速发起：“看今天的净营收”、“有哪些菜品评分异常”，直接驱动 Generative UI 卡片呈现。
+

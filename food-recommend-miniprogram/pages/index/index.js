@@ -14,6 +14,7 @@ Page({
     allCount: 0,
     loading: false,
     latestAlertOrder: null,
+    latestServiceCall: null,
 
     // 餐桌就餐全景状态 (R4.1)
     tables: [],
@@ -225,7 +226,49 @@ Page({
         title: `📋 ${tableText} 推荐菜单已就绪`,
         icon: 'none'
       })
+      return
     }
+
+    if (event.type === 'WAITER_CALL') {
+      try {
+        if (wx.vibrateShort) wx.vibrateShort()
+      } catch (e) {}
+
+      const tableText = event.tableNumber ? `${event.tableNumber} 桌` : '餐桌'
+      const serviceName = event.serviceType || event.serviceName || event.message || '呼叫服务'
+      wx.showToast({
+        title: `🔔 【${tableText}】顾客需要${serviceName}`,
+        icon: 'none',
+        duration: 4000
+      })
+
+      this.setData({
+        latestServiceCall: event
+      })
+      return
+    }
+
+    if (event.type === 'WAITER_CALL_CANCEL') {
+      const tableText = event.tableNumber ? `${event.tableNumber} 桌` : '餐桌'
+      wx.showToast({
+        title: `【${tableText}】顾客已取消服务呼叫`,
+        icon: 'none',
+        duration: 3000
+      })
+
+      if (this.data.latestServiceCall && (!event.orderId || String(this.data.latestServiceCall.orderId) === String(event.orderId))) {
+        this.setData({
+          latestServiceCall: null
+        })
+      }
+      return
+    }
+  },
+
+  dismissServiceCall() {
+    this.setData({
+      latestServiceCall: null
+    })
   },
 
   async fetchOrders() {

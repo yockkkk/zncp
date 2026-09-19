@@ -654,6 +654,38 @@
                 </button>
               </view>
             </view>
+
+            <!-- 具身服务卡片 (Service Action Card: 倒水/加水/呼叫服务员，R2 闭环) -->
+            <view class="copilot-service-card" wx:if="{{item.serviceCard}}">
+              <view class="service-card-header">
+                <view class="service-card-title-row">
+                  <text class="service-card-icon">{{item.serviceCard.icon || '🚰'}}</text>
+                  <text class="service-card-title">{{item.serviceCard.title || '桌面专属服务'}}</text>
+                </view>
+                <text class="service-card-status {{item.serviceCard.status === 'CANCELLED' ? 'cancelled' : 'active'}}">
+                  {{item.serviceCard.statusDesc || '服务员已接单前往'}}
+                </text>
+              </view>
+              <view class="service-card-body">
+                <view class="service-detail-row">
+                  <text class="service-label">服务桌号：</text>
+                  <text class="service-val">#{{item.serviceCard.tableNumber || tableNumber}}</text>
+                </view>
+                <view class="service-detail-row">
+                  <text class="service-label">需求项目：</text>
+                  <text class="service-val highlight">{{item.serviceCard.serviceType || '倒水服务'}}</text>
+                </view>
+                <view class="service-tip-box" wx:if="{{item.serviceCard.selfServiceTip}}">
+                  <text class="service-tip-icon">💡</text>
+                  <text class="service-tip-text">{{item.serviceCard.selfServiceTip}}</text>
+                </view>
+              </view>
+              <view class="service-card-actions" wx:if="{{item.serviceCard.status !== 'CANCELLED'}}">
+                <button class="service-cancel-btn" bindtap="cancelServiceCall" data-event-id="{{item.serviceCard.eventId}}">
+                  取消呼叫
+                </button>
+              </view>
+            </view>
           </view>
         </view>
 
@@ -697,6 +729,28 @@
         <view id="copilot-bottom-anchor"></view>
       </scroll-view>
 
+      <!-- 语音录制动效 HUD 浮层 (仅在录音时激活) -->
+      <view class="copilot-voice-hud" wx:if="{{copilotRecording}}">
+        <view class="voice-hud-content">
+          <view class="voice-hud-status">
+            <text class="voice-hud-dot"></text>
+            <text class="voice-hud-title">{{copilotRecordCancelling ? '松开手指，取消录音' : '正在聆听中...'}}</text>
+            <text class="voice-hud-timer">{{copilotRecordDuration}}s</text>
+          </view>
+          <view class="voice-waveform {{copilotRecordCancelling ? 'cancelling' : ''}}">
+            <view class="wave-bar bar-1"></view>
+            <view class="wave-bar bar-2"></view>
+            <view class="wave-bar bar-3"></view>
+            <view class="wave-bar bar-4"></view>
+            <view class="wave-bar bar-5"></view>
+          </view>
+          <view class="voice-hud-tip">
+            <text wx:if="{{!copilotRecordCancelling}}">对我说“帮我倒水”、“加2份米饭并下单”</text>
+            <text wx:else class="cancel-text">松开立即取消</text>
+          </view>
+        </view>
+      </view>
+
       <!-- 底部横向滚动快捷胶囊芯片条 (Quick Chips Capsule Bar，置于输入框上方) -->
       <scroll-view class="copilot-chips-bar" scroll-x="true" enable-flex="true">
         <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="🔥 招牌推荐">
@@ -719,18 +773,24 @@
         </view>
       </scroll-view>
 
-      <!-- 底部现代化胶囊输入栏 -->
+      <!-- 底部现代化纯净白胶囊输入栏 (已彻底移除无用伪拍照入口) -->
       <view class="copilot-input-bar">
-        <view class="copilot-accessory-btn" bindtap="onCopilotAccessory">📷</view>
         <input
           class="copilot-text-input"
-          placeholder="打字或对我说 “加两份五花肉并下单”..."
+          placeholder-class="copilot-text-input-placeholder"
+          placeholder="打字或按住说“帮我倒水”、“加2份米饭”..."
           value="{{copilotInput}}"
           bindinput="onCopilotInput"
           confirm-type="send"
           bindconfirm="sendCopilotMessage"
         />
-        <view class="copilot-voice-btn" bindtap="toggleVoiceMode">🎙️</view>
+        <view
+          class="copilot-voice-btn {{copilotRecording ? 'recording' : ''}}"
+          bindtap="toggleVoiceMode"
+          catchtouchstart="startCopilotRecord"
+          catchtouchend="stopCopilotRecord"
+          catchtouchcancel="cancelCopilotRecord"
+        >🎙️</view>
         <button
           class="copilot-send-btn"
           loading="{{copilotLoading}}"

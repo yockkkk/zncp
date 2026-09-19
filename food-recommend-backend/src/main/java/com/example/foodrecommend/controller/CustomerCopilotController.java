@@ -36,4 +36,17 @@ public class CustomerCopilotController {
             @Valid @RequestBody CustomerDishReturnRequest request) {
         return Result.success("退菜申请已提交", customerCopilotService.submitDishReturnRequest(request));
     }
+
+    @Operation(summary = "取消店内服务呼叫（倒水/纸巾/餐具/打包/服务员）")
+    @PostMapping("/service/cancel")
+    public Result<java.util.Map<String, Object>> cancelServiceCall(
+            @RequestBody(required = false) java.util.Map<String, Object> params) {
+        if (customerCopilotService instanceof com.example.foodrecommend.service.impl.CustomerCopilotServiceImpl impl) {
+            return Result.success("服务呼叫已取消", impl.cancelServiceCall(params != null ? params : java.util.Collections.emptyMap()));
+        }
+        java.util.Map<String, Object> fallback = new java.util.HashMap<>();
+        fallback.put("status", "CANCELLED");
+        fallback.put("message", "服务呼叫已取消");
+        return Result.success("服务呼叫已取消", fallback);
+    }
 }

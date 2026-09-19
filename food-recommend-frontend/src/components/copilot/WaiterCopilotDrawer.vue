@@ -153,7 +153,7 @@
           </div>
 
           <!-- 悬浮胶囊输入栏 -->
-          <div class="floating-capsule-input">
+          <div class="floating-capsule-input" :class="{ 'is-listening': isListening }">
             <div class="input-prefix-icon">
               <el-icon :size="18"><ChatDotRound /></el-icon>
             </div>
@@ -161,15 +161,32 @@
               v-model="inputPrompt"
               type="text"
               class="capsule-native-input"
-              placeholder="输入服务指令，如：催一下3号桌、查看待出餐..."
+              :placeholder="
+                isListening
+                  ? '正在聆听服务指令，请清晰说话...'
+                  : '输入服务指令，如：催一下3号桌、查看待出餐...'
+              "
               :disabled="loading"
-              @keydown.enter.prevent="sendMessage"
+              @keydown.enter.prevent="() => sendMessage(false)"
             />
+            <!-- 语音输入话筒按钮 -->
             <button
+              type="button"
+              class="capsule-mic-btn"
+              :class="{ listening: isListening }"
+              :title="isListening ? '正在聆听中...点击停止' : '语音输入服务指令'"
+              :disabled="loading"
+              @click="toggleSpeechRecognition"
+            >
+              <el-icon :size="16"><Microphone /></el-icon>
+            </button>
+            <!-- 发送按钮 -->
+            <button
+              type="button"
               class="capsule-send-btn"
               :class="{ active: inputPrompt.trim().length > 0 && !loading }"
               :disabled="!inputPrompt.trim() || loading"
-              @click="sendMessage"
+              @click="() => sendMessage(false)"
             >
               <el-icon v-if="!loading" :size="16"><Position /></el-icon>
               <el-icon v-else :size="16" class="is-loading"><Loading /></el-icon>
@@ -182,9 +199,18 @@
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, Clock, Position, Loading, ChatDotRound, Delete } from '@element-plus/icons-vue'
+import {
+  Bell,
+  Clock,
+  Position,
+  Loading,
+  ChatDotRound,
+  Delete,
+  Microphone
+} from '@element-plus/icons-vue'
+import { ElNotification, ElMessage } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import { sendWaiterCopilotCommand } from '../../api'
 
@@ -193,6 +219,8 @@ const auth = useAuthStore()
 
 const drawerVisible = ref(false)
 const loading = ref(false)
+const isListening = ref(false)
+let recognitionInstance = null
 const inputPrompt = ref('')
 const chatScrollRef = ref(null)
 
@@ -268,9 +296,104 @@ const scrollToBottom = () => {
   })
 }
 
-const sendMessage = async () => {
+const getSpeechRecognitionClass = () => {
+  if (typeof window === 'undefined') return null
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null
+}
+
+const startSpeechRecognition = (SpeechRecognitionClass) => {
+  try {
+    if (recognitionInstance) {
+      try {
+        recognitionInstance.abort()
+      } catch (_e) {}
+      recognitionInstance = null
+    }
+
+    const recognition = new SpeechRecognitionClass()
+    recognition.lang = 'zh-CN'
+    recognition.continuous = false
+    recognition.interimResults = false
+    recognition.maxAlternatives = 1
+
+    recognition.onstart = () => {
+      isListening.value = true
+    }
+
+    recognition.onresult = (event) => {
+      const results = event.results
+      if (results && results.length > 0 && results[0].length > 0) {
+        const transcript = results[0][0].transcript?.trim()
+        if (transcript) {
+          inputPrompt.value = transcript
+          // 语音识别完成，自动提交服务指令 (voiceMode=true)
+          sendMessage(true)
+        }
+      }
+    }
+
+    recognition.onerror = (event) => {
+      isListening.value = false
+      const err = event.error
+      if (err === 'no-speech') {
+        ElMessage.info('未检测到语音输入，请靠近麦克风重试')
+      } else if (err === 'not-allowed' || err === 'service-not-allowed') {
+        ElMessage.warning('麦克风权限未开启，请在浏览器地址栏允许使用麦克风')
+      } else if (err === 'network') {
+        ElMessage.error('语音识别服务连接异常，请重试')
+      } else if (err === 'aborted') {
+        // 用户主动停止，忽略
+      } else {
+        ElMessage.warning(`语音识别提示: ${err || '识别未成功'}`)
+      }
+    }
+
+    recognition.onend = () => {
+      isListening.value = false
+    }
+
+    recognitionInstance = recognition
+    recognition.start()
+  } catch (err) {
+    isListening.value = false
+    console.warn('[WaiterCopilot] Start recognition failed:', err)
+    ElMessage.error('启动语音识别失败：' + (err.message || '系统错误'))
+  }
+}
+
+const stopSpeechRecognition = () => {
+  if (recognitionInstance) {
+    try {
+      recognitionInstance.stop()
+    } catch (_e) {}
+  }
+  isListening.value = false
+}
+
+const toggleSpeechRecognition = () => {
+  if (loading.value) return
+
+  if (isListening.value) {
+    stopSpeechRecognition()
+    return
+  }
+
+  const SpeechRecognitionClass = getSpeechRecognitionClass()
+  if (!SpeechRecognitionClass) {
+    ElMessage.warning('当前浏览器暂不支持语音识别功能，建议使用 Chrome 或 Edge 浏览器')
+    return
+  }
+
+  startSpeechRecognition(SpeechRecognitionClass)
+}
+
+const sendMessage = async (isVoice = false) => {
   const query = inputPrompt.value.trim()
   if (!query || loading.value) return
+
+  if (isListening.value) {
+    stopSpeechRecognition()
+  }
 
   messages.value.push({
     role: 'user',
@@ -286,7 +409,7 @@ const sendMessage = async () => {
       waiterId: auth.user?.id || 1,
       command: query,
       commandText: query,
-      voiceMode: false
+      voiceMode: Boolean(isVoice)
     })
 
     const data = res.data || {}
@@ -322,6 +445,194 @@ const handleDeepLink = (link) => {
   drawerVisible.value = false
   router.push(link.path)
 }
+
+// Web Audio API 双频柔和提示音合成 (880Hz -> 1318.5Hz)
+const playNotificationChime = () => {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const now = ctx.currentTime
+    const osc1 = ctx.createOscillator()
+    const gain1 = ctx.createGain()
+    osc1.type = 'sine'
+    osc1.frequency.setValueAtTime(880, now)
+    gain1.gain.setValueAtTime(0.3, now)
+    gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.15)
+    osc1.connect(gain1)
+    gain1.connect(ctx.destination)
+    osc1.start(now)
+    osc1.stop(now + 0.15)
+
+    const osc2 = ctx.createOscillator()
+    const gain2 = ctx.createGain()
+    osc2.type = 'sine'
+    osc2.frequency.setValueAtTime(1318.5, now + 0.12)
+    gain2.gain.setValueAtTime(0.3, now + 0.12)
+    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.45)
+    osc2.connect(gain2)
+    gain2.connect(ctx.destination)
+    osc2.start(now + 0.12)
+    osc2.stop(now + 0.45)
+  } catch (e) {
+    console.warn('[WaiterCopilot] Audio chime failed:', e)
+  }
+}
+
+// 零依赖原生 STOMP WebSocket 监听服务员专属广播频道
+let socket = null
+let heartbeatTimer = null
+let reconnectTimer = null
+
+const getWsUrl = () => {
+  if (typeof window === 'undefined') return ''
+  const loc = window.location
+  const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${loc.host}/ws`
+}
+
+const connectWebSocket = () => {
+  if (typeof window === 'undefined' || !window.WebSocket || socket) return
+  const storeId = auth.user?.storeId || 1
+  const wsUrl = getWsUrl()
+
+  try {
+    socket = new WebSocket(wsUrl)
+  } catch (err) {
+    console.warn('[WaiterCopilot] WebSocket init failed:', err)
+    return
+  }
+
+  socket.onopen = () => {
+    const connectFrame = `CONNECT\naccept-version:1.2\nheart-beat:20000,20000\nAuthorization:Bearer ${auth.token || ''}\n\n\0`
+    socket.send(connectFrame)
+
+    heartbeatTimer = setInterval(() => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        socket.send('\n')
+      }
+    }, 20000)
+  }
+
+  socket.onmessage = (e) => {
+    const raw = e.data
+    if (!raw || raw === '\n') return
+
+    if (raw.startsWith('CONNECTED')) {
+      const subFrame = `SUBSCRIBE\nid:waiter-copilot-sub\ndestination:/topic/store/${storeId}/waiters\n\n\0`
+      socket.send(subFrame)
+      return
+    }
+
+    if (raw.startsWith('MESSAGE')) {
+      const bodyStart = raw.indexOf('\n\n')
+      if (bodyStart < 0) return
+      const body = raw
+        .slice(bodyStart + 2)
+        .replace(/\0+$/g, '')
+        .trim()
+      if (!body) return
+      try {
+        const event = JSON.parse(body)
+        handleRealtimeEvent(event)
+      } catch (parseErr) {
+        console.warn('[WaiterCopilot] Event parse error:', parseErr)
+      }
+    }
+  }
+
+  socket.onclose = () => {
+    cleanupSocket()
+    reconnectTimer = setTimeout(() => {
+      connectWebSocket()
+    }, 5000)
+  }
+
+  socket.onerror = (err) => {
+    console.warn('[WaiterCopilot] WebSocket error:', err)
+    try {
+      socket.close()
+    } catch (e) {}
+  }
+}
+
+const cleanupSocket = () => {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer)
+    heartbeatTimer = null
+  }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+  if (socket) {
+    socket.onopen = null
+    socket.onmessage = null
+    socket.onclose = null
+    socket.onerror = null
+    try {
+      socket.close()
+    } catch (e) {}
+    socket = null
+  }
+}
+
+const handleRealtimeEvent = (event) => {
+  if (!event || !event.type) return
+
+  if (event.type === 'WAITER_CALL') {
+    playNotificationChime()
+    const tableText = event.tableNumber ? `${event.tableNumber} 桌` : '餐桌'
+    const serviceName = event.serviceType || event.message || '呼叫服务'
+
+    ElNotification({
+      title: '🔔 顾客呼叫服务',
+      message: `【${tableText}】顾客需要${serviceName}`,
+      type: 'warning',
+      duration: 8000,
+      position: 'top-right'
+    })
+
+    messages.value.push({
+      role: 'assistant',
+      narrative: `🔔 **【顾客呼叫服务提醒】**\n\n• **服务桌号**：${tableText}\n• **需求项目**：${serviceName}${event.selfServiceTip ? '\n• **自助说明**：' + event.selfServiceTip : ''}\n\n已向在岗服务员广播通知，请尽快前往协助！`,
+      actionType: 'WAITER_CALL',
+      executed: true,
+      suggestions: ['查看待出餐菜品', '催一下3号桌所有未上菜品', '查看待清台桌位'],
+      deepLinks: [{ label: '前往点单中心', path: '/waiter/orders' }]
+    })
+    scrollToBottom()
+  } else if (event.type === 'WAITER_CALL_CANCEL') {
+    const tableText = event.tableNumber ? `${event.tableNumber} 桌` : '餐桌'
+    ElNotification({
+      title: '顾客已取消呼叫',
+      message: `【${tableText}】顾客已取消服务呼叫`,
+      type: 'info',
+      duration: 4000,
+      position: 'top-right'
+    })
+  }
+}
+
+watch(drawerVisible, (visible) => {
+  if (!visible && isListening.value) {
+    stopSpeechRecognition()
+  }
+})
+
+onMounted(() => {
+  connectWebSocket()
+})
+
+onUnmounted(() => {
+  cleanupSocket()
+  if (recognitionInstance) {
+    try {
+      recognitionInstance.abort()
+    } catch (_e) {}
+    recognitionInstance = null
+  }
+})
 </script>
 
 <style scoped>
@@ -831,6 +1142,59 @@ const handleDeepLink = (link) => {
 
 .capsule-send-btn.active:hover {
   transform: scale(1.05);
+}
+
+/* 语音话筒按钮与收音呼吸动效 */
+.capsule-mic-btn {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-shrink: 0;
+}
+
+.capsule-mic-btn:hover:not(:disabled) {
+  background: #fef3c7;
+  color: #d97706;
+  transform: scale(1.05);
+}
+
+.capsule-mic-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.capsule-mic-btn.listening {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  color: #ffffff;
+  box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+  animation: mic-pulse 1.4s infinite;
+}
+
+.floating-capsule-input.is-listening {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.15);
+}
+
+@keyframes mic-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
 }
 
 .loading-bubble {

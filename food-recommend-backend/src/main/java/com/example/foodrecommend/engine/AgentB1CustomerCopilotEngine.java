@@ -55,6 +55,12 @@ public class AgentB1CustomerCopilotEngine {
             return guardResponse;
         }
 
+        // 2.5 检查店内呼叫与桌面服务协助 (SERVICE_ASSISTANCE: 倒水/纸巾/餐具/打包/呼叫服务员/WiFi)
+        CustomerCopilotChatResponse serviceResponse = checkServiceAssistance(request, userMsg);
+        if (serviceResponse != null) {
+            return serviceResponse;
+        }
+
         // 3. 尝试使用 LLM 进行意图与槽位抽取（降级保护）
         CustomerCopilotChatResponse llmResponse = tryLlmAnalyze(request, availableDishes, activeOrders);
         if (llmResponse != null) {
@@ -359,29 +365,10 @@ public class AgentB1CustomerCopilotEngine {
         }
 
         // 7. 店内呼叫与餐桌服务协助 (SERVICE_ASSISTANCE)
-        // 例如："加水", "餐巾纸", "筷子", "WiFi密码", "打包盒"
-        if (msg.contains("服务员") || msg.contains("呼叫") || msg.contains("倒水") || msg.contains("加水")
-                || msg.contains("纸巾") || msg.contains("餐巾纸") || msg.contains("筷子") || msg.contains("碗")
-                || msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码") || msg.contains("打包") || msg.contains("餐盒")) {
-            String reply;
-            if (msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码")) {
-                reply = "本店无线网络账号为：**ZhiWei_Guest**，密码为：**zhiwei8888**。已同时为您通知服务员，请稍候~";
-            } else if (msg.contains("打包") || msg.contains("餐盒")) {
-                reply = "收到打包需求！已通知值班服务员为您送来环保打包盒与手提餐袋，请稍候~";
-            } else if (msg.contains("纸巾") || msg.contains("餐巾纸")) {
-                reply = "收到！已通知值班服务员为您送来餐巾纸，请稍候~";
-            } else if (msg.contains("筷子") || msg.contains("碗")) {
-                reply = "收到！已通知值班服务员为您增添餐具（筷子/小碗），请稍候~";
-            } else if (msg.contains("水")) {
-                reply = "收到！已通知值班服务员前往您所在的桌位为您斟水，请稍候~";
-            } else {
-                reply = "收到您的需求！已为您呼叫值班服务员，正前往您所在的 " + (request.getTableNumber() != null ? request.getTableNumber() : "当前") + " 桌位，请稍候~";
-            }
-            return CustomerCopilotChatResponse.builder()
-                    .reply(reply)
-                    .intent(CustomerCopilotIntent.SERVICE_ASSISTANCE.name())
-                    .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
-                    .build();
+        // 例如："加水", "倒水", "餐巾纸", "筷子", "WiFi密码", "打包盒", "呼叫服务员"
+        CustomerCopilotChatResponse ruleServiceResp = checkServiceAssistance(request, msg);
+        if (ruleServiceResp != null) {
+            return ruleServiceResp;
         }
 
         // 8. 菜品单品信息/价格咨询 (DISH_INQUIRY)
@@ -1183,5 +1170,102 @@ public class AgentB1CustomerCopilotEngine {
                         .build();
             }
         }
+    }
+
+    /**
+     * 识别店内物理服务与桌面协助需求 (SERVICE_ASSISTANCE)
+     * 支持："帮我倒水", "加水", "拿纸巾", "拿筷子", "呼叫服务员", "打包" 等
+     */
+    private CustomerCopilotChatResponse checkServiceAssistance(CustomerCopilotChatRequest request, String msg) {
+        if (msg == null || msg.trim().isEmpty()) return null;
+
+        boolean isWifi = msg.contains("wifi") || msg.contains("WiFi") || msg.contains("密码");
+        boolean isWater = (msg.contains("倒水") || msg.contains("加水") || msg.contains("添水") || msg.contains("倒茶")
+                || msg.contains("添茶") || msg.contains("斟水") || msg.contains("来杯水") || msg.contains("要水")
+                || msg.contains("喝水") || msg.contains("给点水") || msg.contains("帮我倒水")
+                || (msg.contains("水") && (msg.contains("加") || msg.contains("倒") || msg.contains("要") || msg.contains("来") || msg.length() <= 3)))
+                && !msg.contains("水煮") && !msg.contains("水果") && !msg.contains("水饺") && !msg.contains("糖水");
+        boolean isTissue = msg.contains("纸巾") || msg.contains("餐巾纸") || msg.contains("抽纸") || msg.contains("卫生纸");
+        boolean isTableware = msg.contains("筷子") || msg.contains("勺子") || msg.contains("餐具")
+                || (msg.contains("碗") && !msg.contains("一碗") && !msg.contains("两碗") && !msg.contains("小碗菜"));
+        boolean isPackaging = msg.contains("打包") || msg.contains("餐盒") || msg.contains("打包盒") || msg.contains("打包袋");
+        boolean isWaiter = msg.contains("服务员") || msg.contains("呼叫") || msg.contains("叫人") || msg.contains("人工服务");
+
+        if (!isWifi && !isWater && !isTissue && !isTableware && !isPackaging && !isWaiter) {
+            return null;
+        }
+
+        if (isWifi) {
+            return CustomerCopilotChatResponse.builder()
+                    .reply("本店无线网络账号为：**ZhiWei_Guest**，密码为：**zhiwei8888**。已同时为您通知服务员，请稍候~")
+                    .intent(CustomerCopilotIntent.SERVICE_ASSISTANCE.name())
+                    .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
+                    .build();
+        }
+
+        String serviceType;
+        String icon;
+        String selfServiceTip;
+        String reply;
+
+        if (isWater) {
+            serviceType = "倒水服务";
+            icon = "🚰";
+            selfServiceTip = "茶水自助区位于调料台右侧，可免费自取";
+            reply = "收到！已通知值班服务员前往您所在的桌位为您斟水，请稍候~";
+        } else if (isTissue) {
+            serviceType = "纸巾服务";
+            icon = "🧻";
+            selfServiceTip = "调料台与收银处配有免费纸巾自取点";
+            reply = "收到！已通知值班服务员为您送来餐巾纸，请稍候~";
+        } else if (isTableware) {
+            serviceType = "餐具服务";
+            icon = "🥢";
+            selfServiceTip = "大厅两侧立柜备有高温消毒备用碗筷";
+            reply = "收到！已通知值班服务员为您增添餐具（筷子/小碗），请稍候~";
+        } else if (isPackaging) {
+            serviceType = "打包服务";
+            icon = "🥡";
+            selfServiceTip = "本店提供可降解环保餐盒与保温手提袋";
+            reply = "收到打包需求！已通知值班服务员为您送来环保打包盒与手提餐袋，请稍候~";
+        } else {
+            serviceType = "呼叫服务员";
+            icon = "🔔";
+            selfServiceTip = "服务员正赶往您的桌位，如遇紧急需求可示意大厅巡台值班经理";
+            String t = request.getTableNumber() != null && !request.getTableNumber().trim().isEmpty() ? request.getTableNumber() : "当前";
+            reply = "收到您的需求！已为您呼叫值班服务员，正前往您所在的 " + t + " 桌位，请稍候~";
+        }
+
+        String rawTable = request.getTableNumber() != null && !request.getTableNumber().trim().isEmpty()
+                ? request.getTableNumber().trim()
+                : "当前";
+        String tableNum = rawTable.replaceAll("号?桌$", "");
+        String tableLocationStr = "当前".equals(tableNum) ? "当前桌（等待服务员前往）" : (tableNum + "号桌（等待服务员前往）");
+
+        List<String> actionTrace = List.of(
+                "🔍 识别需求: " + serviceType,
+                "🔔 呼叫服务员: 已向值班服务员广播待办",
+                "📍 桌面定位: " + tableLocationStr
+        );
+
+        ServiceCardDTO serviceCard = ServiceCardDTO.builder()
+                .icon(icon)
+                .title("桌面专属服务")
+                .status("PENDING")
+                .statusDesc("服务员已接单前往")
+                .tableNumber(rawTable)
+                .tableId(request.getTableId())
+                .serviceType(serviceType)
+                .selfServiceTip(selfServiceTip)
+                .createTime(java.time.LocalDateTime.now().toString())
+                .build();
+
+        return CustomerCopilotChatResponse.builder()
+                .reply(reply)
+                .intent(CustomerCopilotIntent.SERVICE_ASSISTANCE.name())
+                .actionTrace(actionTrace)
+                .serviceCard(serviceCard)
+                .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
+                .build();
     }
 }

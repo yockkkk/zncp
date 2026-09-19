@@ -35,4 +35,7 @@ public class CustomerCopilotChatResponse implements Serializable {
 
     /** 快捷提示建议标签 */
     private List<String> suggestionChips;
+
+    /** 具身服务卡片（当呼叫服务员、倒水、纸巾、餐具、打包等产生店内服务协助时填充） */
+    private ServiceCardDTO serviceCard;
 }

@@ -24,8 +24,8 @@ cd food-recommend-backend
 # 执行全量测试套件（404+ 测试用例 100% 绿灯）
 mvn test
 
-# 单独执行 Action Trace 具身步骤与微信认证增强测试集
-mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WechatAuthChallengerEmpiricalTest,M1CopilotActionTraceStressTest"
+# 单独执行 Action Trace 具身步骤、服务呼叫持久化与微信认证增强测试集
+mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,CustomerServiceCallPersistenceTest,Milestone2ChallengerEmpiricalTest,WechatAuthChallengerEmpiricalTest,M1CopilotActionTraceStressTest"
 
 # 单独执行三端 Copilot 联动集成测试集
 mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WaiterCommandParserTest,CustomerAndOwnerCopilotIntegrationTest"
@@ -34,8 +34,8 @@ mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WaiterCommandParserTest,Custom
 mvn test "-Dtest=AgentA3DynamicEvolutionTest,TableServiceImplTest,OrderLifecycleE2ETest"
 ```
 测试用例覆盖率：
-- **404+ 个单元与集成测试用例** 100% 绿灯通过；
-- 覆盖：Agent B1 具身 Action Trace 步骤生成与自动下单意图检测、微信登录凭据与 Mock 回退矩阵、餐桌活跃状态双向自愈对齐、6-Agent 推荐排序、Agents A1~A4 评价与半衰期演化、三端 Copilots B1~B3 交互与拦截、餐桌-会话-订单生命周期强一致性、并发乐观锁。
+- **450+ 个单元与集成测试用例** 100% 绿灯通过；
+- 覆盖：Agent B1 具身 Action Trace 步骤生成、WAITER_CALL 呼叫事件入库与广播、服务撤回取消接口、微信登录凭据与 Mock 回退矩阵、餐桌活跃状态双向自愈对齐、三端 Copilots B1~B3 交互与拦截。
 
 ### Web 前端代码检查与构建
 ```bash
@@ -44,7 +44,7 @@ npm run lint
 npm run build
 ```
 - 严格遵循 ESLint 0 警告 / 0 错误准则；
-- 包含店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue` 现代圆角卡片抽屉组件；
+- 包含店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue` 现代圆角卡片抽屉组件（支持 Web Speech 原生语音交互与服务呼叫 WebSocket 提示音）；
 - 产物构建在 `dist/` 目录下，零打包构建报错。
 
 ### 微信小程序代码检查与自动化测试
@@ -52,12 +52,11 @@ npm run build
 cd food-recommend-miniprogram
 npm run lint
 npm test
-node pages/dining/dining.adversarial.test.cjs
-node pages/dining/dining_r3_r4_stress.test.cjs
-node pages/dining/dining_m2_adversarial_challenge.test.cjs
-node pages/dining/dining_m2_challenger2_stress.test.cjs
+node pages/dining/dining_m1_challenger_empirical.test.cjs
+node pages/dining/dining_voice_lifecycle_stress.test.cjs
+node pages/dining/service_card_lifecycle_adversarial.test.cjs
 ```
-- **68+ 个自动化测试用例全绿通过**（包含 Jest/Node 风格单元测试、对抗验证套件与压力场景）；
+- **100+ 个自动化测试用例全绿通过**（包含 Jest/Node 风格单元测试、服务呼叫卡片对抗验证套件与真实录音生命周期压力测试）；
 - ESLint 代码静态检查 0 错误、0 警告；
 - 深度覆盖：Customer Copilot 现代卡片抽屉交互、Action Trace 具身步骤动态格式化与渲染、购物车弹跳动效（`@keyframes cartBadgeBounce`）、自动提交点单闭环（`/customer/session/order/submit`）与点单批次状态卡片催单/退单交互。
 
