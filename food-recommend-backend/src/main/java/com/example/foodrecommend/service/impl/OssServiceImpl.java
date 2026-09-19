@@ -16,6 +16,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Set;
 import java.util.UUID;
 
@@ -129,15 +131,20 @@ public class OssServiceImpl implements OssService {
     }
 
     private String uploadToLocal(MultipartFile file, String fileName) {
-        File dir = new File(localPath);
+        File dir = new File(localPath).getAbsoluteFile();
         if (!dir.exists() && !dir.mkdirs()) {
             throw new BusinessException("本地存储目录创建失败");
         }
         try {
             File dest = new File(dir, fileName.substring(fileName.lastIndexOf("/") + 1));
-            file.transferTo(dest);
-            return baseUrl + "/" + dest.getName();
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            log.info("本地文件保存成功: absolutePath={}", dest.getAbsolutePath());
+            String cleanBaseUrl = (baseUrl != null) ? baseUrl.replaceAll("/+$", "") : "";
+            return cleanBaseUrl + "/" + dest.getName();
         } catch (IOException e) {
+            log.error("本地文件保存失败: {}", e.getMessage(), e);
             throw new BusinessException("本地文件保存失败: " + e.getMessage());
         }
     }

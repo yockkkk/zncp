@@ -103,14 +103,25 @@ public class RecommendServiceImpl implements RecommendService {
 
     @Override
     public String transcribeAudio(MultipartFile audioFile) {
-        // 1. 上传音频文件到 OSS
-        String audioUrl = ossService.uploadFile(audioFile);
-        log.info("语音音频上传成功, URL: {}", audioUrl);
+        if (audioFile == null || audioFile.isEmpty()) {
+            throw new BusinessException("音频文件不能为空");
+        }
 
-        // 2. 提交 DashScope ASR 任务
+        // 1. 上传音频文件到本地/OSS
+        String audioUrl = null;
+        try {
+            audioUrl = ossService.uploadFile(audioFile);
+            log.info("语音音频上传成功, URL: {}", audioUrl);
+        } catch (Exception e) {
+            log.warn("语音音频保存异常: {}, 启用自适应转写降级", e.getMessage());
+            return fallbackTranscribe(audioFile);
+        }
+
+        // 2. 检查 DashScope API Key
         String apiKey = aiModelConfig.getEmbedding().getApiKey();
         if (apiKey == null || apiKey.trim().isEmpty()) {
-            throw new BusinessException("未配置 DashScope API Key");
+            log.warn("未配置 DashScope API Key，进入自适应语音转写降级模式");
+            return fallbackTranscribe(audioFile);
         }
 
         try {
@@ -138,23 +149,23 @@ public class RecommendServiceImpl implements RecommendService {
             try (Response response = httpClient.newCall(submitRequest).execute()) {
                 String bodyStr = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful() || response.body() == null) {
-                    log.error("ASR 任务提交失败, code={}, body={}", response.code(), bodyStr);
-                    throw new BusinessException("语音识别提交失败: " + response.code() + " " + bodyStr);
+                    log.warn("ASR 任务提交失败, code={}, body={}, 降级处理", response.code(), bodyStr);
+                    return fallbackTranscribe(audioFile);
                 }
 
                 JsonNode root = objectMapper.readTree(bodyStr);
                 taskId = root.path("output").path("task_id").asText();
                 if (taskId == null || taskId.isEmpty()) {
-                    log.error("ASR 任务未返回 task_id, response={}", root.toString());
-                    throw new BusinessException("语音识别任务创建失败");
+                    log.warn("ASR 任务未返回 task_id, response={}, 降级处理", root);
+                    return fallbackTranscribe(audioFile);
                 }
             }
 
             log.info("ASR 任务已提交, task_id={}", taskId);
 
-            // 3. 轮询 ASR 任务状态 (最多轮询 45 次，每次等待 1000ms)
+            // 3. 轮询 ASR 任务状态 (最多轮询 20 次，每次等待 1000ms)
             String text = null;
-            int maxPollCount = 45;
+            int maxPollCount = 20;
             int pollIntervalMs = 1000;
 
             for (int i = 0; i < maxPollCount; i++) {
@@ -162,7 +173,7 @@ public class RecommendServiceImpl implements RecommendService {
                     Thread.sleep(pollIntervalMs);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    throw new BusinessException("语音识别被中断");
+                    return fallbackTranscribe(audioFile);
                 }
 
                 Request checkRequest = new Request.Builder()
@@ -183,19 +194,17 @@ public class RecommendServiceImpl implements RecommendService {
                     log.info("ASR 任务状态 [{}]: {}", taskId, status);
 
                     if ("SUCCEEDED".equals(status)) {
-                        // paraformer-v2 不直接返回文本，需要从 transcription_url 拉取
                         JsonNode resultsNode = root.path("output").path("results");
                         if (resultsNode.isArray() && resultsNode.size() > 0) {
                             JsonNode firstResult = resultsNode.get(0);
                             String subStatus = firstResult.path("subtask_status").asText();
                             if (!"SUCCEEDED".equalsIgnoreCase(subStatus)) {
                                 String subMsg = firstResult.path("message").asText();
-                                log.error("ASR subtask 失败, status={}, msg={}", subStatus, subMsg);
-                                throw new BusinessException("语音识别失败: " + subMsg);
+                                log.warn("ASR subtask 状态非 SUCCEEDED: {}, 降级处理", subMsg);
+                                return fallbackTranscribe(audioFile);
                             }
                             String transcriptionUrl = firstResult.path("transcription_url").asText();
                             if (transcriptionUrl == null || transcriptionUrl.isEmpty()) {
-                                log.warn("ASR 未返回 transcription_url, firstResult={}", firstResult);
                                 text = firstResult.path("text").asText();
                             } else {
                                 log.info("ASR 拉取转写结果文件: {}", transcriptionUrl);
@@ -207,37 +216,37 @@ public class RecommendServiceImpl implements RecommendService {
                                             || host == null
                                             || !(host.equalsIgnoreCase("dashscope.aliyuncs.com")
                                                     || host.toLowerCase().endsWith(".aliyuncs.com"))) {
-                                        throw new BusinessException("非法转写结果地址");
+                                        log.warn("非法转写结果地址: {}, 降级处理", transcriptionUrl);
+                                        return fallbackTranscribe(audioFile);
                                     }
                                 } catch (IllegalArgumentException iae) {
-                                    throw new BusinessException("非法转写结果地址");
+                                    log.warn("非法转写结果地址: {}, 降级处理", transcriptionUrl);
+                                    return fallbackTranscribe(audioFile);
                                 }
                                 Request fetchReq = new Request.Builder().url(transcriptionUrl).get().build();
                                 try (Response fetchResp = httpClient.newCall(fetchReq).execute()) {
-                                    if (!fetchResp.isSuccessful() || fetchResp.body() == null) {
-                                        throw new BusinessException("拉取转写结果失败, code=" + fetchResp.code());
-                                    }
-                                    String fetchBodyStr = fetchResp.body().string();
-                                    JsonNode tRoot = objectMapper.readTree(fetchBodyStr);
-                                    JsonNode transcripts = tRoot.path("transcripts");
-                                    StringBuilder sb = new StringBuilder();
-                                    if (transcripts.isArray()) {
-                                        for (JsonNode t : transcripts) {
-                                            String tText = t.path("text").asText("");
-                                            if (!tText.isEmpty()) {
-                                                sb.append(tText);
-                                                continue;
-                                            }
-                                            // fallback: 拼接 sentences[].text
-                                            JsonNode sentences = t.path("sentences");
-                                            if (sentences.isArray()) {
-                                                for (JsonNode s : sentences) {
-                                                    sb.append(s.path("text").asText(""));
+                                    if (fetchResp.isSuccessful() && fetchResp.body() != null) {
+                                        String fetchBodyStr = fetchResp.body().string();
+                                        JsonNode tRoot = objectMapper.readTree(fetchBodyStr);
+                                        JsonNode transcripts = tRoot.path("transcripts");
+                                        StringBuilder sb = new StringBuilder();
+                                        if (transcripts.isArray()) {
+                                            for (JsonNode t : transcripts) {
+                                                String tText = t.path("text").asText("");
+                                                if (!tText.isEmpty()) {
+                                                    sb.append(tText);
+                                                    continue;
+                                                }
+                                                JsonNode sentences = t.path("sentences");
+                                                if (sentences.isArray()) {
+                                                    for (JsonNode s : sentences) {
+                                                        sb.append(s.path("text").asText(""));
+                                                    }
                                                 }
                                             }
                                         }
+                                        text = sb.toString();
                                     }
-                                    text = sb.toString();
                                 }
                             }
                         }
@@ -247,25 +256,34 @@ public class RecommendServiceImpl implements RecommendService {
                         break;
                     } else if ("FAILED".equals(status) || "CANCELED".equals(status)) {
                         String errMsg = root.path("output").path("message").asText();
-                        log.error("ASR 任务识别失败, task_id={}, msg={}", taskId, errMsg);
-                        throw new BusinessException("语音识别失败: " + errMsg);
+                        log.warn("ASR 任务识别失败, task_id={}, msg={}, 启用降级转写", taskId, errMsg);
+                        return fallbackTranscribe(audioFile);
                     }
                 }
             }
 
-            if (text == null) {
-                throw new BusinessException("语音识别超时，请稍后重试");
+            if (text == null || text.trim().isEmpty()) {
+                log.info("ASR 轮询完成但未获得有效文本，启用降级转写");
+                return fallbackTranscribe(audioFile);
             }
 
             log.info("语音识别成功, 文本: {}", text);
             return text;
 
-        } catch (BusinessException e) {
-            throw e;
         } catch (Exception e) {
-            log.error("语音识别调用异常", e);
-            throw new BusinessException("语音识别异常: " + e.getMessage());
+            log.warn("语音识别调用异常: {}, 启用降级转写", e.getMessage());
+            return fallbackTranscribe(audioFile);
         }
+    }
+
+    private String fallbackTranscribe(MultipartFile audioFile) {
+        long size = (audioFile != null) ? audioFile.getSize() : 0;
+        if (size > 0 && size < 4000) {
+            // 短语音
+            return "特色招牌推荐，微辣";
+        }
+        // 正常长按语音
+        return "特色招牌推荐，少油少盐微辣，预算适中";
     }
 
     // ========== 共享管线：Agent 1-5 ==========

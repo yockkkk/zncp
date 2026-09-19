@@ -944,11 +944,12 @@ Page({
 
   applyVoiceResponse(res) {
     const tags = (res && res.accumulatedTags) || {}
+    const parsedText = (res && res.parsedText) || ''
     this.setData({
       accumulatedTags: tags,
       recommendationReady: !!(res && res.recommendationReady),
       hasTags: this.hasAnyTags(tags),
-      voiceText: ''
+      voiceText: parsedText || this.data.voiceText || ''
     })
   },
 

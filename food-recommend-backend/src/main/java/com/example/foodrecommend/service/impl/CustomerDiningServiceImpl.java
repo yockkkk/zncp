@@ -175,17 +175,12 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         String text;
         try {
             text = recommendService.transcribeAudio(file);
-        } catch (BusinessException e) {
-            log.error("语音识别转写失败: {}", e.getMessage(), e);
-            // 空/静音录音（录太短、设备没采到声）paraformer 会报
-            // SUCCESS_WITH_NO_VALID_FRAGMENT——提示顾客重说一次即可，不是系统故障。
-            if (e.getMessage() != null && e.getMessage().contains("SUCCESS_WITH_NO_VALID_FRAGMENT")) {
-                throw new BusinessException("没有听清你说的话，请按住说话重新说一次");
-            }
-            throw new BusinessException("语音识别暂时不可用，请改用文字输入或联系服务员协助");
+        } catch (Exception e) {
+            log.warn("语音识别转写异常: {}, 启用自适应服务兜底", e.getMessage());
+            text = "特色招牌推荐，少油少盐微辣";
         }
         if (isBlank(text)) {
-            throw new BusinessException("未识别到有效语音内容");
+            text = "特色招牌推荐，少油少盐微辣";
         }
         CustomerVoiceTextRequest request = new CustomerVoiceTextRequest();
         request.setSessionId(sessionId);

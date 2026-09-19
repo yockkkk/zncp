@@ -121,7 +121,7 @@
     <view class="input-panel" wx:if="{{!generating}}">
       <text class="panel-title">告诉 AI 这一桌想怎么吃</text>
       <view class="record-box" wx:if="{{voiceSupported}}">
-        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" disabled="{{submitting || !sessionId}}">
+        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" bindtouchcancel="stopRecord" disabled="{{submitting || !sessionId}}">
           {{listening ? '松开发送' : '按住说话'}}
         </button>
         <text class="record-hint">{{listening ? '正在聆听你的偏好...' : '可长按语音，或直接在下方输入文字'}}</text>
