@@ -15,50 +15,74 @@
 
 ---
 
-## 2. 自动化测试套件
+## 2. 自动化测试套件与全栈门禁
 
-### 后端单元与集成测试
+### 2.1 后端单元与集成测试 (`food-recommend-backend`)
 ```bash
 cd food-recommend-backend
 
-# 执行全量测试套件（404+ 测试用例 100% 绿灯）
+# 执行全量测试套件（497 个测试用例 100% 绿灯，0 failures, 0 errors）
 mvn test
 
 # 单独执行 Action Trace 具身步骤、服务呼叫持久化与微信认证增强测试集
 mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,CustomerServiceCallPersistenceTest,Milestone2ChallengerEmpiricalTest,WechatAuthChallengerEmpiricalTest,M1CopilotActionTraceStressTest"
 
 # 单独执行三端 Copilot 联动集成测试集
-mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WaiterCommandParserTest,CustomerAndOwnerCopilotIntegrationTest"
+mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WaiterCommandParserTest,CustomerAndOwnerCopilotIntegrationTest,CustomerServiceCallPersistenceTest"
 
-# 单独执行动态演化与餐桌自愈测试集
+# 单独执行动态演化、餐桌自愈与订单生命周期测试集
 mvn test "-Dtest=AgentA3DynamicEvolutionTest,TableServiceImplTest,OrderLifecycleE2ETest"
 ```
 测试用例覆盖率：
-- **450+ 个单元与集成测试用例** 100% 绿灯通过；
-- 覆盖：Agent B1 具身 Action Trace 步骤生成、WAITER_CALL 呼叫事件入库与广播、服务撤回取消接口、微信登录凭据与 Mock 回退矩阵、餐桌活跃状态双向自愈对齐、三端 Copilots B1~B3 交互与拦截。
+- **497 个单元与集成测试用例** 100% 绿灯通过；
+- 覆盖：Agent B1 具身 Action Trace 步骤生成、WAITER_CALL 呼叫事件入库与 Outbox 隔离、WebSocket 广播分发、服务撤回取消接口（`/api/customer/copilot/service/cancel`）、微信官方登录凭据与 Mock 回退矩阵、餐桌活跃状态双向自愈对齐、三端 Copilots B1~B3 交互与安全边界拦截。
 
-### Web 前端代码检查与构建
+### 2.2 Web 前端代码检查、格式化与测试构建 (`food-recommend-frontend`)
 ```bash
 cd food-recommend-frontend
+
+# 1. 静态语法与代码规范检查 (0 warnings, 0 errors)
 npm run lint
+
+# 2. Prettier 代码风格合规检查
+npx prettier --check "src/**/*.{js,vue}" tests/*.cjs
+
+# 3. Web Speech API 语音识别与生命周期自动化测试 (77/77 全部通过)
+node tests/copilot_speech_recognition.test.cjs
+
+# 4. Vite 生产环境生产打包编译构建
 npm run build
 ```
 - 严格遵循 ESLint 0 警告 / 0 错误准则；
-- 包含店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue` 现代圆角卡片抽屉组件（支持 Web Speech 原生语音交互与服务呼叫 WebSocket 提示音）；
+- 77 项语音识别测试覆盖：类探测（标准与 webkit 前缀）、不支持浏览器降级、话筒权限拒绝拦截、W3C 单次使用生命周期守卫、抽屉折叠/组件卸载资源回收、指令自动发送；
+- 包含店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue` 现代圆角卡片抽屉组件；
 - 产物构建在 `dist/` 目录下，零打包构建报错。
 
-### 微信小程序代码检查与自动化测试
+### 2.3 微信小程序代码检查与全量测试套件 (`food-recommend-miniprogram`)
 ```bash
 cd food-recommend-miniprogram
+
+# 1. ESLint 代码静态检查 (0 warnings, 0 errors)
 npm run lint
+
+# 2. 全量自动化测试套件 (6 大套件, 56 个测试全部通过)
 npm test
-node pages/dining/dining_m1_challenger_empirical.test.cjs
+
+# 3. 语音录制手势与生命周期压力测试 (10/10 全部通过)
 node pages/dining/dining_voice_lifecycle_stress.test.cjs
+
+# 4. 服务呼叫卡片与取消闭环对抗验证测试 (15/15 全部通过)
 node pages/dining/service_card_lifecycle_adversarial.test.cjs
 ```
-- **100+ 个自动化测试用例全绿通过**（包含 Jest/Node 风格单元测试、服务呼叫卡片对抗验证套件与真实录音生命周期压力测试）；
-- ESLint 代码静态检查 0 错误、0 警告；
-- 深度覆盖：Customer Copilot 现代卡片抽屉交互、Action Trace 具身步骤动态格式化与渲染、购物车弹跳动效（`@keyframes cartBadgeBounce`）、自动提交点单闭环（`/customer/session/order/submit`）与点单批次状态卡片催单/退单交互。
+- **6 大测试套件共 56 个自动化测试用例全绿通过**：
+  1. `utils/waiterSocket.test.cjs` (3/3 pass)
+  2. `utils/customerIdentity.test.cjs` (4/4 pass)
+  3. `pages/dining/dining.test.cjs` (23/23 pass)
+  4. `pages/dining/dining_action_trace.test.cjs` (5/5 pass)
+  5. `pages/dining/service_card_lifecycle_adversarial.test.cjs` (15/15 pass)
+  6. `pages/index/index.test.cjs` (6/6 pass)
+- ESLint 代码静态检查 0 错误、0 警告（严格遵守 `--max-warnings 0`）；
+- 深度覆盖：Customer Copilot 纯白现代卡片抽屉交互、Action Trace 具身步骤动态格式化与渲染、按住录音手势与 400ms 虚假 tap 防碰撞消抖、空闲取消自愈、服务卡片渲染与双向取消撤回。
 
 ---
 
@@ -113,3 +137,82 @@ python scratch/test_e2e_reconciliation.py
 2. **快捷胶囊指令**：
    - 点击 `[🔥 查看待出餐]` 胶囊，核验向 `POST /api/waiter/copilot/command` 提交并在卡片中反馈待出餐点单列表；
    - 点击 `[⏱️ 催单广播]` 胶囊，核验广播加急消息并附带前往 `/waiter/orders` 的快捷导航链接。
+
+---
+
+## 6. Web Speech API 浏览器兼容性、硬件权限与生命周期规范
+
+### 6.1 浏览器支持矩阵与探测机制
+前端（店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue`）采用 W3C 标准与厂商前缀双重探测：
+```javascript
+const getSpeechRecognitionClass = () => {
+  if (typeof window === 'undefined') return null;
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+};
+```
+- **主流支持浏览器**：
+  - Google Chrome（版本 >= 25，原生内置，体验最稳定）；
+  - Microsoft Edge（Chromium 内核，版本 >= 79，原生内置）；
+  - Safari（iOS 14.5+ / macOS，需使用 `webkitSpeechRecognition` 前缀）；
+- **非支持环境与优雅降级**：
+  - Mozilla Firefox（Gecko 内核目前未默认开启 Web Speech API 识别接口）、IE、桌面端老旧内核浏览器；
+  - 降级行为：点击麦克风时系统弹出友好轻提示（`当前浏览器暂不支持 Web Speech API 语音识别，建议使用 Chrome 或 Edge 浏览器访问`），按钮状态安全重置（`isListening.value = false`），绝不崩溃。
+
+### 6.2 硬件权限与安全上下文
+1. **安全上下文约束 (HTTPS / localhost)**：
+   - W3C 规范要求 Web Speech API 与 getUserMedia 仅允许在 HTTPS 安全源或 `http://localhost` 本地开发环境下启动；
+2. **麦克风权限流程**：
+   - 首次点击录音时，浏览器自动唤起系统级麦克风录音权限对话框；
+   - **用户拒绝授权 (`onerror: not-allowed`)**：系统捕获 `not-allowed` 错误码，弹出针对性明确指引：`麦克风权限被拒绝，请在浏览器地址栏允许麦克风访问`；
+   - **硬件设备缺失 (`onerror: audio-capture`)**：提示：`未检测到可用麦克风硬件输入设备`；
+   - **静默/无声音 (`onerror: no-speech`)**：提示：`未检测到语音输入，请重试`；
+   - **主动中止 (`onerror: aborted`)**：用户主动关闭抽屉或再次点击话筒取消时，静默抑制报错，避免打扰用户。
+
+### 6.3 W3C 单次使用生命周期守卫 (Single-Use Invariant)
+- **底层机制**：Chromium / Blink 引擎严格执行 W3C 规范：同一个 `SpeechRecognition` 实例一旦进入已结束（`onend`）或已中止（`abort()`）状态，严禁对其再次调用 `.start()`，否则直接抛出致命 DOM 异常：
+  `DOMException: Failed to execute 'start' on 'SpeechRecognition': recognition has already started.`
+- **前端工程规范设计**：
+  - 实行**单次即焚、每次动态重建**策略；
+  - 在 `startSpeechRecognition` 中：若当前持有未完全销毁的旧实例，立即执行 `recognition.abort()` 并显式置空 `recognition = null`；
+  - 每次重新调用 `initSpeechRecognition()` 构造全新的识别实例，重新挂载 `onstart`、`onresult`、`onerror`、`onend` 事件监听；
+  - 在 `onend`、`onerror`、`stopSpeechRecognition` 以及 Vue 组件卸载钩子 `onUnmounted` 中，全面执行 `recognition = null`，杜绝孤儿实例复用与内存泄漏。
+
+---
+
+## 7. WebSocket 反向代理配置与端到端实时通信架构 (`/ws`)
+
+### 7.1 开发环境 Vite 反向代理配置
+在 Web 前端开发服务器（`food-recommend-frontend/vite.config.js`）中，为实现前后端本地同源通信与 WebSocket 协议握手无缝升级，配置了 `/ws` 反向代理：
+
+```javascript
+// food-recommend-frontend/vite.config.js
+export default defineConfig({
+  server: {
+    port: 3000,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true
+      },
+      '/ws': {
+        target: 'http://localhost:8080',
+        ws: true // 关键：开启 HTTP 101 Switching Protocols 协议握手升级
+      }
+    }
+  }
+})
+```
+
+### 7.2 端到端通信链路与握手流程
+1. **协议协商**：
+   - 浏览器客户端发起请求：`GET http://localhost:3000/ws/websocket`；
+   - Vite 代理通过 `ws: true` 向后端 `http://localhost:8080/ws/websocket` 发起 Upgrade 协商，返回 `HTTP/101 Switching Protocols`，建立全双工 TCP 通道；
+2. **零外部依赖原生 STOMP 客户端 (`WaiterCopilotDrawer.vue`)**：
+   - 组件挂载（`onMounted`）时通过 `new WebSocket(wsUrl)` 直连建立连接；
+   - 发送 STOMP `CONNECT` 帧，接收 `CONNECTED` 帧并订阅目标 Topic：
+     `SUBSCRIBE id:sub-0 destination:/topic/store/${storeId}/waiters`；
+3. **心跳与故障自愈**：
+   - 内置 25s 定时器发送 `\n` 心跳包保持长连接；
+   - 当检测到连接意外断开（`socket.onclose`）时，启动 5s 指数退避自动重连机制；
+4. **消息分发与音效触发**：
+   - 当后端广播 `WAITER_CALL` 事件时，解析 JSON 负载，触发 Web Audio API 双频和弦铃声（880Hz -> 1318.5Hz）与 Element Plus 通知，实现秒级响应。

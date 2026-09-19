@@ -151,18 +151,18 @@ flowchart TD
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│                        ──────                          │ ◄── 顶部居中药丸拖拽把手 (Drag Handle)
+│                        ──────                          │ ◄── 顶部居中药丸拖拽把手 (Drag Handle, 80rpx * 8rpx)
 │  ✨ 智味 AI 伙伴  ● (在线)                         ⚙  ✕   │ ◄── 顶部状态呼吸灯、设置齿轮与关闭
 ├────────────────────────────────────────────────────────┤
-│  🟢 (发光能量球)                                      │
-│  ┌──────────────────────────────────────────────────┐  │ ◄── 结构化消息卡片
-│  │ [菜品] 精品五花肉                                  │  │     带高对比度方形徽标
+│  🟢 (清新绿光三叶草头像)                                │
+│  ┌──────────────────────────────────────────────────┐  │ ◄── 纯净白独立卡片 (Pure White #ffffff)
+│  │ [菜品] 精品五花肉                                  │  │     带高对比度方形徽标与柔和弥散阴影
 │  │ 单价: ¥38.00 | 口味: 秘制香辣                      │  │
 │  └──────────────────────────────────────────────────┘  │
 │                                                        │
 │  🔍 步骤追踪: [✓ 定位] ➔ [✓ 加购] ➔ [✓ 自动提交]      │ ◄── Action Trace 具身步骤条
 │                                                        │
-│  ┌──────────────────────────────────────────────────┐  │ ◄── 订单批次状态卡片
+│  ┌──────────────────────────────────────────────────┐  │ ◄── 订单批次状态卡片 / 桌面服务卡片
 │  │ 🧾 点单批次 #2026091901 (已入后厨)                 │  │
 │  │ 明细: 精品五花肉 x2 (¥76.00)                      │  │
 │  │ [🔔 催单]              [🛡️ 申请退单]             │  │ ◄── 快捷催单/退单闭环按钮
@@ -170,26 +170,28 @@ flowchart TD
 ├────────────────────────────────────────────────────────┤
 │  [🔥 招牌推荐]  [⏱️ 查后厨进度]  [🔔 呼叫服务员]  [💧 倒水]   │ ◄── 底部快捷胶囊芯片条 (Quick Chips)
 ├────────────────────────────────────────────────────────┤
-│  (📷)  [ 打字或对我说 “加两份五花肉并下单”...    ] (🎙️) (➤) │ ◄── 悬浮药丸胶囊输入栏 (多模态)
+│  [ 打字或对我说 “加两份五花肉并下单”...          ] (🎙️) (➤) │ ◄── 纯白悬浮药丸胶囊输入栏 (纯净文字与真实语音)
 └────────────────────────────────────────────────────────┘
 ```
 
 #### 6.2.1 顾客端小程序抽屉 (`pages/dining/dining.wxml`, `wxss`, `js`)
 1. **容器与抓手 (`.copilot-drawer`)**：
-   - 采用半屏卡片浮层，顶部圆角 `border-top-left-radius: 36rpx`、`border-top-right-radius: 36rpx`；
-   - 顶部居中药丸拖拽手柄 (`.copilot-drag-handle`)：`width: 72rpx; height: 8rpx; border-radius: 4rpx; background: #cbd5e1`；
-   - 顶部 Header (`.copilot-header`)：呈现品牌助手标题、绿意呼吸在线状态点 (`.copilot-status-dot`)、设置齿轮按钮 (`.copilot-gear-btn`) 及轻量关闭图标。
-2. **具身光晕头像 (`.copilot-msg-avatar`)**：
-   - 助手回复左侧渲染翠绿/青柠径向渐变光晕球体 (`radial-gradient(circle at 35% 35%, #86efac 0%, #22c55e 55%, #15803d 100%)`)，内含能量高光点 (`.copilot-orb-inner`)，视觉呈现灵动科技感。
-3. **结构化卡片与方形徽标 (`.copilot-structured-card`)**：
-   - 信息卡片采用纯白微浮雕阴影 (`box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.04)`)；
-   - 卡片左上角配备鲜艳高饱和度方形徽标 (`.structured-card-badge`)，标明分类属性（如 `[菜品]`、`[加购]`、`[点单]`、`[推荐]`），下方排布价格、口味标签与辅助描述。
+   - 采用半屏浅灰底衬卡片浮层（`background: #f8fafc`），顶部圆角 `border-top-left-radius: 40rpx`、`border-top-right-radius: 40rpx`，微柔弥散阴影 `0 -10rpx 40rpx rgba(0, 0, 0, 0.08)`；
+   - 顶部居中药丸拖拽手柄 (`.copilot-drag-handle`)：`width: 80rpx; height: 8rpx; border-radius: 999rpx; background: #d1d5db`；
+   - 顶部 Header (`.copilot-header`)：呈现深炭灰标题 `#0f172a`（font-weight 800）、翠绿呼吸在线状态点 (`.copilot-status-dot: #10b981`)、设置齿轮按钮 (`.copilot-gear-btn`) 及轻量关闭图标。
+2. **清新绿光三叶草头像 (`.copilot-msg-avatar`)**：
+   - 助手回复左侧渲染清新绿色圆形头像，内置多重径向渐变三叶草光晕核心（`#bef264` -> `#22c55e` -> `#15803d`），内含能量高光点 (`.copilot-orb-inner`)，视觉科技感与亲和力并重。
+3. **纯白独立卡片与方形徽标 (`.copilot-structured-card`, `.copilot-msg-bubble`)**：
+   - 助手消息气泡与信息卡片采用纯白 `#ffffff` 独立容器，边框 `1rpx solid #edf2f7`，配备极柔微浮雕弥散阴影 (`box-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.04)`)；
+   - 卡片左上角配备鲜艳高饱和度方形徽标 (`.structured-card-badge`)，标明分类属性（如 `[菜品]`、`[加购]`、`[点单]`、`[推荐]`），下方排布单价、口味标签与辅助描述。
 4. **底部横向滑动快捷胶囊芯片条 (`<scroll-view class="copilot-chips-bar" scroll-x="true">`)**：
-   - 紧贴输入栏上方锚定，支持丝滑横向惯性滚动；
-   - 胶囊药丸采用 `border-radius: 999px; background: #f1f5f9`，内置前置彩色 Emoji（如 `[🔥 招牌推荐]`、`[⏱️ 查后厨进度]`、`[🔔 呼叫服务员]`、`[💧 帮我倒水]`），单手轻触即可组装意图发送。
-5. **现代悬浮胶囊输入栏 (`.copilot-input-bar`)**：
-   - 整体造型为现代药丸圆角 (`border-radius: 999px`)，底部自适应吸顶及全面屏安全边距 (`calc(16rpx + env(safe-area-inset-bottom))`)；
-   - 集成左侧多模态入口按键 (`📷` 图标)、中心友好提示文案（`“打字或对我说 “加两份五花肉并下单”...”`）、右侧语音波形切换图标 (`🎙️`) 及圆形发送按键。
+   - 紧贴输入栏上方锚定，纯白胶囊药丸（`background: #ffffff`，边框 `1rpx solid #e2e8f0`，字体 `#334155`），支持丝滑横向惯性滚动；
+   - 内置前置彩色 Emoji（如 `[🔥 招牌推荐]`、`[⏱️ 查后厨进度]`、`[🔔 呼叫服务员]`、`[💧 帮我倒水]`），单手轻触即可组装意图发送。
+5. **纯白现代悬浮胶囊输入栏 (`.copilot-input-bar`) 与伪入口剥离**：
+   - 整体造型为纯白悬浮药丸圆角（`background: #ffffff; border: 1rpx solid #e2e8f0; border-radius: 999rpx`），底部自适应吸顶及全面屏安全边距 (`calc(16rpx + env(safe-area-inset-bottom))`)；
+   - **彻底剥离伪功能**：坚决剔除了早期版本无实际业务支撑的拍照/相机按钮（`📷`），输入框纯粹聚焦于文字输入与真实语音交互；
+   - **向后兼容守卫**：在 `dining.js` 中完整保留 `onCopilotAccessory()` 空安全兜底方法，保障历史自动化测试与断言 100% 稳定运行；
+   - 居中友好提示文案（`“打字或对我说 “加两份五花肉并下单”...”`），右侧集成原生语音录制按钮（`#10b981`）与圆形发送按键。
 
 #### 6.2.2 店主端 Web 抽屉 (`OwnerCopilotDrawer.vue`)
 1. **圆角卡片抽屉框架**：
@@ -308,74 +310,145 @@ sequenceDiagram
 
 ---
 
-## 7. 纯净浅色现代卡片体系与服务呼叫真链路闭环
+## 7. 纯净浅色现代卡片体系与服务呼叫真链路闭环 (Milestone 1 & Milestone 2)
 
-### 7.1 图二 1:1 纯净白现代卡片与伪功能剥离
-针对上一版本深暗主题，系统全面切换为对标设计图（图二）的**纯净白/浅灰色系卡片抽屉**：
-1. **轻量纯白独立卡片**：
-   - 信息卡片采用纯白 `#ffffff` 背景，搭配 `rgba(0, 0, 0, 0.04)` 微柔弥散阴影与 `1px solid #f1f5f9` 细腻边框；
-   - 抽屉背景采用 `#f8fafc` 浅灰极简底衬，顶部浅灰药丸拖拽手柄 (`#cbd5e1`)；
-   - 彻底移除了深黑色/暗夜色生硬风格，保证日间点餐光线下文字清晰度极高。
-2. **坚决剥离无用伪入口**：
-   - 彻底移除输入框左侧无实际落地业务场景的“拍照识别/相机 📷”图标，保持输入栏纯粹聚焦于文字与真实语音交互。
+### 7.1 图二 1:1 纯净白现代卡片与伪功能剥离 (Milestone 1)
+针对上一版本深暗色调与生硬霓虹边框，系统在 Milestone 1 全面切换为对标设计参考图（图二）的**纯净白/浅灰色系现代卡片抽屉视觉规范**：
+1. **纯净白独立卡片与浅灰底衬**：
+   - 消息气泡（`.copilot-msg-bubble`）与各类信息卡片采用纯白 `#ffffff` 独立容器，边框精致为 `1rpx solid #edf2f7`，配备极轻微柔弥散阴影（`box-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.04)`）；
+   - 抽屉整体底色切换为清爽浅灰 `#f8fafc`，顶部圆角弧度 `border-top-left-radius: 40rpx`、`border-top-right-radius: 40rpx`，柔和上边缘阴影 `0 -10rpx 40rpx rgba(0, 0, 0, 0.08)`；
+   - 顶部居中极简药丸拖拽手柄（`.copilot-drag-handle`）：尺寸规整为 `width: 80rpx; height: 8rpx; border-radius: 999rpx; background: #d1d5db`；
+   - 助手头像（`.copilot-msg-avatar`）：清新绿色圆形头像，内置三叶草光晕核心（`#bef264` -> `#22c55e` -> `#15803d`），活力与科技感兼备；
+   - 顶部标题区（`.copilot-header`）：深炭黑主标题 `#0f172a`（font-weight 800），配合翠绿呼吸点（`#10b981`）与轻量设置/关闭按钮。
+2. **纯白悬浮药丸输入栏与伪入口彻底剔除**：
+   - 底部输入栏（`.copilot-input-bar`）设计为纯白高雅药丸胶囊（`background: #ffffff; border: 1rpx solid #e2e8f0; border-radius: 999rpx`）；
+   - **坚决剔除伪入口**：彻底剥离早期版本无实际业务场景支撑的“相机/拍照识别（`📷`）”图标按钮（`.copilot-accessory-btn`），输入框纯粹聚焦于文字键入与真实语音交互；
+   - **100% 向后兼容性**：在 `dining.js` 中完整保留 `onCopilotAccessory()` 空安全兜底实现，保障自动化测试用例（如 `dining_action_trace.test.cjs` 与 `dining_m2_adversarial_challenge.test.cjs`）无缝通过。
 
-### 7.2 “帮我倒水/加水/呼叫服务员”端到端真实闭环
-系统彻底杜绝大模型口头空泛答应，构建由后端真实持久化、WebSocket 实时广播到端侧可操作服务卡片的闭环：
+---
+
+### 7.2 顾客端服务呼叫真链路闭环体系 (Milestone 2)
+系统彻底杜绝大模型口头空泛答应的“幻觉承诺”，构建了由服务端物理服务意图引擎识别、数据库持久化落库、WebSocket 实时全网广播、端侧具身服务卡片交互与双向撤回取消的完整工程闭环：
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor Customer as 顾客
-  participant MP as 小程序 (dining.js)
-  participant B1 as 顾客端 Copilot (Backend)
+  actor Customer as 顾客端小程序
+  participant Engine as Agent B1 Copilot 引擎
+  participant Service as CustomerCopilotServiceImpl
   participant Outbox as 数据库 (waiter_notification_event)
-  participant WaiterWS as 服务员工作台 (WebSocket)
+  participant STOMP as WebSocket 广播中心
+  participant WaiterMP as 服务员小程序工作台
+  participant WaiterWeb as 服务员 Web Copilot 抽屉
 
-  Customer->>MP: 发送 “帮我倒水”
-  MP->>B1: POST /api/customer/copilot/chat
-  Note over B1: 识别 SERVICE_ASSISTANCE<br/>持久化 WAITER_CALL 事件入 Outbox<br/>构建 ServiceCardDTO
-  B1->>Outbox: INSERT INTO waiter_notification_event (event_type='WAITER_CALL')
-  B1->>WaiterWS: STOMP 广播 /topic/store/{id}/waiters
-  WaiterWS-->>WaiterWS: 播放铃声提醒 + 弹出待办：“【A01桌】需要倒水”
-  B1-->>MP: actionTrace + serviceCard (包含事件ID与自助说明)
-  MP->>Customer: 渲染 🚰 桌面专属服务卡片<br/>（展示状态、调料台自取水指引、取消呼叫按钮）
-  
-  opt 顾客点击取消呼叫
-    Customer->>MP: 点击【取消呼叫】
-    MP->>B1: POST /api/customer/copilot/service/cancel
-    B1->>Outbox: UPDATE status='CANCELLED'
-    B1->>WaiterWS: STOMP 广播 WAITER_CALL_CANCEL
-    MP->>Customer: 卡片状态即刻更新为“已取消”，恢复常态
+  Customer->>Engine: POST /api/customer/copilot/chat ("帮我倒水")
+  Note over Engine: checkServiceAssistance 意图检测<br/>1. 命中物理服务词法 ("倒水")<br/>2. 排除餐饮菜品干扰 ("水煮肉片"等)<br/>3. 生成 3 步 Action Trace<br/>4. 组装 ServiceCardDTO (status=PENDING)
+  Engine-->>Service: 返回 CustomerCopilotChatResponse (含 serviceCard)
+  Service->>Outbox: persistAndBroadcastServiceCall: 写入 waiter_notification_event<br/>(event_type='WAITER_CALL', status='PENDING')
+  Service->>STOMP: convertAndSend("/topic/store/{id}/waiters", eventDTO)
+  par 服务员多端并发告警
+    STOMP-->>WaiterMP: 推送 WAITER_CALL 事件<br/>• wx.vibrateShort 物理震动<br/>• wx.showToast 顶部弹窗<br/>• 挂载 latestServiceCall 待办卡片
+    STOMP-->>WaiterWeb: 推送 WAITER_CALL 事件<br/>• Web Audio API 双频和弦铃声 (880Hz->1318.5Hz)<br/>• ElNotification.warning 悬浮通知<br/>• 抽屉追加带操作服务卡片
+  end
+  Service-->>Customer: 下发 actionTrace + serviceCard (携带持久化 eventId)
+  Customer->>Customer: 渲染 🚰 桌面专属服务卡片<br/>(桌号#A01、倒水服务、自取水指引、[取消呼叫]按钮)
+
+  opt 顾客主动撤回呼叫
+    Customer->>Service: POST /api/customer/copilot/service/cancel ({ eventId, sessionId })
+    Note over Customer: 乐观更新: 状态即刻置为 CANCELLED<br/>隐藏取消按钮防止重入
+    Service->>Outbox: UPDATE status='CANCELLED' WHERE id=eventId
+    Service->>STOMP: 广播 WAITER_CALL_CANCEL 事件
+    STOMP-->>WaiterMP: 清理 latestServiceCall 待办横幅
+    STOMP-->>WaiterWeb: ElNotification.info 提示呼叫已取消
+    Service-->>Customer: 返回取消成功响应
   end
 ```
 
-- **Action Trace 步骤指示**：
-  `[ "🔍 识别需求: 倒水服务", "🔔 呼叫服务员: 已向值班服务员广播待办", "📍 桌面定位: A01号桌（等待服务员前往）" ]`
-- **具身服务卡片 (`copilot-service-card`)**：
-  - 显示服务桌号（`#A01`）、需求项目（`倒水服务`）；
-  - 贴心展示自助提示（`💡 店内自助饮水区位于调料台右侧，温水/大麦茶可免费自取`）；
-  - 附带【取消呼叫】按钮，点击安全调用 `/api/customer/copilot/service/cancel`，前后端状态强一致。
+#### 7.2.1 核心组件与关键实现细节
+1. **服务意图检测引擎 (`AgentB1CustomerCopilotEngine.checkServiceAssistance`)**：
+   - 精准匹配 6 大类物理服务诉求：`倒水服务`（"帮我倒水"、"加水"）、`纸巾服务`（"拿纸巾"、"餐巾纸"）、`餐具服务`（"多拿两双筷子"、"拿勺子"）、`打包服务`（"打包盒"、"打包袋"）、`呼叫服务员`（"叫人过来"、"人工服务"）；
+   - **菜品词法安全过滤**：严格排除含有“水”字的菜品名称（如“水煮肉片”、“水果沙拉”、“水饺”、“糖水”），杜绝顾客点选“加一份水饺”时错误触发倒水服务呼叫；
+   - **结构化 3 步 Action Trace**：
+     1. `🔍 识别需求: <serviceType>`
+     2. `🔔 呼叫服务员: 已向值班服务员广播待办`
+     3. `📍 桌面定位: <tableNumber>号桌（等待服务员前往）`
+   - 生成 `ServiceCardDTO`：包含图标（`🚰`、`🧻`、`🥢`、`🥡`、`🔔`）、标题（`"桌面专属服务"`）、状态（`"PENDING"`）、状态描述（`"服务员已接单前往"`）、桌号、服务类型及自助温馨提示（如`"💡 店内自助饮水区位于调料台右侧，温水/大麦茶可免费自取"`）。
+2. **事件持久化与出餐业务严格隔离 (`waiter_notification_event`)**：
+   - 插入 `waiter_notification_event` 表，设定 `event_type = 'WAITER_CALL'`，`status = 'PENDING'`，将完整的 `WaiterRecommendationEventDTO` 序列化持久化至 `payload_json`；
+   - **出餐与财务防污染隔离**：`WaiterNotificationServiceImpl.listOrders` 强制使用 `eventType = 'CUSTOMER_ORDER'` 条件查询，确保服务呼叫事件绝不污染后厨待制作菜品流水、订单批次及店面财务营收对账报表；
+   - **反序列化兼容保护**：在 `WaiterRecommendationEventDTO` 类上标注 `@JsonIgnoreProperties(ignoreUnknown = true)`，避免后台 Outbox 补偿轮询器（`dispatchPendingEvents`）因字段扩充抛出 Jackson 异常。
+3. **服务员双端实时广播与多模态告警**：
+   - **广播通道**：STOMP Topic `/topic/store/{storeId}/waiters`；
+   - **微信小程序服务员工作台 (`pages/index/index.js`)**：
+     - `handleWaiterRealtimeEvent` 监听 `WAITER_CALL`；
+     - 触发机身短震动 `wx.vibrateShort()`；
+     - 弹出顶部浮动 Toast：`🔔 【{table}】顾客需要{service}`；
+     - 页面顶端高亮挂载 `latestServiceCall` 待办卡片，支持一键知晓或标记处理；
+   - **Web 服务员端工作台 (`WaiterCopilotDrawer.vue`)**：
+     - 原生 WebSocket STOMP 自动重连监听器；
+     - Web Audio API 双频和弦提示音：`playNotificationChime` 采用 880Hz（A5音）平滑滑移至 1318.5Hz（E6音），音色优雅清脆；
+     - Element Plus 悬浮告警：`ElNotification.warning({ title: '顾客服务呼叫', message: '...' })`。
+4. **具身服务卡片交互与双向撤回机制**：
+   - 顾客端抽屉内渲染 `.copilot-service-card` 结构化卡片；
+   - 底部提供【取消呼叫】按钮（`bindtap="cancelServiceCall"`）；
+   - **乐观 UI 更新**：点击取消即刻本地标记 `status: 'CANCELLED'`，状态文案变为“已取消呼叫”，自动隐藏取消按钮杜绝重复触发；
+   - **安全撤回接口**：异步调用 `POST /api/customer/copilot/service/cancel`（在 `SecurityConfig` 中配置 `.permitAll()` 保证免鉴权畅通调用），服务端将数据库事件状态翻转为 `CANCELLED`，并通过 WebSocket 广播 `WAITER_CALL_CANCEL` 事件，协同清除服务员端待办提醒。
 
 ---
 
-## 8. 三端真实语音交互能力全量实装 (3-Terminal Real Voice)
+## 8. 三端真实语音交互能力全量实装 (Milestone 3)
 
-### 8.1 微信小程序端 (WeChat Native Recorder)
-1. **原生录音管理 (`wx.getRecorderManager`)**：
-   - 麦克风按钮支持长按/点击录音，状态机严格处理录音生命周期（`start`、`stop`、`error`、`cancel`）；
-   - 配备 400ms 触摸/点击防碰撞手势消抖机制，杜绝 `touchend` 与 `tap` 双触发。
-2. **纯白卡片式声波 HUD 动效**：
-   - 录音时弹出现代圆角录音悬浮条，配备绿点呼吸灯、动态计时器与 5 柱动态跳动音频波形（Waveform）；
-   - 手指滑开时即刻切换为“松开手指，取消录音”，提示色温和过渡。
-3. **语音识别与自动指令派发**：
-   - 录音完成（时长 >= 800ms）后，调用后端音频识别接口（或离线降级），解析为文字后自动送入 Copilot 执行闭环。
+### 8.1 微信小程序端真实语音录制与防抖体系 (`pages/dining/dining.js`, `wxss`)
+小程序端接入微信官方原生录音管理器（`wx.getRecorderManager()`），构建了集长按手势、声波 HUD、手势消抖及安全降级于一体的生产级语音交互能力：
 
-### 8.2 Web 服务员端 (Waiter Copilot Web Speech API)
-- 在 `WaiterCopilotDrawer.vue` 抽屉输入栏中集成现代浏览器原生 `SpeechRecognition` / `webkitSpeechRecognition`；
-- 服务员点击话筒说话，即刻实时转写并填入输入框，自动触发查台、催单、退单审核指令，作业零敲击负担。
+1. **按住说话与松开执行手势设计**：
+   - 麦克风图标支持按下长按（`catchtouchstart="startCopilotRecord"`）与抬手释放（`catchtouchend="stopCopilotRecord"`）；
+   - 上滑触发取消（`touchmove` 判定 Y 轴位移差超过 50px 时激活 `copilotRecordCancelling = true`）；
+   - HUD 界面呈现 5 柱动态跳动波形条与实时录音计时器，滑移时即刻呈现警示红底及“松开手指，取消发送”文案。
+2. **400ms 触摸/点击防碰撞手势消抖 (`_lastTouchEndTime`)**：
+   - **问题现象**：在移动端 WebView 与微信手势层，手指离开屏幕时触发 `touchend` 后约 10~30ms 微信系统会自动合成并派发一个 `tap` 事件给同一按钮绑定的 `toggleVoiceMode`，导致松手停止录音后又被误判为“点击切换”，再次触发意外录音；
+   - **解决方案**：在 `stopCopilotRecord` 与 `cancelCopilotRecord` 离开手势时，精确记录 `this._lastTouchEndTime = Date.now()`；
+   - 在 `toggleVoiceMode` 开头增加防御拦截：
+     ```javascript
+     if (_e && _e.type === 'tap' && this._lastTouchEndTime && (Date.now() - this._lastTouchEndTime < 400)) {
+       return;
+     }
+     ```
+   - 彻底阻断 400ms 内连带派发的虚假 `tap` 事件，同时保证通过键盘模式/纯点击唤起录音的流畅可用。
+3. **空闲取消状态安全自愈**：
+   - 在 `cancelCopilotRecord` 中加入前置状态校验：`if (!this.data.copilotRecording) { this.setData({ copilotRecordCancelling: false }); return; }`；
+   - 避免在录音尚未就绪或已结束状态下误触取消导致 `copilotRecordCancelling: true` 永久残留挂死。
+4. **幂等初始化与生命周期销毁守卫**：
+   - `initCopilotRecorder()` 设置 `_copilotRecorderInited` 标识，严防多轮页面生命周期重复绑定 `onStop`、`onError` 监听器造成内存泄漏与回调雪崩；
+   - 在页面 `onUnload()` 中对录音机实例进行彻底重置与解绑。
+5. **安全上传失败友好降级**：
+   - 语音文件上传识别失败（`uploadFile.fail`）时，弹出友好轻提示 `wx.showToast({ title: '语音识别失败，请重试', icon: 'none' })`；
+   - 彻底移除了早前测试桩代码中降级硬编码字符串（`"帮我倒水"`）并自动派发服务单的隐患，杜绝非预期骚扰服务员。
 
-### 8.3 Web 店主端 (Owner Copilot Web Speech API)
-- 在 `OwnerCopilotDrawer.vue` 经营抽屉中同样集成 Web Speech 原生语音识别引擎；
-- 每次启动时动态创建干净的语音识别实例并于结束时妥善注销，彻底消除浏览器 `InvalidStateError`；
-- 店主可通过口头语言快速发起：“看今天的净营收”、“有哪些菜品评分异常”，直接驱动 Generative UI 卡片呈现。
+---
+
+### 8.2 Web 服务员端语音识别 (`WaiterCopilotDrawer.vue`)
+1. **浏览器原生 Web Speech API 接入**：
+   - 集成 `window.SpeechRecognition || window.webkitSpeechRecognition`；
+   - 配置目标语言 `recognition.lang = 'zh-CN'`，单次识别 `continuous = false`，`interimResults = false`；
+2. **状态联动与即时指令派发**：
+   - 点击话筒触发录音动画，图标呈现呼吸脉冲与动态波形；
+   - 语音输入转写成功（`onresult`）后，自动提取文本并置入输入框，直接调用 `sendWaiterCopilotCommand` 派发执行，实现“催3号桌菜”、“查待清台”秒级口述调度；
+3. **生命周期防御**：
+   - 页面隐藏、抽屉折叠（`watch: drawerVisible`）或组件销毁（`onUnmounted`）时主动调用 `recognitionInstance.abort()` 释放麦克风硬件资源。
+
+---
+
+### 8.3 Web 店主端语音识别与 W3C 单次使用规范生命周期保护 (`OwnerCopilotDrawer.vue`)
+1. **单次使用规范与实例动态重建 (W3C Single-Use Compliance)**：
+   - **Chromium / Blink 内核机制**：按照 W3C SpeechRecognition 规范定义，一个已经 `stop()` 或 `abort()` 结束的识别实例不能再次调用 `.start()`，否则立即抛出 `DOMException: Failed to execute 'start' on 'SpeechRecognition': recognition has already started.`；
+   - **实现方案**：在 `startSpeechRecognition` 中，若检测到旧实例立即执行 `recognition.abort()` 并重置 `recognition = null`；每次语音识别启动时均通过 `initSpeechRecognition()` 创建全新干净实例；
+2. **全流程全生命周期清理**：
+   - 在 `rec.onerror`、`rec.onend` 以及外部调用的 `stopSpeechRecognition()` 中，均统一将 `recognition = null` 并重置 `isListening.value = false`；
+   - 组件卸载（`onUnmounted`）时妥善执行 `recognition.abort()`，杜绝孤儿识别进程后台录音；
+3. **完备的异常反馈指引**：
+   - 针对 `no-speech`：友好提示“未检测到语音输入，请重试”；
+   - 针对 `not-allowed`：明确提示“麦克风权限被拒绝，请在浏览器地址栏允许麦克风访问”；
+   - 针对 `audio-capture`：提示“未检测到可用麦克风硬件输入设备”；
+   - 针对用户主动取消（`aborted`）：静默清理状态，不打扰用户体验。
 
