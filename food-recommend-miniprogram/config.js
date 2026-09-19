@@ -21,8 +21,10 @@ try {
   isDevTools = false
 }
 
+const PROD_URL = 'https://food.hynu.site'
+
 const BASE_URL = localConfig.BASE_URL || (
-  isDevTools ? `http://127.0.0.1:${PORT}` : `http://${LAN_IP}:${PORT}`
+  isDevTools ? `http://127.0.0.1:${PORT}` : PROD_URL
 )
 
 module.exports = {

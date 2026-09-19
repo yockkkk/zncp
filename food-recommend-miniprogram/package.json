@@ -1,17 +1,19 @@
 {
   "name": "food-recommend-miniprogram",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "app.js",
   "type": "module",
   "scripts": {
     "test": "node utils/waiterSocket.test.cjs && node utils/customerIdentity.test.cjs && node pages/dining/dining.test.cjs && node pages/dining/dining_action_trace.test.cjs && node pages/index/index.test.cjs",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "upload": "node upload.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "eslint": "^10.5.0"
+    "eslint": "^10.5.0",
+    "miniprogram-ci": "^2.1.31"
   }
 }

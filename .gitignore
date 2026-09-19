@@ -43,6 +43,8 @@ storage/
 # Local WeChat developer settings
 food-recommend-miniprogram/config.local.js
 food-recommend-miniprogram/project.private.config.json
+*.key
+private.*.key
 
 # Generated presentation/artifact workspaces
 projects/
