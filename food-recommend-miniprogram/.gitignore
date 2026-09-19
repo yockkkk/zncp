@@ -3,3 +3,4 @@ miniprogram_npm/
 .DS_Store
 *.key
 private.*.key
+*.jpg
