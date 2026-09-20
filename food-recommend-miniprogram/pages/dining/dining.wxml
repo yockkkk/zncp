@@ -7,13 +7,13 @@
     </view>
     <view class="nav-center">
       <view class="nav-title-row">
-        <text class="nav-table-title">{{tableNumber || (tableId ? ('#' + tableId) : '未选桌')}}</text>
-        <view class="customer-pill" bindtap="openProfileModal">
-          <text class="pill-name">{{customerName ? (customerName + ' ' + (customerPhoneMasked || '')) : '👤 登记信息'}}</text>
+        <text class="nav-table-title" bindtap="showTableAndPartyModal">{{tableNumber || (tableId ? ('#' + tableId) : '未选桌')}}</text>
+        <view class="customer-pill" bindtap="openPartySizeModal">
+          <text class="pill-name">{{customerName ? (customerName + ' ' + (customerPhoneMasked || '')) : (partySizeText || (partySize + '人'))}}</text>
           <text class="pill-edit">✏️</text>
         </view>
       </view>
-      <text class="nav-table-sub" bindtap="openPartySizeModal">{{sessionId ? ((partySizeText || (memberCount + '人')) + '就餐 · 堂食中 ✏️') : (tablePickerVisible ? '请点选桌台 👆' : '正在绑定桌台...')}}</text>
+      <text class="nav-table-sub" bindtap="openPartySizeModal">{{sessionId ? ((partySizeText || (partySize + '人')) + '就餐 · 堂食中 ✏️') : (tablePickerVisible ? '请点选桌台 👆' : '正在绑定桌台...')}}</text>
     </view>
     <view class="nav-right-actions">
       <view class="nav-action nav-action-history" bindtap="goOrderHistory" id="btn-order-history">
@@ -550,7 +550,6 @@
           bindtap="onSelectPartySize"
         >
           <text class="party-size-label">{{item.label}}</text>
-          <text class="party-size-desc">{{item.desc}}</text>
         </view>
       </view>
     </view>

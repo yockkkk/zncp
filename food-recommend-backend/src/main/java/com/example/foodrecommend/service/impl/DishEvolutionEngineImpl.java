@@ -208,11 +208,12 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
 
         List<DishTagVO> tagVOs = new ArrayList<>();
         LocalDateTime lastCalculated = null;
-        if (evoList != null) {
+        if (evoList != null && !evoList.isEmpty()) {
             for (DishTagEvolution evo : evoList) {
                 if (lastCalculated == null && evo.getUpdateTime() != null) {
                     lastCalculated = evo.getUpdateTime();
                 }
+                Double dw = evo.getDecayedWeight() != null ? evo.getDecayedWeight().doubleValue() : 0.0;
                 tagVOs.add(DishTagVO.builder()
                         .tagId(evo.getTagId())
                         .tagName(evo.getTagName())
@@ -220,8 +221,44 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
                         .polarity(evo.getPolarity())
                         .rawCount(evo.getRawCount())
                         .recent7dCount(evo.getRecent7dCount())
-                        .decayedWeight(evo.getDecayedWeight() != null ? evo.getDecayedWeight().doubleValue() : 0.0)
+                        .decayedWeight(dw)
+                        .weight(dw)
                         .build());
+            }
+        } else {
+            // 当 dish_tag_evolution 暂无周期汇总记录时，实时从已审核评价标签库聚合 fallback
+            List<DishReviewTag> reviewTags = dishReviewTagMapper.selectList(new LambdaQueryWrapper<DishReviewTag>()
+                    .eq(DishReviewTag::getDishId, dishId));
+            if (reviewTags != null && !reviewTags.isEmpty()) {
+                Map<String, List<DishReviewTag>> grouped = reviewTags.stream()
+                        .filter(t -> t.getTagName() != null && !t.getTagName().isBlank())
+                        .collect(Collectors.groupingBy(DishReviewTag::getTagName));
+
+                for (Map.Entry<String, List<DishReviewTag>> entry : grouped.entrySet()) {
+                    List<DishReviewTag> tList = entry.getValue();
+                    DishReviewTag first = tList.get(0);
+                    int count = tList.size();
+                    double avgConf = tList.stream()
+                            .mapToDouble(t -> t.getConfidence() != null ? t.getConfidence().doubleValue() : 0.8)
+                            .average()
+                            .orElse(0.8);
+                    double calculatedWeight = Math.round((avgConf * Math.min(2.0, count * 0.4 + 0.6)) * 100.0) / 100.0;
+                    if (lastCalculated == null && first.getCreateTime() != null) {
+                        lastCalculated = first.getCreateTime();
+                    }
+
+                    tagVOs.add(DishTagVO.builder()
+                            .tagId(first.getTagId())
+                            .tagName(entry.getKey())
+                            .category(first.getCategory() != null ? first.getCategory() : "FLAVOR")
+                            .polarity(first.getPolarity() != null ? first.getPolarity() : 1)
+                            .rawCount(count)
+                            .recent7dCount(count)
+                            .decayedWeight(calculatedWeight)
+                            .weight(calculatedWeight)
+                            .build());
+                }
+                tagVOs.sort((a, b) -> Double.compare(b.getDecayedWeight(), a.getDecayedWeight()));
             }
         }
 
@@ -234,12 +271,14 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
                 .dishName(dish.getName())
                 .category(dish.getCategory())
                 .status(status)
+                .stage(status)
                 .totalReviews(totalReviews)
                 .accumulating(isAccumulating)
                 .accumulatingStatusText(statusText)
                 .averageRating(avgRating)
-                .lastCalculatedAt(lastCalculated)
+                .lastCalculatedAt(lastCalculated != null ? lastCalculated : LocalDateTime.now())
                 .tags(tagVOs)
+                .evolvedTags(tagVOs)
                 .anomalyWarningCount((int) unresolvedCount)
                 .build();
     }

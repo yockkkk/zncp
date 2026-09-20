@@ -51,6 +51,12 @@ public class OwnerOrderTraceVO implements Serializable {
     @Schema(description = "订单状态: PENDING/CONFIRMED/SERVED/COMPLETED/PAID/CANCELLED", example = "PAID")
     private String status;
 
+    @Schema(description = "支付状态: PAID(已结账) / UNPAID(就餐中未结) / ABNORMAL_CLEARED(异常清台挂账)", example = "PAID")
+    private String paymentStatus;
+
+    @Schema(description = "支付方式: WECHAT / CASH / NONE", example = "WECHAT")
+    private String payMethod;
+
     @Schema(description = "订单总额", example = "168.00")
     private BigDecimal totalAmount;
 
@@ -71,4 +77,24 @@ public class OwnerOrderTraceVO implements Serializable {
 
     @Schema(description = "评价详情与菜品口碑标签")
     private CustomerOrderReviewDetailDTO reviewDetail;
+
+    @Schema(description = "是否存在异常清台审计", example = "true")
+    private Boolean hasAbnormalClear;
+
+    @Schema(description = "异常清台复盘追溯详情")
+    private AbnormalClearDetailVO abnormalClearInfo;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AbnormalClearDetailVO implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private Long logId;
+        private String reason;
+        private String remark;
+        private BigDecimal unpaidAmount;
+        private String waiterName;
+        private String clearTime;
+    }
 }

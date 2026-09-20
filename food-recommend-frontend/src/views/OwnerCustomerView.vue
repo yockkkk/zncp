@@ -147,9 +147,35 @@
                 <span class="party-badge">就餐人数: {{ order.partySize || 1 }}人</span>
                 <span class="order-id">单号 #{{ order.orderId }}</span>
               </div>
-              <el-tag :type="getStatusType(order.status)" size="small">
-                {{ getStatusLabel(order.status) }}
-              </el-tag>
+              <div class="order-tags-right">
+                <el-tag
+                  v-if="order.paymentStatus === 'ABNORMAL_CLEARED' || order.hasAbnormalClear"
+                  type="danger"
+                  effect="dark"
+                  size="small"
+                >
+                  ⚠️ 异常清台挂账
+                </el-tag>
+                <el-tag
+                  v-else-if="order.paymentStatus === 'PAID'"
+                  type="success"
+                  effect="light"
+                  size="small"
+                >
+                  🟢 已结账
+                </el-tag>
+                <el-tag
+                  v-else
+                  type="info"
+                  effect="light"
+                  size="small"
+                >
+                  🔵 堂食就餐中
+                </el-tag>
+                <el-tag :type="getStatusType(order.status)" size="small" style="margin-left: 6px">
+                  {{ getStatusLabel(order.status) }}
+                </el-tag>
+              </div>
             </div>
 
             <div class="session-meta">
@@ -157,6 +183,22 @@
                 >会话ID: <code class="sess-code">{{ order.sessionId }}</code></span
               >
               <span class="meta-item">下单时间: {{ order.createTime }}</span>
+            </div>
+
+            <!-- 异常清台审计复盘卡片 -->
+            <div v-if="order.hasAbnormalClear && order.abnormalClearInfo" class="abnormal-clear-box">
+              <div class="ac-header">
+                <span class="ac-badge">🚨 异常清台复盘记录</span>
+                <span class="ac-reason">原因: <b>{{ order.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span>
+                <span class="ac-unpaid">未结损失: ¥{{ formatPrice(order.abnormalClearInfo.unpaidAmount) }}</span>
+              </div>
+              <div class="ac-meta-row">
+                <span>责任服务员: <b>{{ order.abnormalClearInfo.waiterName || '系统' }}</b></span>
+                <span>清台时间: {{ order.abnormalClearInfo.clearTime }}</span>
+              </div>
+              <div v-if="order.abnormalClearInfo.remark" class="ac-remark-row">
+                <b>复盘备注:</b> {{ order.abnormalClearInfo.remark }}
+              </div>
             </div>
 
             <!-- 所点菜品清单 -->
@@ -288,12 +330,40 @@
         <div v-else class="trace-cards-scroll">
           <div v-for="item in traceResults" :key="item.orderId" class="order-trace-card">
             <div class="card-top">
-              <span class="order-id">单号 #{{ item.orderId }}</span>
-              <el-tag type="warning">桌号 {{ item.tableNumber }} ({{ item.partySize }}人)</el-tag>
-              <el-tag :type="getStatusType(item.status)">{{ getStatusLabel(item.status) }}</el-tag>
-              <span class="orange" style="font-weight: 700"
-                >¥{{ formatPrice(item.totalAmount) }}</span
-              >
+              <div class="order-basic-left">
+                <span class="order-id">单号 #{{ item.orderId }}</span>
+                <el-tag type="warning">桌号 {{ item.tableNumber }} ({{ item.partySize }}人)</el-tag>
+              </div>
+              <div class="order-tags-right">
+                <el-tag
+                  v-if="item.paymentStatus === 'ABNORMAL_CLEARED' || item.hasAbnormalClear"
+                  type="danger"
+                  effect="dark"
+                  size="small"
+                >
+                  ⚠️ 异常清台
+                </el-tag>
+                <el-tag
+                  v-else-if="item.paymentStatus === 'PAID'"
+                  type="success"
+                  effect="light"
+                  size="small"
+                >
+                  🟢 已结账
+                </el-tag>
+                <el-tag
+                  v-else
+                  type="info"
+                  effect="light"
+                  size="small"
+                >
+                  🔵 就餐中
+                </el-tag>
+                <el-tag :type="getStatusType(item.status)" size="small" style="margin-left: 6px">{{ getStatusLabel(item.status) }}</el-tag>
+                <span class="orange" style="font-weight: 700; margin-left: 8px"
+                  >¥{{ formatPrice(item.totalAmount) }}</span
+                >
+              </div>
             </div>
             <div class="session-meta">
               <span
@@ -303,6 +373,22 @@
                 >OpenID: <code>{{ item.openid }}</code></span
               >
               <span style="margin-left: 12px">时间: {{ item.createTime }}</span>
+            </div>
+
+            <!-- 异常清台复盘追溯卡片 -->
+            <div v-if="item.hasAbnormalClear && item.abnormalClearInfo" class="abnormal-clear-box">
+              <div class="ac-header">
+                <span class="ac-badge">🚨 异常清台复盘记录</span>
+                <span class="ac-reason">原因: <b>{{ item.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span>
+                <span class="ac-unpaid">未结损失: ¥{{ formatPrice(item.abnormalClearInfo.unpaidAmount) }}</span>
+              </div>
+              <div class="ac-meta-row">
+                <span>责任服务员: <b>{{ item.abnormalClearInfo.waiterName || '系统' }}</b></span>
+                <span>清台时间: {{ item.abnormalClearInfo.clearTime }}</span>
+              </div>
+              <div v-if="item.abnormalClearInfo.remark" class="ac-remark-row">
+                <b>复盘备注:</b> {{ item.abnormalClearInfo.remark }}
+              </div>
             </div>
             <div class="dish-items" style="margin-top: 8px">
               <div v-for="(d, di) in item.items || []" :key="di" class="dish-item-row">
@@ -715,5 +801,49 @@ onMounted(fetchCustomers)
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.order-tags-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.abnormal-clear-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.ac-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.ac-badge {
+  font-weight: 700;
+  color: #dc2626;
+}
+.ac-reason {
+  color: #7f1d1d;
+}
+.ac-unpaid {
+  color: #ef4444;
+  font-weight: 700;
+  margin-left: auto;
+}
+.ac-meta-row {
+  display: flex;
+  gap: 16px;
+  color: #991b1b;
+  margin-bottom: 4px;
+}
+.ac-remark-row {
+  color: #b91c1c;
+  background: rgba(254, 226, 226, 0.6);
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin-top: 4px;
 }
 </style>

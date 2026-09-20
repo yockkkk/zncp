@@ -15,6 +15,7 @@ public class CustomerDiningSessionStatusResponse {
     private Long tableId;
     private String tableNumber;
     private Integer memberCount;
+    private Integer partySize;
     private String sessionStatus;
 
     /** 偏好与安全边界 */

@@ -6,7 +6,10 @@ const config = require('./config')
 App({
   onLaunch() {
     // 启动时网络自检：直接 ping 后端健康检查端点，不依赖 wx.login
-    const probeUrl = config.BASE_URL + '/actuator/health'
+    const baseUrl = typeof config.getBaseUrl === 'function' ? config.getBaseUrl() : config.BASE_URL
+    const isLocal = typeof config.isLocalEnv === 'function' ? config.isLocalEnv() : false
+    console.log(`[env] Active Environment: ${isLocal ? 'LOCAL (本地环境)' : 'PROD (线上正式)'} -> ${baseUrl}`)
+    const probeUrl = baseUrl + '/actuator/health'
     console.log('[probe] -> GET', probeUrl)
     const t0 = Date.now()
     wx.request({

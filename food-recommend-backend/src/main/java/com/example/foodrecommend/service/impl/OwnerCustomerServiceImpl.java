@@ -10,6 +10,7 @@ import com.example.foodrecommend.service.OwnerCustomerService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -31,6 +32,15 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
     private final PrivacyCryptoService privacyCryptoService;
     private final CustomerReviewService customerReviewService;
     private final ObjectMapper objectMapper;
+
+    @Autowired(required = false)
+    private AbnormalTableClearLogMapper abnormalTableClearLogMapper;
+    @Autowired(required = false)
+    private DiningSessionMapper diningSessionMapper;
+    @Autowired(required = false)
+    private CustomerGlobalProfileMapper customerGlobalProfileMapper;
+    @Autowired(required = false)
+    private DiningSessionMemberMapper diningSessionMemberMapper;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -94,7 +104,70 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             customerMap.put(openid, vo);
         }
 
-        // 也涵盖有落单记录但暂未落入 sys_user 的顾客
+        // 4.1 涵盖 customer_global_profile 中已留资或微信登录的顾客
+        if (customerGlobalProfileMapper != null) {
+            List<CustomerGlobalProfile> profiles = customerGlobalProfileMapper.selectList(null);
+            if (profiles != null) {
+                for (CustomerGlobalProfile p : profiles) {
+                    if (p.getOpenid() == null || p.getOpenid().isBlank()) continue;
+                    String openid = p.getOpenid();
+                    String realName = privacyCryptoService != null ? privacyCryptoService.decryptNullable(p.getRealName()) : p.getRealName();
+                    String phone = privacyCryptoService != null ? privacyCryptoService.decryptNullable(p.getPhone()) : p.getPhone();
+
+                    OwnerCustomerVO existing = customerMap.get(openid);
+                    if (existing == null) {
+                        customerMap.put(openid, OwnerCustomerVO.builder()
+                                .openid(openid)
+                                .username("wx_" + (openid.length() > 8 ? openid.substring(openid.length() - 8) : openid))
+                                .nickname(realName != null && !realName.isBlank() ? realName : "微信顾客")
+                                .phone(phone != null ? phone : "")
+                                .createTime(p.getCreateTime() != null ? p.getCreateTime().format(FMT) : "")
+                                .orderCount(0)
+                                .totalSpend(BigDecimal.ZERO)
+                                .build());
+                    } else {
+                        if ((existing.getNickname() == null || "微信顾客".equals(existing.getNickname())) && realName != null && !realName.isBlank()) {
+                            existing.setNickname(realName);
+                        }
+                        if ((existing.getPhone() == null || existing.getPhone().isBlank()) && phone != null) {
+                            existing.setPhone(phone);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4.2 涵盖 dining_session_member 中开台的同行/主叫顾客
+        if (diningSessionMemberMapper != null) {
+            List<DiningSessionMember> members = diningSessionMemberMapper.selectList(null);
+            if (members != null) {
+                for (DiningSessionMember m : members) {
+                    if (m.getOpenid() == null || m.getOpenid().isBlank()) continue;
+                    String openid = m.getOpenid();
+                    OwnerCustomerVO existing = customerMap.get(openid);
+                    if (existing == null) {
+                        customerMap.put(openid, OwnerCustomerVO.builder()
+                                .openid(openid)
+                                .username("wx_" + (openid.length() > 8 ? openid.substring(openid.length() - 8) : openid))
+                                .nickname(m.getNickName() != null && !m.getNickName().isBlank() ? m.getNickName() : "微信顾客")
+                                .phone(m.getPhone() != null ? m.getPhone() : "")
+                                .createTime(m.getCreateTime() != null ? m.getCreateTime().format(FMT) : "")
+                                .orderCount(0)
+                                .totalSpend(BigDecimal.ZERO)
+                                .build());
+                    } else {
+                        if ((existing.getNickname() == null || "微信顾客".equals(existing.getNickname())) && m.getNickName() != null && !m.getNickName().isBlank()) {
+                            existing.setNickname(m.getNickName());
+                        }
+                        if ((existing.getPhone() == null || existing.getPhone().isBlank()) && m.getPhone() != null) {
+                            existing.setPhone(m.getPhone());
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4.3 也涵盖有落单记录但暂未落入 sys_user 的顾客
         for (String openid : ordersByOpenid.keySet()) {
             if (!customerMap.containsKey(openid)) {
                 customerMap.put(openid, OwnerCustomerVO.builder()
@@ -242,18 +315,97 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 timeStr = payload.getCreateTime();
             }
 
+            String effectiveSessionId = ev.getSessionId() != null ? ev.getSessionId() : (payload != null ? payload.getSessionId() : "");
+            DiningSession session = null;
+            if (!effectiveSessionId.isBlank() && diningSessionMapper != null) {
+                try {
+                    session = diningSessionMapper.selectById(effectiveSessionId);
+                } catch (Exception ignored) {}
+            }
+
+            // 异常清台关联复盘
+            AbnormalTableClearLog clearLog = null;
+            if (abnormalTableClearLogMapper != null) {
+                try {
+                    if (!effectiveSessionId.isBlank()) {
+                        clearLog = abnormalTableClearLogMapper.selectOne(new LambdaQueryWrapper<AbnormalTableClearLog>()
+                                .eq(AbnormalTableClearLog::getSessionId, effectiveSessionId)
+                                .orderByDesc(AbnormalTableClearLog::getId)
+                                .last("LIMIT 1"));
+                    }
+                    if (clearLog == null && payload != null && payload.getTableId() != null) {
+                        clearLog = abnormalTableClearLogMapper.selectOne(new LambdaQueryWrapper<AbnormalTableClearLog>()
+                                .eq(AbnormalTableClearLog::getTableId, payload.getTableId())
+                                .orderByDesc(AbnormalTableClearLog::getId)
+                                .last("LIMIT 1"));
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            String paymentStatus = "UNPAID";
+            boolean hasAbnormalClear = false;
+            OwnerOrderTraceVO.AbnormalClearDetailVO abnormalClearInfo = null;
+
+            if (clearLog != null) {
+                hasAbnormalClear = true;
+                paymentStatus = "ABNORMAL_CLEARED";
+                abnormalClearInfo = OwnerOrderTraceVO.AbnormalClearDetailVO.builder()
+                        .logId(clearLog.getId())
+                        .reason(clearLog.getReason() != null ? clearLog.getReason() : "异常清台挂账")
+                        .remark(clearLog.getRemark() != null ? clearLog.getRemark() : "")
+                        .unpaidAmount(clearLog.getUnpaidAmount() != null ? clearLog.getUnpaidAmount() : BigDecimal.ZERO)
+                        .waiterName(clearLog.getWaiterName() != null ? clearLog.getWaiterName() : "服务员")
+                        .clearTime(clearLog.getCreatedAt() != null ? clearLog.getCreatedAt().format(FMT) : "")
+                        .build();
+            } else if (session != null) {
+                if ("PAID".equalsIgnoreCase(session.getStatus())) {
+                    paymentStatus = "PAID";
+                } else {
+                    paymentStatus = "UNPAID";
+                }
+            } else if ("PAID".equalsIgnoreCase(currentStatus) || "COMPLETED".equalsIgnoreCase(currentStatus)) {
+                paymentStatus = "PAID";
+            }
+
+            Integer effectivePartySize = 1;
+            if (session != null && session.getPartySize() != null && session.getPartySize() > 0) {
+                effectivePartySize = session.getPartySize();
+            } else if (payload != null && payload.getPartySize() != null && payload.getPartySize() > 0) {
+                effectivePartySize = payload.getPartySize();
+            }
+
+            // 查找客户真实名称与手机
+            String custName = "微信顾客";
+            String custPhone = "";
+            String eventOpenid = payload != null ? payload.getOpenid() : null;
+            if (eventOpenid != null && !eventOpenid.isBlank() && customerGlobalProfileMapper != null) {
+                try {
+                    CustomerGlobalProfile cgp = customerGlobalProfileMapper.selectById(eventOpenid);
+                    if (cgp != null) {
+                        String realName = privacyCryptoService != null ? privacyCryptoService.decryptNullable(cgp.getRealName()) : cgp.getRealName();
+                        String phone = privacyCryptoService != null ? privacyCryptoService.decryptNullable(cgp.getPhone()) : cgp.getPhone();
+                        if (realName != null && !realName.isBlank()) custName = realName;
+                        if (phone != null && !phone.isBlank()) custPhone = phone;
+                    }
+                } catch (Exception ignored) {}
+            }
+
             OwnerOrderTraceVO vo = OwnerOrderTraceVO.builder()
                     .orderId(ev.getId())
                     .batchNumber(payload != null ? payload.getBatchNumber() : 1)
-                    .sessionId(ev.getSessionId() != null ? ev.getSessionId() : (payload != null ? payload.getSessionId() : ""))
+                    .sessionId(effectiveSessionId)
                     .storeId(ev.getStoreId() != null ? ev.getStoreId() : (payload != null ? payload.getStoreId() : 1L))
                     .tableId(payload != null ? payload.getTableId() : null)
                     .tableNumber(payload != null ? payload.getTableNumber() : "未定桌")
-                    .partySize(payload != null ? payload.getPartySize() : 1)
+                    .partySize(effectivePartySize)
                     .openid(payload != null ? payload.getOpenid() : "")
-                    .customerName("微信顾客")
-                    .customerPhone("")
+                    .customerName(custName)
+                    .customerPhone(custPhone)
                     .status(currentStatus != null ? currentStatus : "PENDING")
+                    .paymentStatus(paymentStatus)
+                    .payMethod("WECHAT")
+                    .hasAbnormalClear(hasAbnormalClear)
+                    .abnormalClearInfo(abnormalClearInfo)
                     .totalAmount(payload != null && payload.getTotalAmount() != null ? payload.getTotalAmount() : BigDecimal.ZERO)
                     .createTime(timeStr)
                     .items(items)

@@ -49,6 +49,20 @@ public class DishEvolutionVO implements Serializable {
     @Schema(description = "动态风味标签列表（按半衰期衰减权重倒序）")
     private List<DishTagVO> tags;
 
+    @Schema(description = "前端阶段别名: ACCUMULATING | ACTIVE", example = "ACTIVE")
+    private String stage;
+
+    @Schema(description = "前端标签列表别名")
+    private List<DishTagVO> evolvedTags;
+
     @Schema(description = "当前未解决的品质异常告警数", example = "0")
     private Integer anomalyWarningCount;
+
+    public String getStage() {
+        return stage != null ? stage : status;
+    }
+
+    public List<DishTagVO> getEvolvedTags() {
+        return evolvedTags != null ? evolvedTags : tags;
+    }
 }

@@ -40,4 +40,22 @@ public class DishTagVO implements Serializable {
 
     @Schema(description = "指数半衰期衰减计算权重", example = "8.42")
     private Double decayedWeight;
+
+    @Schema(description = "前端权重字段别名", example = "8.42")
+    private Double weight;
+
+    public DishTagVO(Long tagId, String tagName, String category, Integer polarity, Integer rawCount, Integer recent7dCount, Double decayedWeight) {
+        this.tagId = tagId;
+        this.tagName = tagName;
+        this.category = category;
+        this.polarity = polarity;
+        this.rawCount = rawCount;
+        this.recent7dCount = recent7dCount;
+        this.decayedWeight = decayedWeight;
+        this.weight = decayedWeight;
+    }
+
+    public Double getWeight() {
+        return weight != null ? weight : (decayedWeight != null ? decayedWeight : 0.0);
+    }
 }

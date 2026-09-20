@@ -211,10 +211,16 @@ Page({
     partySizeText: '2人',
     partySizeModalVisible: false,
     partySizeOptions: [
-      { size: '1', label: '1人', desc: '单人餐' },
-      { size: '2', label: '2人', desc: '双人餐' },
-      { size: '3-4', label: '3-4人', desc: '小聚' },
-      { size: '5+', label: '5人以上', desc: '聚餐' }
+      { size: '1', label: '1人' },
+      { size: '2', label: '2人' },
+      { size: '3', label: '3人' },
+      { size: '4', label: '4人' },
+      { size: '5', label: '5人' },
+      { size: '6', label: '6人' },
+      { size: '7', label: '7人' },
+      { size: '8', label: '8人' },
+      { size: '9', label: '9人' },
+      { size: '10', label: '10人' }
     ],
 
     // 当前主选项卡: 'menu' (自主点菜) | 'ai' (AI 智能配餐) | 'order' (我的桌单)
@@ -311,17 +317,19 @@ Page({
     const savedPartySize = wx.getStorageSync('customer_party_size') || '2'
     const partyOpt = this.data.partySizeOptions.find(o => o.size === savedPartySize)
 
+    const finalCount = cachedProfile.dinerCount || Number(savedPartySize) || 2
     this.setData({
       customerName: cachedProfile.name || '',
       customerPhone: phone,
       customerPhoneMasked: masked,
-      dinerCount: cachedProfile.dinerCount || 2,
+      dinerCount: finalCount,
       inputName: cachedProfile.name || '',
       inputPhone: phone,
-      inputCount: cachedProfile.dinerCount || 2,
+      inputCount: finalCount,
       profileModalVisible: false,
       partySize: savedPartySize,
-      partySizeText: partyOpt ? partyOpt.label : (savedPartySize + '人')
+      partySizeText: partyOpt ? partyOpt.label : (savedPartySize + '人'),
+      selectedPartySize: savedPartySize
     })
 
     let { storeId, tableId } = extractDiningParams(options)
@@ -436,8 +444,9 @@ Page({
     const targetPartySize = String(opts.partySize || this.data.selectedPartySize || this.data.partySize || '2')
     const tableObj = PRESET_TABLES.find(t => String(t.id) === targetTableId)
     const tableNumber = opts.tableNumber || (tableObj ? tableObj.tableNumber : ('#' + targetTableId))
-    const partyOpt = (this.data.dinerCountOptions || []).find(o => o.size === targetPartySize)
+    const partyOpt = (this.data.partySizeOptions || []).find(o => o.size === targetPartySize)
     const partySizeText = partyOpt ? partyOpt.label : (targetPartySize + '人')
+    const partyNum = Number(targetPartySize) || 1
 
     this.setData({
       storeId,
@@ -447,6 +456,9 @@ Page({
       partySizeText,
       selectedTableId: targetTableId,
       selectedPartySize: targetPartySize,
+      dinerCount: partyNum,
+      inputCount: partyNum,
+      memberCount: partyNum,
       isTableAndPartyConfirmed: true,
       tableAndPartyModalVisible: false,
       tablePickerVisible: false,
@@ -455,6 +467,7 @@ Page({
 
     wx.setStorageSync('active_dining_session', { storeId, tableId: targetTableId, tableNumber })
     wx.setStorageSync('customer_party_size', targetPartySize)
+    customerIdentity.saveCustomerProfile({ dinerCount: partyNum })
 
     if (!this.data.openid) {
       const identity = await customerIdentity.resolveCustomerIdentity()
@@ -497,7 +510,10 @@ Page({
   },
 
   openPartySizeModal() {
-    this.setData({ partySizeModalVisible: true })
+    this.setData({
+      partySizeModalVisible: true,
+      selectedPartySize: this.data.partySize || '2'
+    })
   },
 
   closePartySizeModal() {
@@ -509,26 +525,41 @@ Page({
   },
 
   async onSelectPartySize(e) {
-    const size = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.size) || '2'
+    const size = String((e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.size) || '2')
     const opt = this.data.partySizeOptions.find(o => o.size === size)
     const label = opt ? opt.label : (size + '人')
+    const num = Number(size) || 1
     this.setData({
       partySize: size,
       partySizeText: label,
+      selectedPartySize: size,
+      dinerCount: num,
+      inputCount: num,
+      memberCount: num,
       partySizeModalVisible: false
     })
     wx.setStorageSync('customer_party_size', size)
+    customerIdentity.saveCustomerProfile({ dinerCount: num })
     if (this.data.sessionId) {
       try {
-        await api.post('/customer/session/bind', {
+        const res = await api.post('/customer/session/bind', {
           storeId: Number(this.data.storeId) || 1,
           tableId: Number(this.data.tableId) || 1,
           openid: this.data.openid,
+          partySize: num,
           peopleCount: size,
           privacyAccepted: true
         })
+        if (res && res.partySize) {
+          const confirmedLabel = res.partySize + '人'
+          this.setData({
+            partySize: String(res.partySize),
+            partySizeText: confirmedLabel,
+            memberCount: res.memberCount || num
+          })
+        }
       } catch (err) {
-        console.warn('更新就餐偏好失败:', err)
+        console.warn('更新就餐人数失败:', err)
       }
     }
     wx.showToast({ title: `就餐人数已设为: ${label}`, icon: 'none' })
@@ -616,11 +647,14 @@ Page({
       if (this._isDestroyed) return
 
       const tags = res.accumulatedTags || {}
+      const effectivePartySize = res.partySize ? String(res.partySize) : (this.data.partySize || '1')
       this.setData({
         sessionId: res.sessionId,
         tableNumber: res.tableNumber || ('#' + this.data.tableId),
-        partySize: res.partySize ? String(res.partySize) : (this.data.partySize || '1'),
-        memberCount: res.memberCount || 1,
+        partySize: effectivePartySize,
+        partySizeText: effectivePartySize + '人',
+        selectedPartySize: effectivePartySize,
+        memberCount: res.memberCount || Number(effectivePartySize) || 1,
         accumulatedTags: tags,
         globalAvoids: res.globalAvoids || [],
         globalAllergens: res.globalAllergens || [],
@@ -690,9 +724,13 @@ Page({
         const hasOrders = !!(statusRes.orders && statusRes.orders.length > 0)
         const grandTotal = statusRes.grandTotalAmount != null ? Number(statusRes.grandTotalAmount).toFixed(2) : '0.00'
 
+        const effectivePartySize = statusRes.partySize ? String(statusRes.partySize) : (this.data.partySize || '1')
         this.setData({
           tableNumber: statusRes.tableNumber || this.data.tableNumber,
-          memberCount: statusRes.memberCount || this.data.memberCount,
+          partySize: effectivePartySize,
+          partySizeText: effectivePartySize + '人',
+          selectedPartySize: effectivePartySize,
+          memberCount: statusRes.memberCount || Number(effectivePartySize) || this.data.memberCount,
           orders: statusRes.orders || [],
           hasActiveOrders: hasOrders,
           diningStage: statusRes.currentDiningStage || 'ORDERING',
@@ -1444,13 +1482,20 @@ Page({
 
     customerIdentity.saveCustomerProfile({ name, phone, dinerCount: count })
     const masked = phone ? (phone.slice(0, 3) + '****' + phone.slice(7)) : ''
+    const countStr = String(count)
     this.setData({
       customerName: name,
       customerPhone: phone,
       customerPhoneMasked: masked,
       dinerCount: count,
+      inputCount: count,
+      partySize: countStr,
+      partySizeText: countStr + '人',
+      selectedPartySize: countStr,
+      memberCount: count,
       profileModalVisible: false
     })
+    wx.setStorageSync('customer_party_size', countStr)
 
     wx.showToast({ title: '登记成功', icon: 'success' })
 

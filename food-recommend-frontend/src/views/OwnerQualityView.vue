@@ -234,9 +234,9 @@
           <div class="evo-stat-row">
             <div class="evo-stat-item">
               <span class="esi-label">演化阶段:</span>
-              <el-tag :type="evolutionData.stage === 'ACTIVE' ? 'success' : 'warning'">
+              <el-tag :type="(evolutionData.stage === 'ACTIVE' || evolutionData.status === 'ACTIVE') ? 'success' : 'warning'">
                 {{
-                  evolutionData.stage === 'ACTIVE'
+                  (evolutionData.stage === 'ACTIVE' || evolutionData.status === 'ACTIVE')
                     ? '自进化活跃 (已跨越冷启动)'
                     : '样本积累中 (冷启动保护)'
                 }}
@@ -248,18 +248,18 @@
             </div>
             <div class="evo-stat-item">
               <span class="esi-label">当前标签数:</span>
-              <b>{{ (evolutionData.evolvedTags || []).length }}</b> 个
+              <b>{{ (evolutionData.evolvedTags || evolutionData.tags || []).length }}</b> 个
             </div>
           </div>
 
           <!-- 动态演化标签权重列表 -->
           <div class="evo-section-title">✨ 动态演化标签与时间衰减权重</div>
           <el-empty
-            v-if="!evolutionData.evolvedTags || evolutionData.evolvedTags.length === 0"
+            v-if="(!evolutionData.evolvedTags || evolutionData.evolvedTags.length === 0) && (!evolutionData.tags || evolutionData.tags.length === 0)"
             description="该菜品暂未沉淀动态演化标签"
           />
           <div v-else class="evo-tags-list">
-            <div v-for="(tag, idx) in evolutionData.evolvedTags" :key="idx" class="evo-tag-row">
+            <div v-for="(tag, idx) in (evolutionData.evolvedTags || evolutionData.tags || [])" :key="idx" class="evo-tag-row">
               <div class="etr-left">
                 <el-tag :type="tag.polarity < 0 ? 'danger' : 'success'" effect="light" size="small">
                   {{ tag.tagName }}
@@ -270,11 +270,11 @@
                 <div class="weight-bar-bg">
                   <div
                     class="weight-bar-fill"
-                    :style="{ width: Math.min(100, (tag.weight || 0) * 50) + '%' }"
+                    :style="{ width: Math.min(100, ((tag.weight != null ? tag.weight : tag.decayedWeight) || 0) * 50) + '%' }"
                     :class="tag.polarity < 0 ? 'bg-danger' : 'bg-success'"
                   ></div>
                 </div>
-                <span class="weight-text">权重: {{ (tag.weight || 0).toFixed(2) }}</span>
+                <span class="weight-text">权重: {{ Number((tag.weight != null ? tag.weight : tag.decayedWeight) || 0).toFixed(2) }}</span>
               </div>
             </div>
           </div>
@@ -314,7 +314,13 @@ async function openEvolutionDrawer(dishId, dishName) {
 
   try {
     const res = await api.get(`/owner/dishes/${dishId}/evolution`)
-    evolutionData.value = res.data || {}
+    const data = res.data || {}
+    data.stage = data.stage || data.status
+    data.evolvedTags = (data.evolvedTags || data.tags || []).map(t => ({
+      ...t,
+      weight: t.weight != null ? t.weight : (t.decayedWeight != null ? t.decayedWeight : 0)
+    }))
+    evolutionData.value = data
   } catch (err) {
     ElMessage.error('加载菜品自进化画像失败')
   } finally {

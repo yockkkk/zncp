@@ -4,7 +4,11 @@
 const auth = require('./auth')
 
 const config = require('../config')
-const BASE = config.BASE_URL + '/api'
+
+function getBase() {
+  const root = typeof config.getBaseUrl === 'function' ? config.getBaseUrl() : config.BASE_URL
+  return root.replace(/\/+$/, '') + '/api'
+}
 
 // eslint-disable-next-line no-unused-vars
 function request(method, path, data, options = {}) {
@@ -18,8 +22,9 @@ function request(method, path, data, options = {}) {
       header['Authorization'] = 'Bearer ' + token
     }
 
+    const cleanPath = path.startsWith('/') ? path : ('/' + path)
     wx.request({
-      url: BASE + path,
+      url: getBase() + cleanPath,
       method,
       data,
       header,
@@ -49,7 +54,10 @@ function request(method, path, data, options = {}) {
 }
 
 module.exports = {
-  BASE,
+  get BASE() {
+    return getBase()
+  },
+  getBase,
   get: (path) => request('GET', path),
   post: (path, data, options) => request('POST', path, data, options),
   put: (path, data) => request('PUT', path, data),

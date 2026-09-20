@@ -578,6 +578,7 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         resp.setTableNumber(table != null ? table.getTableNumber() : "");
         resp.setSessionStatus(session.getStatus());
         resp.setMemberCount(countMembers(session.getId()).intValue());
+        resp.setPartySize(session.getPartySize());
 
         TagInputDTO tags = readTags(session.getAccumulatedTagsJson());
         resp.setAccumulatedTags(tags);
