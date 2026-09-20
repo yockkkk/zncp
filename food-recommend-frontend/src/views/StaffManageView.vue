@@ -54,9 +54,7 @@
       <el-table-column prop="createTime" label="创建时间" min-width="170" />
       <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" type="primary" plain @click="openEdit(row)">
-            编辑
-          </el-button>
+          <el-button size="small" type="primary" plain @click="openEdit(row)"> 编辑 </el-button>
           <el-button size="small" type="warning" plain @click="openResetPwd(row)">
             重置密码
           </el-button>
@@ -84,10 +82,20 @@
       </div>
       <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px" status-icon>
         <el-form-item label="工号/账号" prop="username">
-          <el-input v-model="form.username" placeholder="如 waiter1, waiter2" maxlength="20" show-word-limit />
+          <el-input
+            v-model="form.username"
+            placeholder="如 waiter1, waiter2"
+            maxlength="20"
+            show-word-limit
+          />
         </el-form-item>
         <el-form-item label="登录密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="如 123456 (至少6位)" show-password />
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="如 123456 (至少6位)"
+            show-password
+          />
         </el-form-item>
         <el-form-item label="真实姓名" prop="realName">
           <el-input v-model="form.realName" placeholder="如 服务员小张" />
@@ -122,9 +130,16 @@
     </el-dialog>
 
     <!-- 重置密码对话框 -->
-    <el-dialog v-model="resetPwdDialogVisible" title="重置服务员密码" width="460px" destroy-on-close>
+    <el-dialog
+      v-model="resetPwdDialogVisible"
+      title="重置服务员密码"
+      width="460px"
+      destroy-on-close
+    >
       <div style="margin-bottom: 16px; font-size: 13px; color: #606266">
-        重置员工「{{ resetPwdStaff?.username }} ({{ formatRealName(resetPwdStaff || {}) }})」的登录密码。
+        重置员工「{{ resetPwdStaff?.username }} ({{
+          formatRealName(resetPwdStaff || {})
+        }})」的登录密码。
       </div>
       <el-form label-width="90px">
         <el-form-item label="新密码" required>
@@ -283,11 +298,15 @@ async function toggleStatus(row) {
   const newStatus = row.status === 1 ? 0 : 1
   const action = newStatus === 1 ? '启用' : '禁用'
   try {
-    await ElMessageBox.confirm(`确定要${action}员工「${formatRealName(row)}」吗？`, `${action}确认`, {
-      confirmButtonText: `确认${action}`,
-      cancelButtonText: '取消',
-      type: 'warning'
-    })
+    await ElMessageBox.confirm(
+      `确定要${action}员工「${formatRealName(row)}」吗？`,
+      `${action}确认`,
+      {
+        confirmButtonText: `确认${action}`,
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
     await api.put(`/owner/staff/${row.id}/status`, { status: newStatus })
     row.status = newStatus
     ElMessage.success(`已${action}`)

@@ -132,10 +132,14 @@
       <el-form :model="form" label-width="80px" label-position="left">
         <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="名称"><el-input v-model="form.name" placeholder="如：鸡胸肉沙拉" /></el-form-item>
+            <el-form-item label="名称"
+              ><el-input v-model="form.name" placeholder="如：鸡胸肉沙拉"
+            /></el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="分类"><el-input v-model="form.category" placeholder="如：减脂餐" /></el-form-item>
+            <el-form-item label="分类"
+              ><el-input v-model="form.category" placeholder="如：减脂餐"
+            /></el-form-item>
           </el-col>
         </el-row>
         <el-row :gutter="20">

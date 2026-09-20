@@ -58,7 +58,12 @@ api.interceptors.response.use(
         }
       }
     } else if (err.response?.status === 403) {
-      ElMessage.error('权限不足，无法访问该资源')
+      // 带上被拒接口路径，便于快速定位是哪一个接口的权限不足
+      const rejectedUrl = err.config?.url || ''
+      ElMessage.error(
+        rejectedUrl ? `权限不足，无法访问该资源（${rejectedUrl}）` : '权限不足，无法访问该资源'
+      )
+      console.warn('[api] 403 Forbidden ->', rejectedUrl, err.response?.data)
     } else {
       const msg = err.response?.data?.message || err.message || '网络错误'
       ElMessage.error(msg)

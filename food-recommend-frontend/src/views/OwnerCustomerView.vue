@@ -164,14 +164,7 @@
                 >
                   🟢 已结账
                 </el-tag>
-                <el-tag
-                  v-else
-                  type="info"
-                  effect="light"
-                  size="small"
-                >
-                  🔵 堂食就餐中
-                </el-tag>
+                <el-tag v-else type="info" effect="light" size="small"> 🔵 堂食就餐中 </el-tag>
                 <el-tag :type="getStatusType(order.status)" size="small" style="margin-left: 6px">
                   {{ getStatusLabel(order.status) }}
                 </el-tag>
@@ -186,14 +179,23 @@
             </div>
 
             <!-- 异常清台审计复盘卡片 -->
-            <div v-if="order.hasAbnormalClear && order.abnormalClearInfo" class="abnormal-clear-box">
+            <div
+              v-if="order.hasAbnormalClear && order.abnormalClearInfo"
+              class="abnormal-clear-box"
+            >
               <div class="ac-header">
                 <span class="ac-badge">🚨 异常清台复盘记录</span>
-                <span class="ac-reason">原因: <b>{{ order.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span>
-                <span class="ac-unpaid">未结损失: ¥{{ formatPrice(order.abnormalClearInfo.unpaidAmount) }}</span>
+                <span class="ac-reason"
+                  >原因: <b>{{ order.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span
+                >
+                <span class="ac-unpaid"
+                  >未结损失: ¥{{ formatPrice(order.abnormalClearInfo.unpaidAmount) }}</span
+                >
               </div>
               <div class="ac-meta-row">
-                <span>责任服务员: <b>{{ order.abnormalClearInfo.waiterName || '系统' }}</b></span>
+                <span
+                  >责任服务员: <b>{{ order.abnormalClearInfo.waiterName || '系统' }}</b></span
+                >
                 <span>清台时间: {{ order.abnormalClearInfo.clearTime }}</span>
               </div>
               <div v-if="order.abnormalClearInfo.remark" class="ac-remark-row">
@@ -351,15 +353,10 @@
                 >
                   🟢 已结账
                 </el-tag>
-                <el-tag
-                  v-else
-                  type="info"
-                  effect="light"
-                  size="small"
-                >
-                  🔵 就餐中
-                </el-tag>
-                <el-tag :type="getStatusType(item.status)" size="small" style="margin-left: 6px">{{ getStatusLabel(item.status) }}</el-tag>
+                <el-tag v-else type="info" effect="light" size="small"> 🔵 就餐中 </el-tag>
+                <el-tag :type="getStatusType(item.status)" size="small" style="margin-left: 6px">{{
+                  getStatusLabel(item.status)
+                }}</el-tag>
                 <span class="orange" style="font-weight: 700; margin-left: 8px"
                   >¥{{ formatPrice(item.totalAmount) }}</span
                 >
@@ -379,11 +376,17 @@
             <div v-if="item.hasAbnormalClear && item.abnormalClearInfo" class="abnormal-clear-box">
               <div class="ac-header">
                 <span class="ac-badge">🚨 异常清台复盘记录</span>
-                <span class="ac-reason">原因: <b>{{ item.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span>
-                <span class="ac-unpaid">未结损失: ¥{{ formatPrice(item.abnormalClearInfo.unpaidAmount) }}</span>
+                <span class="ac-reason"
+                  >原因: <b>{{ item.abnormalClearInfo.reason || '逃单/弃桌' }}</b></span
+                >
+                <span class="ac-unpaid"
+                  >未结损失: ¥{{ formatPrice(item.abnormalClearInfo.unpaidAmount) }}</span
+                >
               </div>
               <div class="ac-meta-row">
-                <span>责任服务员: <b>{{ item.abnormalClearInfo.waiterName || '系统' }}</b></span>
+                <span
+                  >责任服务员: <b>{{ item.abnormalClearInfo.waiterName || '系统' }}</b></span
+                >
                 <span>清台时间: {{ item.abnormalClearInfo.clearTime }}</span>
               </div>
               <div v-if="item.abnormalClearInfo.remark" class="ac-remark-row">
