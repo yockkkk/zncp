@@ -34,4 +34,7 @@ public class OwnerCopilotChatResponse implements Serializable {
 
     @Schema(description = "深链跳转导航操作卡片（预填筛选参数）")
     private List<DeepLinkVO> deepLinks;
+
+    @Schema(description = "数据血缘与追溯元数据（R8标准）")
+    private com.example.foodrecommend.model.bi.DataLineageVO dataLineage;
 }

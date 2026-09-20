@@ -28,4 +28,6 @@ public class StoreRevenueSummaryVO implements Serializable {
     private Double lossRate;                 // 3.69%
     private List<WaiterRevenueItemVO> waiterBreakdown;
     private Map<String, BigDecimal> abnormalReasonBreakdown;
+
+    public BigDecimal getActualPaid() { return actualPaidRevenue; }
 }

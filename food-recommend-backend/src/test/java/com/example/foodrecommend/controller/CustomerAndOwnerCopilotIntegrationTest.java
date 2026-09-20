@@ -76,6 +76,7 @@ public class CustomerAndOwnerCopilotIntegrationTest {
     @MockBean private DishReviewTagMapper dishReviewTagMapper;
     @MockBean private DishTagEvolutionMapper dishTagEvolutionMapper;
     @MockBean private DishTagMapper dishTagMapper;
+    @MockBean private DataAnalyticsMapper dataAnalyticsMapper;
 
     @BeforeEach
     void configureFilterCallThrough() throws Exception {

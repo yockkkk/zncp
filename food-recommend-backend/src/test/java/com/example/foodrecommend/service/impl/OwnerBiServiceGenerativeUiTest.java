@@ -225,7 +225,8 @@ public class OwnerBiServiceGenerativeUiTest {
         OwnerBiToolRegistry registry = new OwnerBiToolRegistry(
                 recordMapper, feedbackMapper, storeTableMapper, dishMapper,
                 userMapper, dishReviewMapper, dishAnomalyLogMapper,
-                tableService, dishEvolutionEngine, privacyCryptoService, diningSessionMapper
+                tableService, dishEvolutionEngine, privacyCryptoService, diningSessionMapper,
+                org.mockito.Mockito.mock(DataAnalyticsMapper.class)
         );
 
         when(storeTableMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(10L);

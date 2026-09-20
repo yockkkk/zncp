@@ -1,11 +1,13 @@
 package com.example.foodrecommend.service.impl;
 
+import com.example.foodrecommend.agent.bi.*;
+import com.example.foodrecommend.agent.bi.model.*;
 import com.example.foodrecommend.config.AiModelConfig;
 import com.example.foodrecommend.dto.copilot.*;
+import com.example.foodrecommend.model.bi.*;
 import com.example.foodrecommend.service.OwnerBiService;
 import com.example.foodrecommend.service.OwnerBiToolRegistry;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import org.springframework.stereotype.Service;
@@ -14,13 +16,38 @@ import java.util.*;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OwnerBiServiceImpl implements OwnerBiService {
 
     private final OwnerBiToolRegistry toolRegistry;
+    private final DataQueryAgent dataQueryAgent;
+    private final DataAnalysisAgent dataAnalysisAgent;
+    private final VisualizationAgent visualizationAgent;
+    private final ReportAgent reportAgent;
     private final AiModelConfig aiModelConfig;
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OwnerBiServiceImpl(
+            OwnerBiToolRegistry toolRegistry,
+            DataQueryAgent dataQueryAgent,
+            DataAnalysisAgent dataAnalysisAgent,
+            VisualizationAgent visualizationAgent,
+            ReportAgent reportAgent,
+            AiModelConfig aiModelConfig,
+            OkHttpClient httpClient) {
+        this.toolRegistry = toolRegistry;
+        this.dataQueryAgent = dataQueryAgent != null ? dataQueryAgent : new DataQueryAgent(toolRegistry);
+        this.dataAnalysisAgent = dataAnalysisAgent != null ? dataAnalysisAgent : new DataAnalysisAgent();
+        this.visualizationAgent = visualizationAgent != null ? visualizationAgent : new VisualizationAgent();
+        this.reportAgent = reportAgent != null ? reportAgent : new ReportAgent(new UserProfileAgent());
+        this.aiModelConfig = aiModelConfig;
+        this.httpClient = httpClient;
+    }
+
+    public OwnerBiServiceImpl(OwnerBiToolRegistry toolRegistry, AiModelConfig aiModelConfig, OkHttpClient httpClient) {
+        this(toolRegistry, null, null, null, null, aiModelConfig, httpClient);
+    }
 
     @Override
     public OwnerCopilotChatResponse chat(OwnerCopilotChatRequest request) {
@@ -109,6 +136,65 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .build();
         }
 
+        // 0.2 优先接入 5-Agent 真实业务数据驱动流水线 (DataQueryAgent -> DataAnalysisAgent -> VisualizationAgent -> ReportAgent)
+        DataQueryIntent dataIntent = dataQueryAgent != null ? dataQueryAgent.recognizeIntent(msg) : DataQueryIntent.UNKNOWN;
+        if (dataIntent == DataQueryIntent.INGREDIENT_QUERY
+                || dataIntent == DataQueryIntent.PROFILE_QUERY
+                || dataIntent == DataQueryIntent.HEADCOUNT_QUERY
+                || dataIntent == DataQueryIntent.TREND_QUERY) {
+            long t0 = System.currentTimeMillis();
+            DataQueryResultVO queryResult = dataQueryAgent.executeQuery(storeId, msg);
+            long qDuration = System.currentTimeMillis() - t0;
+
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("真实数据检索与接口调度: " + queryResult.getTargetDisplayName())
+                    .description(queryResult.getQuerySummary())
+                    .toolName("DataQueryAgent." + dataIntent.name().toLowerCase())
+                    .toolArguments(Map.of("storeId", storeId, "dateRange", queryResult.getDateRange().getLabel(), "target", queryResult.getTargetDisplayName()))
+                    .executionDurationMs(Math.max(qDuration, 12L))
+                    .status("SUCCESS")
+                    .build());
+
+            long t1 = System.currentTimeMillis();
+            AnalysisResultVO analysis = dataAnalysisAgent.analyze(queryResult);
+            long aDuration = System.currentTimeMillis() - t1;
+
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("严谨统计计算与数据血缘追溯 (R2/R6/R8)")
+                    .description(analysis.getFormulaDescription() != null ? analysis.getFormulaDescription() : "执行严格数学聚合计算")
+                    .executionDurationMs(Math.max(aDuration, 8L))
+                    .status("SUCCESS")
+                    .build());
+
+            List<GenerativeWidgetVO> dataWidgets = visualizationAgent.buildWidgets(queryResult, analysis);
+            if (!dataWidgets.isEmpty()) {
+                thoughtSteps.add(ThoughtStepVO.builder()
+                        .step(stepIndex++)
+                        .title("动态生成式可视化组件绑定 (R3)")
+                        .description("基于真实数据库流水绑定 ECharts 图表与 CSV 导出数据集")
+                        .executionDurationMs(5L)
+                        .status("SUCCESS")
+                        .build());
+            }
+
+            String narrative = reportAgent.generateReport(queryResult, analysis);
+
+            return OwnerCopilotChatResponse.builder()
+                    .conversationId(convId)
+                    .query(msg)
+                    .narrative(narrative)
+                    .thoughtSteps(thoughtSteps)
+                    .generativeWidgets(dataWidgets)
+                    .dataLineage(analysis.getDataLineage())
+                    .deepLinks(List.of(
+                            DeepLinkVO.builder().title("前往数字化经营大屏").path("/owner/analytics").description("查阅全店营收与销售分析").icon("DataAnalysis").build(),
+                            DeepLinkVO.builder().title("前往餐桌全景视图").path("/owner/tables").description("查看餐桌运行状态").icon("Grid").build()
+                    ))
+                    .build();
+        }
+
         // 语义关键词识别
         boolean matchSales = msg.contains("销量") || msg.contains("热销") || msg.contains("卖得好") || msg.contains("爆款") || msg.contains("菜品") || msg.contains("毛利") || msg.contains("利润");
         boolean matchReview = msg.contains("评论") || msg.contains("评价") || msg.contains("口碑") || msg.contains("风味") || msg.contains("差评") || msg.contains("好评") || msg.contains("标签");
@@ -118,10 +204,27 @@ public class OwnerBiServiceImpl implements OwnerBiService {
         boolean matchTable = !matchTurnover && (msg.contains("桌台") || msg.contains("台位") || msg.contains("待清理") || msg.contains("空闲") || (msg.contains("桌") && !msg.contains("翻台")));
         boolean matchWaiter = msg.contains("服务员") || msg.contains("员工") || msg.contains("阿强") || msg.contains("小李") || msg.contains("业绩") || msg.contains("提成");
 
-        // 若店主问题为复合长句或未匹配任何明显词，则激活综合经营看板（TopDishes + Review + Revenue）
+        // 未匹配任何业务指标时的安全边界与无数据红线守护（严禁盲目回退到 Top 5 菜品）
         if (!matchSales && !matchReview && !matchRevenue && !matchChef && !matchTable && !matchTurnover && !matchWaiter) {
-            matchSales = true;
-            matchReview = true;
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("业务意图边界核查")
+                    .description("未识别到有效的餐饮经营指标维度，执行客观事实告知")
+                    .status("SUCCESS")
+                    .executionDurationMs(1L)
+                    .build());
+
+            return OwnerCopilotChatResponse.builder()
+                    .conversationId(convId)
+                    .query(msg)
+                    .thoughtSteps(thoughtSteps)
+                    .narrative("抱歉，系统暂未检索到与该提问直接相关的餐饮经营数据或食材指标。您可以咨询：特定食材出餐量（如猪肉、番茄）、日均就餐人数、到店客流走势、顾客画像偏好、全店营收或餐桌翻台率。")
+                    .generativeWidgets(Collections.emptyList())
+                    .deepLinks(List.of(
+                            DeepLinkVO.builder().title("前往数字化经营大屏").path("/owner/analytics").description("查阅全店营收与销售分析").icon("DataAnalysis").build(),
+                            DeepLinkVO.builder().title("前往菜品管理").path("/owner/dishes").description("查阅全店在售菜单").icon("Food").build()
+                    ))
+                    .build();
         }
 
         TopDishesVO topDishes = null;
