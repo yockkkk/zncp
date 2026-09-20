@@ -58,10 +58,29 @@
   - 服务员收拾完毕点击【完成清台】 → 关联订单与会话归档至 `COMPLETED`，餐桌恢复 `0 (IDLE, 空闲)` 并清空会话，餐桌完全释放迎接新客。
 
 ### 4. 多端协同与严密财务对账体系
-- 核心财务恒等式分毫不差：
-  $$\text{总销售额 (¥4,800.00)} = \text{阿强 (¥2,797.00)} + \text{小李 (¥2,003.00)}$$
-  $$\text{总销售额 (¥4,800.00)} - \text{跑单异常损失 (¥177.00)} = \text{实收营业额 (¥4,623.00)}$$
+- 核心财务恒等式四端完全闭环、分毫不差：
+  $$\text{总出餐流水 (¥1,186.00)} = \text{阿强 (¥438.00)} + \text{小李 (¥462.00)} + \text{一号 (¥286.00)}$$
+  $$\text{实收营业额 (¥1,058.00)} = \text{总出餐流水 (¥1,186.00)} - \text{异常清台损失 (¥128.00)}$$
 - 服务员个人中心出餐流水、店主数字化看板、小程序点单流水与明细分页全面打通对齐。
+
+### 5. 微信一键登录隔离、开台人数强校验与全景消费溯源
+- **微信一键登录身份隔离**：微信小程序授权一键登录一律划归为**顾客（CUSTOMER）**，自动绑定获取用户 OpenID；服务员禁止使用普通微信登录，必须凭管理员专属分派的账号密码登录。
+- **开台人数强前置校验（1-10人）**：顾客在点菜前**必须先绑定餐桌并确定用餐人数**（严格限定 1~10 人，多端双向联动防死锁），杜绝无归属无人数的异常订单。
+- **全景溯源与同行人穿透**：
+  - **顾客端个人消费记录**：顾客可在小程序随时查阅历史就餐账单、点菜明细与出餐状态；
+  - **管理端全景穿透**：店主后台穿透查阅顾客档案、累计消费、历史订单，并深度联合同桌同行人（`dining_session_member`）与异常清台跑单复盘日志，实现异常订单精准定责溯源。
+
+### 6. 顾客就餐后评价、菜品风味标签自进化与主厨异常改进闭环
+- **就餐后评价入口**：订单完成后提供菜品评价入口，顾客可对已点菜品进行星级打分与文字反馈；
+- **Agent A1~A4 闭环管线**：
+  - Agent A1 评价降噪与反作弊过滤；
+  - Agent A2 抽取 6 维标准化风味/口感标签并计算置信度；
+  - Agent A3 引入 14 天指数半衰期时间衰减算法，动态刷新成熟期菜品标签画像；
+  - Agent A4 异常监测预警（负向激增/评分骤降/口味漂移），实时生成主厨调优改进建议。
+
+### 7. 认证服务员账号体系与安全管理
+- **账号专权分派**：服务员账号（初始内置：阿强 `waiter`、小李 `waiter_li`、一号 `waiter1`，统一密码 `123456`）统一由管理员在后台分配与维护；
+- **密码在线重置与账号启停**：管理员可在 Web 管理后台【员工管理】随时为指定服务员重置密码或启停账号。
 
 ---
 
@@ -117,13 +136,16 @@ cd zncp
 ```
 
 ### 2. 初始化 MySQL 数据库
+详细脚本体系与账号指引请参考 [数据库脚本文档](file:///food-recommend-backend/src/main/resources/db/README.md)。
 ```bash
-# 导入最新全量表结构
+# 1. 导入最新全量 17 张表结构
 mysql -u root -p < food-recommend-backend/src/main/resources/db/schema-mysql.sql
 
-# 导入基准业务与校验数据集
+# 2. 导入全量 154 道菜品、配料、提示词、3位服务员、顾客画像及四端一致性业务数据集
 mysql -u root -p < food-recommend-backend/src/main/resources/db/data-mysql.sql
 ```
+> [!TIP]
+> 默认内置账号：管理员 `admin / admin123`；3 位认证服务员：`waiter / 123456`、`waiter_li / 123456`、`waiter1 / 123456`。
 
 ### 3. 启动 Qdrant 向量数据库
 ```bash
@@ -149,7 +171,7 @@ npm run dev
 使用微信开发者工具打开 `food-recommend-miniprogram` 目录：
 - AppID：使用测试号或已配置好的餐饮小程序 AppID；
 - 开发设置勾选：“不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书”；
-- 即可在模拟器体验顾客扫码就餐、语音点单及服务员移动工作台。
+- 本地开发环境自动直连本机 `http://127.0.0.1:8080`，即可体验顾客开台选人（1-10人）、语音偏好点单、查看消费记录、就餐评价，以及服务员工作台接单出餐与清台。
 
 ---
 
@@ -159,15 +181,15 @@ npm run dev
 zncp/
 ├── food-recommend-backend/                     # Spring Boot 后端工程
 │   ├── src/main/java/com/example/foodrecommend/
-│   │   ├── common/                             # 全局异常、统一返回体 Result
-│   │   ├── controller/                         # 接口控制层 (Customer/Waiter/Owner/Table)
-│   │   ├── dto/                                # 传输对象 (画像、点单、结账、餐桌DTO)
-│   │   ├── entity/                             # 数据库实体 (Dish, StoreTable, DiningSession)
-│   │   ├── enums/                              # 状态枚举 (OrderStatus, TableStatus)
-│   │   ├── service/impl/                       # 核心业务 (6-Agent推荐、餐桌一致性自愈引擎)
+│   │   ├── common/                             # 全局异常、统一返回体 Result、加密脱敏
+│   │   ├── controller/                         # 接口控制层 (Customer/Waiter/Owner/Table/Staff)
+│   │   ├── dto/                                # 传输对象 (画像、点单、结账、餐桌DTO、溯源VO)
+│   │   ├── entity/                             # 数据库实体 (Dish, StoreTable, DiningSession, Review)
+│   │   ├── enums/                              # 状态枚举 (OrderStatus, TableStatus, ReviewAudit)
+│   │   ├── service/impl/                       # 核心业务 (6-Agent推荐、标签自进化、一致性自愈)
 │   │   └── websocket/                          # WebSocket STOMP 事件推送配置
 │   ├── src/main/resources/
-│   │   ├── db/                                 # schema-mysql.sql 与 data-mysql.sql
+│   │   ├── db/                                 # schema-mysql.sql, data-mysql.sql, README.md
 │   │   └── application.yml                     # 数据库与 AI 模型密钥配置
 │   └── pom.xml
 │
@@ -176,21 +198,27 @@ zncp/
 │   │   ├── api/index.js                        # Axios API 封装
 │   │   ├── layouts/MainLayout.vue              # 布局与侧边栏导航
 │   │   └── views/
-│   │       ├── LoginView.vue                   # 登录页
+│   │       ├── LoginView.vue                   # 登录页（账号密码鉴权）
 │   │       ├── TableManageView.vue             # 餐桌就餐全景监控与清台管理
 │   │       ├── WaiterOrdersView.vue            # 服务员点单中心（五态筛选与流转）
 │   │       ├── WaiterRecommendView.vue         # 服务员 5-Agent 推荐工作台
-│   │       ├── OwnerDashboardView.vue          # 店主数字化营收总看板
-│   │       ├── DishManageView.vue              # 菜品管理与向量重构
+│   │       ├── OwnerDashboardView.vue          # 店主数字化营收总看板（四端一致财务对账）
+│   │       ├── CustomerTraceView.vue           # 顾客与消费溯源中心（同行人穿透与异常复盘）
+│   │       ├── DishEvolutionView.vue           # 菜品风味标签自进化与主厨异常改进工作台
+│   │       ├── StaffManageView.vue             # 员工与服务员账号管理（密码重置、启停）
+│   │       ├── DishManageView.vue              # 菜品知识库管理与向量重建
 │   │       └── OwnerRecordsView.vue            # 全局推荐记录溯源
 │   └── package.json
 │
 ├── food-recommend-miniprogram/                 # 微信原生小程序工程
 │   ├── pages/
+│   │   ├── login/                              # 角色选择与微信一键登录
 │   │   ├── index/                              # 服务员移动工作台（实时接单、清台提醒）
-│   │   ├── dining/                             # 顾客堂食页（扫码就餐、语音偏好、点单、买单）
-│   │   └── history/                            # 订单流水历史与业绩统计
-│   ├── utils/                                  # api请求封装、auth鉴权、waiterSocket实时通信
+│   │   ├── dining/                             # 顾客堂食页（扫码开台选人、语音偏好、点单、买单）
+│   │   ├── order-history/                      # 顾客个人消费历史与明细
+│   │   ├── review/                             # 顾客餐后菜品评价与星级打分
+│   │   └── history/                            # 服务员订单流水历史与出餐业绩统计
+│   ├── utils/                                  # api请求封装(双轨制环境解析)、auth鉴权、waiterSocket
 │   └── app.json
 │
 ├── docs/                                       # 官方架构与设计文档

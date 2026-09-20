@@ -1,6 +1,11 @@
 CREATE DATABASE IF NOT EXISTS food_recommend DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE food_recommend;
 
+DROP TABLE IF EXISTS dish_anomaly_log;
+DROP TABLE IF EXISTS dish_tag_evolution;
+DROP TABLE IF EXISTS dish_review_tag;
+DROP TABLE IF EXISTS dish_review;
+DROP TABLE IF EXISTS dish_tag;
 DROP TABLE IF EXISTS abnormal_table_clear_log;
 DROP TABLE IF EXISTS waiter_notification_event;
 DROP TABLE IF EXISTS feedback_index_dlq;
@@ -29,6 +34,7 @@ CREATE TABLE IF NOT EXISTS dish (
     suitable_people VARCHAR(255) COMMENT '适合人群',
     scene VARCHAR(255) COMMENT '推荐场景',
     tags VARCHAR(255) COMMENT '菜品标签',
+    ingredients VARCHAR(255) DEFAULT NULL COMMENT '结构化配料标签',
     image_url VARCHAR(500) COMMENT '菜品图片',
     description TEXT COMMENT '菜品描述',
     sales INT DEFAULT 0 COMMENT '销量',

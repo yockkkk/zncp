@@ -68,12 +68,13 @@ sequenceDiagram
   actor 服务员 as 服务员 (Waiter Mini/Web)
   actor 店主 as 店主 (Owner Web)
 
-  Note over 顾客,服务员: 阶段 1：扫码开台与智能点餐
-  顾客->>后端: 扫码入座建立就餐会话
-  后端->>数据库: 确立餐桌状态=1(OCCUPIED)
+  Note over 顾客,服务员: 阶段 1：微信登录、强前置人数绑定与智能点餐
+  顾客->>后端: 微信一键登录 (POST /api/auth/wx-login 换取 openid，划归 CUSTOMER 角色)
+  顾客->>后端: 扫码入座并确定就餐人数 (POST /customer/session/bind，严格校验 1-10 人)
+  后端->>数据库: 确立餐桌状态=1(OCCUPIED) 并持久化 party_size
   顾客->>后端: 吩咐 Copilot：“来一份招牌菜，加2份五花肉”
   后端-->>顾客: 生成两阶段 Action Preview Card（含数量/单价/差价）
-  顾客->>后端: 点击确认，提交订单 (PENDING)
+  顾客->>后端: 点击确认，提交点单 (POST /customer/session/order/submit，未绑定桌位人数则拦截)
   后端-->>服务员: WebSocket 广播 CUSTOMER_ORDER
 
   Note over 服务员,顾客: 阶段 2：后厨出餐与在线结账
@@ -99,6 +100,18 @@ sequenceDiagram
   end
   店主->>后端: 在 Owner Copilot 询问：“分析这两天菜品新增的评论与主厨改良建议”
   后端-->>店主: 呈现动态标签词云与主厨调优对策卡片
+
+  Note over 顾客,店主: 阶段 4：顾客全景穿透溯源与异常清台复盘
+  顾客->>后端: GET /api/customer/orders/history 查阅个人全部历史账单与出餐明细
+  店主->>后端: GET /api/owner/customers 查阅留资顾客画像档案与累计消费
+  店主->>后端: GET /api/owner/customers/{openid}/orders 穿透溯源该顾客及其同桌人全部订单
+  后端->>数据库: 深度关联 dining_session_member、waiter_notification_event 与 abnormal_table_clear_log
+  后端-->>店主: 明确展示支付状态、责任服务员及异常清台复盘明细（损失 ¥128.00 责任追溯）
+
+  Note over 服务员,店主: 阶段 5：服务员账号分派与密码安全闭环
+  店主->>后端: PUT /api/owner/staff/{id}/password 为服务员在线重置密码
+  后端->>数据库: BCrypt 加密持久化并即时生效
+  服务员->>后端: 凭管理员分派的账号密码登录移动工作台与接单出餐
 ```
 
 ---

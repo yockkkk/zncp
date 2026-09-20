@@ -1,7 +1,14 @@
 # 智味AI · 开发者调试与测试指南
 
 ## 1. 本地环境一键就绪
-- **MySQL 8.0**：启动后导入 `food-recommend-backend/src/main/resources/db/schema-mysql.sql` 与 `data-mysql.sql`；
+- **MySQL 8.0/9.0**：启动后导入 `food-recommend-backend/src/main/resources/db/schema-mysql.sql` 与 `data-mysql.sql`（详情查阅 `src/main/resources/db/README.md`）；
+- **系统内置认证账号**：
+  - 管理员：`admin` / `admin123`（拥有店主端大屏、员工管理与密码重置、菜品与知识库权限）
+  - 认证服务员（统一初始密码 `123456`）：
+    - `waiter`（服务员阿强，手机号 13800001111）
+    - `waiter_li`（服务员小李，手机号 13900002222）
+    - `waiter1`（服务员一号，手机号 13800000001）
+  - 微信顾客：微信小程序一键登录，直接以 CUSTOMER 角色进入，点餐前强制绑定餐桌并确定就餐人数（1-10人）。
 - **Qdrant 向量数据库**：`docker run -d -p 6333:6333 qdrant/qdrant`；
 - **微信小程序凭据与环境配置**：
   - `application.yml` 已配置基线微信凭据：
@@ -100,8 +107,8 @@ node pages/dining/service_card_lifecycle_adversarial.test.cjs
 python scratch/test_e2e_reconciliation.py
 ```
 核验项目包含：
-1. **管理端核心营收等式**：总出餐销售额 `¥4800.00` = 实收净营业额 `¥4623.00` + 跑单损失 `¥177.00`；
-2. **服务员个人创收分布**：阿强 `¥2797.00` + 小李 `¥2003.00` = `¥4800.00`（100% 对齐）；
+1. **管理端核心营收等式**：总出餐流水 `¥1,186.00` = 实收净营业额 `¥1,058.00` + 跑单损失 `¥128.00`；
+2. **服务员个人创收分布**：阿强 `¥438.00` + 小李 `¥462.00` + 一号 `¥286.00` = `¥1,186.00`（100% 对齐）；
 3. **餐桌全生命周期流转**：扫码占用 (1) → 点单制作 (CONFIRMED) → 出餐送达 (SERVED) → 结账待清 (2) → 服务员清台 (0)；
 4. **两阶段安全拦截**：顾客退已出单菜品自动拦截转为 `DISH_RETURN_REQUEST`，服务员审批后回补库存并冲减账单。
 

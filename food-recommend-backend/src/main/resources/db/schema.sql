@@ -1,7 +1,20 @@
 CREATE DATABASE IF NOT EXISTS food_recommend DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE food_recommend;
 
+DROP TABLE IF EXISTS dish_anomaly_log;
+DROP TABLE IF EXISTS dish_tag_evolution;
+DROP TABLE IF EXISTS dish_review_tag;
+DROP TABLE IF EXISTS dish_review;
+DROP TABLE IF EXISTS dish_tag;
+DROP TABLE IF EXISTS abnormal_table_clear_log;
+DROP TABLE IF EXISTS waiter_notification_event;
+DROP TABLE IF EXISTS feedback_index_dlq;
 DROP TABLE IF EXISTS recommendation_feedback;
+DROP TABLE IF EXISTS dining_session_member;
+DROP TABLE IF EXISTS dining_session;
+DROP TABLE IF EXISTS customer_global_profile;
+DROP TABLE IF EXISTS store_table;
+DROP TABLE IF EXISTS store;
 DROP TABLE IF EXISTS customer_profile;
 DROP TABLE IF EXISTS prompt_template;
 DROP TABLE IF EXISTS recommendation_record;
@@ -21,6 +34,7 @@ CREATE TABLE IF NOT EXISTS dish (
     suitable_people VARCHAR(255) COMMENT '适合人群',
     scene VARCHAR(255) COMMENT '推荐场景',
     tags VARCHAR(255) COMMENT '菜品标签',
+    ingredients VARCHAR(255) DEFAULT NULL COMMENT '结构化配料标签',
     image_url VARCHAR(500) COMMENT '菜品图片',
     description TEXT COMMENT '菜品描述',
     sales INT DEFAULT 0 COMMENT '销量',
@@ -37,6 +51,9 @@ CREATE TABLE IF NOT EXISTS recommendation_record (
     user_id BIGINT COMMENT '用户ID，可为空',
     phone VARCHAR(20) DEFAULT NULL COMMENT '顾客手机号',
     waiter_id BIGINT COMMENT '发起推荐的服务员ID',
+    store_id BIGINT COMMENT '门店ID',
+    table_id BIGINT COMMENT '桌位ID',
+    session_id VARCHAR(50) COMMENT '就餐会话ID',
     source_type VARCHAR(20) DEFAULT 'WAITER_VOICE' COMMENT 'CUSTOMER_SELF or WAITER_VOICE',
     image_url VARCHAR(500) COMMENT '用户上传图片地址',
     video_url VARCHAR(500) COMMENT '用户上传视频地址',
@@ -77,81 +94,19 @@ CREATE TABLE IF NOT EXISTS customer_profile (
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP
 ) COMMENT='顾客画像表';
 
--- 系统用户表
 CREATE TABLE IF NOT EXISTS sys_user (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     username VARCHAR(50) NOT NULL UNIQUE COMMENT '登录名',
     password VARCHAR(255) NOT NULL COMMENT 'BCrypt加密密码',
-    real_name VARCHAR(50) COMMENT '真实姓名',
+    real_name VARCHAR(255) COMMENT '真实姓名',
     role VARCHAR(20) NOT NULL COMMENT '角色：WAITER/OWNER',
-    phone VARCHAR(20) COMMENT '手机号',
+    phone VARCHAR(255) COMMENT '手机号',
     openid VARCHAR(100) COMMENT '微信openid',
     unionid VARCHAR(100) COMMENT '微信unionid',
     status TINYINT DEFAULT 1 COMMENT '状态：1启用，0禁用',
     create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) COMMENT='系统用户表';
-
--- 推荐反馈表
-CREATE TABLE IF NOT EXISTS recommendation_feedback (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT,
-    record_id BIGINT NOT NULL COMMENT '推荐记录ID',
-    waiter_id BIGINT NULL COMMENT '服务员ID',
-    source_type VARCHAR(20) DEFAULT 'WAITER_VOICE' COMMENT 'CUSTOMER_SELF or WAITER_VOICE',
-    adopted_dish_id BIGINT COMMENT '被采纳菜品ID',
-    quantity INT DEFAULT 1 COMMENT '采纳数量',
-    rating TINYINT COMMENT '1-5星评分',
-    note VARCHAR(500) COMMENT '反馈备注',
-    status VARCHAR(20) DEFAULT 'CONFIRMED' COMMENT 'PENDING / CONFIRMED / CANCELLED',
-    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_record (record_id),
-    INDEX idx_waiter (waiter_id)
-) COMMENT='推荐反馈表';
-
--- 反馈索引DLQ表
-CREATE TABLE IF NOT EXISTS feedback_index_dlq (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    record_id BIGINT NOT NULL,
-    error TEXT,
-    retry_count INT DEFAULT 0,
-    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_record_id (record_id)
-);
-
--- 服务员点单通知事件表
-CREATE TABLE IF NOT EXISTS waiter_notification_event (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT 'Notification event ID',
-    store_id BIGINT NOT NULL COMMENT 'Store ID',
-    event_type VARCHAR(50) NOT NULL COMMENT 'Event type',
-    payload_json TEXT NOT NULL COMMENT 'Notification payload JSON',
-    status VARCHAR(20) DEFAULT 'PENDING' COMMENT 'Order status',
-    waiter_id BIGINT DEFAULT NULL COMMENT '接单服务员ID',
-    session_id VARCHAR(50) DEFAULT NULL COMMENT 'Session ID',
-    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_waiter_notification_id (id),
-    INDEX idx_waiter_notification_store_time (store_id, create_time)
-) COMMENT='Waiter notification outbox';
-
--- 异常清台审计日志表
-CREATE TABLE IF NOT EXISTS abnormal_table_clear_log (
-    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '清台记录ID',
-    store_id BIGINT NOT NULL COMMENT '门店ID',
-    table_id BIGINT NOT NULL COMMENT '桌台ID',
-    table_number VARCHAR(50) NOT NULL COMMENT '桌号',
-    session_id VARCHAR(50) DEFAULT NULL COMMENT '关联就餐会话ID',
-    customer_name VARCHAR(100) DEFAULT NULL COMMENT '就餐顾客姓名/称呼',
-    customer_phone VARCHAR(50) DEFAULT NULL COMMENT '就餐顾客手机号',
-    waiter_id BIGINT COMMENT '操作服务员ID',
-    waiter_name VARCHAR(100) COMMENT '操作服务员姓名',
-    reason VARCHAR(100) NOT NULL COMMENT '异常原因',
-    remark VARCHAR(500) COMMENT '补充备注',
-    unpaid_amount DECIMAL(10,2) DEFAULT 0.00 COMMENT '关联未结金额',
-    order_summary TEXT DEFAULT NULL COMMENT '未付点餐菜品明细摘要',
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '产生时间',
-    INDEX idx_clear_log_store_time (store_id, created_at),
-    INDEX idx_clear_log_table (table_id),
-    INDEX idx_clear_log_session (session_id)
-) COMMENT='异常清台审计与损失追溯日志表';
 
 CREATE TABLE IF NOT EXISTS store (
     id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT 'Store ID',
@@ -222,6 +177,63 @@ CREATE TABLE IF NOT EXISTS customer_global_profile (
     INDEX idx_unionid (unionid),
     INDEX idx_phone (phone)
 ) COMMENT='Customer global profile';
+
+CREATE TABLE IF NOT EXISTS recommendation_feedback (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    record_id BIGINT NOT NULL COMMENT '推荐记录ID',
+    waiter_id BIGINT NULL COMMENT '服务员ID',
+    source_type VARCHAR(20) DEFAULT 'WAITER_VOICE' COMMENT 'CUSTOMER_SELF or WAITER_VOICE',
+    adopted_dish_id BIGINT COMMENT '被采纳菜品ID',
+    quantity INT DEFAULT 1 COMMENT '采纳数量',
+    rating TINYINT COMMENT '1-5星评分',
+    note VARCHAR(500) COMMENT '反馈备注',
+    status VARCHAR(20) DEFAULT 'CONFIRMED' COMMENT 'PENDING / CONFIRMED / CANCELLED',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_record (record_id),
+    INDEX idx_waiter (waiter_id)
+) COMMENT='推荐反馈表';
+
+CREATE TABLE IF NOT EXISTS feedback_index_dlq (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    record_id BIGINT NOT NULL,
+    error TEXT,
+    retry_count INT DEFAULT 0,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_record_id (record_id)
+);
+
+CREATE TABLE IF NOT EXISTS waiter_notification_event (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT 'Notification event ID',
+    store_id BIGINT NOT NULL COMMENT 'Store ID',
+    event_type VARCHAR(50) NOT NULL COMMENT 'Event type',
+    payload_json TEXT NOT NULL COMMENT 'Notification payload JSON',
+    status VARCHAR(20) DEFAULT 'PENDING' COMMENT 'Order status',
+    waiter_id BIGINT DEFAULT NULL COMMENT '接单服务员ID',
+    session_id VARCHAR(50) DEFAULT NULL COMMENT 'Session ID',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_waiter_notification_id (id),
+    INDEX idx_waiter_notification_store_time (store_id, create_time)
+) COMMENT='Waiter notification outbox';
+
+CREATE TABLE IF NOT EXISTS abnormal_table_clear_log (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '清台记录ID',
+    store_id BIGINT NOT NULL COMMENT '门店ID',
+    table_id BIGINT NOT NULL COMMENT '桌台ID',
+    table_number VARCHAR(50) NOT NULL COMMENT '桌号',
+    session_id VARCHAR(50) DEFAULT NULL COMMENT '关联就餐会话ID',
+    customer_name VARCHAR(100) DEFAULT NULL COMMENT '就餐顾客姓名/称呼',
+    customer_phone VARCHAR(50) DEFAULT NULL COMMENT '就餐顾客手机号',
+    waiter_id BIGINT COMMENT '操作服务员ID',
+    waiter_name VARCHAR(100) COMMENT '操作服务员姓名',
+    reason VARCHAR(100) NOT NULL COMMENT '异常原因',
+    remark VARCHAR(500) COMMENT '补充备注',
+    unpaid_amount DECIMAL(10,2) DEFAULT 0.00 COMMENT '关联未结金额',
+    order_summary TEXT DEFAULT NULL COMMENT '未付点餐菜品明细摘要',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '产生时间',
+    INDEX idx_clear_log_store_time (store_id, created_at),
+    INDEX idx_clear_log_table (table_id),
+    INDEX idx_clear_log_session (session_id)
+) COMMENT='异常清台审计与损失追溯日志表';
 
 -- ====================================================================
 -- Milestone M1: 5 Review, Evolution & Anomaly Tables (MySQL 8.0)
@@ -328,6 +340,5 @@ CREATE TABLE IF NOT EXISTS dish_anomaly_log (
     INDEX idx_anomaly_store_status (store_id, status, create_time),
     INDEX idx_anomaly_dish (dish_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='菜品异常监测与主厨改进建议日志表';
-
 
 

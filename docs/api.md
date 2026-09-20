@@ -18,15 +18,17 @@
 
 ## 目录
 1. [认证与账户模块 `/api/auth/**`](#1-认证与账户模块-apiauth)
-2. [顾客堂食与点单会话 `/api/customer/session/**`](#2-顾客堂食与点单会话-apicustomersession)
+2. [顾客堂食、开台校验与消费历史 `/api/customer/**`](#2-顾客堂食开台校验与消费历史-apicustomer)
 3. [三端 Copilot 智能助手接口 `/api/*/copilot/**`](#3-三端-copilot-智能助手接口-apicopilot)
 4. [顾客就餐后评价与多智能体动态演化 `/api/customer/reviews/**` & `/api/owner/dishes/evolution/**`](#4-顾客就餐后评价与多智能体动态演化)
 5. [主厨调优改良与菜品异常预警 `/api/owner/dishes/anomalies/**`](#5-主厨调优改良与菜品异常预警)
 6. [服务员工作台与点单调度 `/api/waiter/**`](#6-服务员工作台与点单调度-apiwaiter)
 7. [餐桌全景与异常清台审计 `/api/owner/tables/**` & `/api/waiter/tables/**`](#7-餐桌全景与异常清台审计)
 8. [店主数字化经营大屏与对账 `/api/owner/**`](#8-店主数字化经营大屏与对账-apiowner)
-9. [菜品与向量知识库 `/api/owner/dishes/**`](#9-菜品与向量知识库-apiownerdishes)
-10. [WebSocket STOMP 实时通讯协议 `/ws/waiter`](#10-websocket-stomp-实时通讯协议-wswaiter)
+9. [顾客留资档案与消费穿透溯源 `/api/owner/customers/**`](#9-顾客留资档案与消费穿透溯源-apiownercustomers)
+10. [员工与服务员账号安全管理 `/api/owner/staff/**`](#10-员工与服务员账号安全管理-apiownerstaff)
+11. [菜品与向量知识库 `/api/owner/dishes/**`](#11-菜品与向量知识库-apiownerdishes)
+12. [WebSocket STOMP 实时通讯协议 `/ws/waiter`](#12-websocket-stomp-实时通讯协议-wswaiter)
 
 ---
 
@@ -34,8 +36,8 @@
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| POST | `/api/auth/login` | 公开 | 用户名密码登录（支持 OWNER / WAITER） |
-| POST | `/api/auth/wx-login` | 公开 | 微信小程序一键登录（code 换取 openid 并签发 JWT） |
+| POST | `/api/auth/login` | 公开 | 用户名密码登录（支持 OWNER / WAITER，服务员必须使用管理员分派账号） |
+| POST | `/api/auth/wx-login` | 公开 | 微信小程序一键登录（code 换取 openid 并签发 JWT，一律归为 CUSTOMER 权限） |
 | POST | `/api/auth/register` | OWNER | 店主创建新服务员账号 |
 
 #### 示例: 账号密码登录
@@ -47,21 +49,22 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 ---
 
-## 2. 顾客堂食与点单会话 `/api/customer/session/**`
+## 2. 顾客堂食、开台校验与消费历史 `/api/customer/**`
 
-微信小程序端顾客扫码就餐、语音偏好采集、智能配餐与自助结账全链路。
+微信小程序端顾客扫码就餐、开台前置强校验（1-10人）、语音偏好采集、智能配餐、自助结账及个人消费流水查阅。
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（餐桌确立为 `1 OCCUPIED`） |
+| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（**强前置校验：必须指定 1-10 人就餐人数 `partySize`**，餐桌确立为 `1 OCCUPIED`） |
 | POST | `/api/customer/session/voice-text` | 公开 | 提交文字偏好或语音转写文本，Agent 0 解析抽取多维标签 |
 | POST | `/api/customer/session/voice` | 公开 | 上传语音音频文件（SenseVoice 智能转写并抽取标签） |
 | POST | `/api/customer/session/tags/reset` | 公开 | 重置当前会话偏好标签，支持重新输入 |
 | POST | `/api/customer/session/recommend/trigger` | 公开 | 触发 5-Agent 推荐管线，生成个性化推荐菜单与话术 |
-| POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（硬性锁定餐桌占用状态 1、扣减库存、推送到服务员工作台） |
+| POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（**未绑定桌台或人数未确定时拒绝下单**，扣减库存，推送至服务员端） |
 | POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`） |
 | GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |
 | GET | `/api/customer/session/dishes` | 公开 | 获取全店菜品分类列表（按分类分组，供自选加菜） |
+| GET | `/api/customer/orders/history` | 公开 | **顾客查阅个人消费历史**（传入 `openid` 与 `storeId`，按时间倒序返回个人全部历史就餐订单、菜品明细、支付状态与评价入口） |
 
 ---
 
@@ -137,7 +140,7 @@ curl -X POST http://localhost:8080/api/auth/login \
 |---|---|---|---|
 | GET | `/api/owner/tables` | OWNER/WAITER | 获取全店餐桌全景状态列表（0空闲、1就餐中、2待清理，附带活跃会话与自愈保障） |
 | POST | `/api/owner/tables/{id}/reset` | OWNER | 强制重置桌台状态为空闲 0（清理异常卡死会话） |
-| POST | `/api/owner/tables/{id}/abnormal-clear` | OWNER/WAITER | 审批异常清台（登记逃单跑单/现场换桌未结，追溯损失金额 ¥177.00 基准） |
+| POST | `/api/owner/tables/{id}/abnormal-clear` | OWNER/WAITER | 审批异常清台（登记逃单跑单/现场换桌未结，追溯损失金额 ¥128.00 基准） |
 | GET | `/api/owner/tables/abnormal-clear-logs` | OWNER | 查阅异常清台损失审计日志与明细摘要 |
 | GET | `/api/owner/tables/abnormal-clear-summary` | OWNER | 获取异常清台损失聚合看板（损失总额、原因分布） |
 
@@ -147,13 +150,32 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（总出餐流水 ¥4,800.00、实收净营收 ¥4,623.00、异常损失 ¥177.00） |
-| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献及异常责任统计 |
+| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（总出餐流水 ¥1,186.00、实收净营收 ¥1,058.00、异常损失 ¥128.00） |
+| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献（阿强 ¥438.00 / 小李 ¥462.00 / 一号 ¥286.00）及责任统计 |
 | GET | `/api/owner/analytics/top-dishes` | OWNER | 获取出餐量 TOP 10 菜品明细与销售额占比 |
 
 ---
 
-## 9. 菜品与向量知识库 `/api/owner/dishes/**`
+## 9. 顾客留资档案与消费穿透溯源 `/api/owner/customers/**`
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/customers` | OWNER | 分页获取留资顾客画像列表（包含 OpenID、脱敏解密手机号/真实姓名、饮食禁忌偏好、历史累计消费与最近就餐桌位） |
+| GET | `/api/owner/customers/{openid}/orders` | OWNER | **穿透溯源顾客历史所有订单**（深度联合同桌同行人 `dining_session_member`、明确支付状态、异常清台挂账追溯及责任服务员） |
+
+---
+
+## 10. 员工与服务员账号安全管理 `/api/owner/staff/**`
+
+| Method | Path | 权限 | 业务说明 |
+|---|---|---|---|
+| GET | `/api/owner/staff` | OWNER | 获取全店员工与服务员列表（工号、姓名、角色、关联手机号、账号启用状态） |
+| PUT | `/api/owner/staff/{id}/password` | OWNER | **管理员重置服务员密码**（支持店主在线重置员工登录密码，即时 BCrypt 加密生效） |
+| PUT | `/api/owner/staff/{id}/status` | OWNER | 员工账号状态启用或停用（禁用后禁止登录服务员移动工作台） |
+
+---
+
+## 11. 菜品与向量知识库 `/api/owner/dishes/**`
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
@@ -166,7 +188,7 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 ---
 
-## 10. WebSocket STOMP 实时通讯协议 `/ws/waiter`
+## 12. WebSocket STOMP 实时通讯协议 `/ws/waiter`
 
 端点：`ws://<host>:8080/ws/waiter` (基于 SockJS + STOMP)
 

@@ -252,11 +252,12 @@ INSERT INTO prompt_template (code, name, content, type, status) VALUES
 
 JSON 输出：', 'voice', 1);
 
--- 初始管理员账号(密码: admin123)
-INSERT INTO sys_user (username, password, real_name, role, status) VALUES
-('admin', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '系统管理员', 'OWNER', 1),
-('waiter', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员阿强', 'WAITER', 1),
-('waiter_li', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '服务员小李', 'WAITER', 1);
+-- 初始管理员账号(密码: admin123) 与 3位认证服务员(密码: 123456)
+INSERT INTO sys_user (id, username, password, real_name, role, phone, status) VALUES
+(1, 'admin', '$2b$12$wDSW/pImkA5E/icwDefrQux0jZ0IGi4Bki4zcfO4hvC/w6B3Vz.Me', '系统管理员', 'OWNER', NULL, 1),
+(2, 'waiter', '$2a$10$rfIF28VhcMJWAV6kq1aiT.xn77Q9GScDOeh/JisssvhvlQ3Uk/P9q', '服务员阿强', 'WAITER', '13800001111', 1),
+(3, 'waiter_li', '$2a$10$rfIF28VhcMJWAV6kq1aiT.xn77Q9GScDOeh/JisssvhvlQ3Uk/P9q', '服务员小李', 'WAITER', '13900002222', 1),
+(7, 'waiter1', '$2a$10$rfIF28VhcMJWAV6kq1aiT.xn77Q9GScDOeh/JisssvhvlQ3Uk/P9q', '服务员一号', 'WAITER', '13800000001', 1);
 
 -- 初始门店
 INSERT INTO store (id, merchant_id, name, address, phone, status) VALUES
