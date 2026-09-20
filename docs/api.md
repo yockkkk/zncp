@@ -151,8 +151,8 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（总出餐流水 ¥1,186.00、实收净营收 ¥1,058.00、异常损失 ¥128.00） |
-| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献（阿强 ¥438.00 / 小李 ¥462.00 / 一号 ¥286.00）及责任统计 |
+| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（已出餐流水 ¥1,017.00、实收净营收 ¥889.00、异常损失 ¥128.00） |
+| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献（一号 ¥332.00 / 阿强 ¥385.00 / 小李 ¥300.00）及责任统计 |
 | GET | `/api/owner/analytics/top-dishes` | OWNER | 获取出餐量 TOP 10 菜品明细与销售额占比 |
 
 ---
