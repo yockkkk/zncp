@@ -297,9 +297,7 @@ public class WaiterRecommendController {
                 new LambdaQueryWrapper<RecommendationFeedback>()
                         .eq(RecommendationFeedback::getWaiterId, principal.getUserId())
                         .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .and(w -> w.isNull(RecommendationFeedback::getStatus)
-                                   .or()
-                                   .notIn(RecommendationFeedback::getStatus, java.util.List.of("CANCELLED", "PENDING")))
+                        .in(RecommendationFeedback::getStatus, java.util.List.of("SERVED", "COMPLETED"))
         );
         List<Dish> allDishes = dishService.listAll();
         java.util.Map<Long, java.math.BigDecimal> dishPriceMap = new java.util.HashMap<>();

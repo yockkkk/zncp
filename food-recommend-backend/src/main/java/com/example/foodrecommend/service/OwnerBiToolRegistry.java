@@ -43,13 +43,11 @@ public class OwnerBiToolRegistry {
     public StoreRevenueSummaryVO queryStoreRevenueSummary(Long storeId, String startDate, String endDate) {
         long effectiveStoreId = (storeId != null && storeId > 0) ? storeId : 1L;
 
-        // 1. 获取所有已出餐/已采纳订单流水（排除取消与未确认，严格对齐出餐销售额基线 ¥4800.00）
+        // 1. 获取所有已出餐/已采纳订单流水（只统计 SERVED 和 COMPLETED，与管理端对齐）
         List<RecommendationFeedback> feedbacks = feedbackMapper.selectList(
                 new LambdaQueryWrapper<RecommendationFeedback>()
                         .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .and(w -> w.isNull(RecommendationFeedback::getStatus)
-                                .or()
-                                .notIn(RecommendationFeedback::getStatus, List.of("CANCELLED", "PENDING")))
+                        .in(RecommendationFeedback::getStatus, List.of("SERVED", "COMPLETED"))
         );
 
         Map<Long, BigDecimal> dishPriceMap = dishMapper.selectList(null).stream()
@@ -58,7 +56,7 @@ public class OwnerBiToolRegistry {
 
         BigDecimal grossSales = BigDecimal.ZERO;
         Map<Long, BigDecimal> waiterRevenueMap = new HashMap<>();
-        Map<Long, Long> waiterOrderCountMap = new HashMap<>();
+        Map<Long, Set<Long>> waiterOrderSetMap = new HashMap<>();
 
         for (RecommendationFeedback fb : feedbacks) {
             BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), BigDecimal.ZERO);
@@ -69,12 +67,13 @@ public class OwnerBiToolRegistry {
             if (fb.getWaiterId() != null) {
                 waiterRevenueMap.put(fb.getWaiterId(),
                         waiterRevenueMap.getOrDefault(fb.getWaiterId(), BigDecimal.ZERO).add(itemTotal));
-                waiterOrderCountMap.put(fb.getWaiterId(),
-                        waiterOrderCountMap.getOrDefault(fb.getWaiterId(), 0L) + 1L);
+                if (fb.getRecordId() != null) {
+                    waiterOrderSetMap.computeIfAbsent(fb.getWaiterId(), k -> new HashSet<>()).add(fb.getRecordId());
+                }
             }
         }
 
-        // 2. 异常跑单与换桌未结损失（严格等于 ¥177.00）
+        // 2. 异常跑单与换桌未结损失
         AbnormalTableClearSummaryDTO clearSummary = null;
         try {
             clearSummary = tableService.getAbnormalClearSummary(effectiveStoreId, startDate, endDate);
@@ -99,7 +98,7 @@ public class OwnerBiToolRegistry {
                     .waiterId(entry.getKey())
                     .waiterName(wName)
                     .revenue(entry.getValue())
-                    .completedOrderCount(waiterOrderCountMap.getOrDefault(entry.getKey(), 0L))
+                    .completedOrderCount((long) waiterOrderSetMap.getOrDefault(entry.getKey(), Collections.emptySet()).size())
                     .build());
         }
         waiterBreakdown.sort((a, b) -> b.getRevenue().compareTo(a.getRevenue()));

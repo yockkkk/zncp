@@ -434,7 +434,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
                 payload.setStockDeducted(true);
             }
 
-            Long recordId = payload != null ? payload.getRecordId() : null;
+            Long recordId = resolveEffectiveRecordId(payload, event);
             if (recordId != null) {
                 // 回填 recommendation_record
                 if (recommendationRecordMapper != null) {
@@ -462,7 +462,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
         // 4.5 业务联动：SERVED 阶段（更新 feedback 状态为 SERVED）
         if ("SERVED".equals(upperStatus)) {
-            Long recordId = payload != null ? payload.getRecordId() : null;
+            Long recordId = resolveEffectiveRecordId(payload, event);
             if (recordId != null && recommendationFeedbackMapper != null) {
                 LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
                 fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
@@ -476,7 +476,7 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
         // 4.6 业务联动：COMPLETED 阶段（更新 feedback 状态为 COMPLETED）
         if ("COMPLETED".equals(upperStatus)) {
-            Long recordId = payload != null ? payload.getRecordId() : null;
+            Long recordId = resolveEffectiveRecordId(payload, event);
             if (recordId != null && recommendationFeedbackMapper != null) {
                 LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
                 fbWrapper.eq(RecommendationFeedback::getRecordId, recordId);
@@ -891,5 +891,26 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         }
 
         throw new BusinessException("未找到桌台【" + tableNumber + "】包含菜品【" + dishName + "】的未完成订单");
+    }
+
+    private Long resolveEffectiveRecordId(WaiterRecommendationEventDTO payload, WaiterNotificationEvent event) {
+        if (payload != null && payload.getRecordId() != null) {
+            return payload.getRecordId();
+        }
+        if (event != null && event.getSessionId() != null && recommendationRecordMapper != null) {
+            RecommendationRecord r = recommendationRecordMapper.selectOne(
+                    new LambdaQueryWrapper<RecommendationRecord>()
+                            .eq(RecommendationRecord::getSessionId, event.getSessionId())
+                            .orderByDesc(RecommendationRecord::getId)
+                            .last("LIMIT 1")
+            );
+            if (r != null) {
+                if (payload != null) {
+                    payload.setRecordId(r.getId());
+                }
+                return r.getId();
+            }
+        }
+        return null;
     }
 }

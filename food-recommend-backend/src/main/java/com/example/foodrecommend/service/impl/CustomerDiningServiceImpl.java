@@ -377,11 +377,14 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             table.setCurrentSessionId(session.getId());
             storeTableMapper.updateById(table);
         }
-        waiterNotificationService.publishCustomerOrder(session, table, session.getRecommendationRecordId(), items);
+        DiningSession refreshedSession = diningSessionMapper.selectById(session.getId());
+        Long effectiveRecordId = refreshedSession != null && refreshedSession.getRecommendationRecordId() != null
+                ? refreshedSession.getRecommendationRecordId() : session.getRecommendationRecordId();
+        waiterNotificationService.publishCustomerOrder(refreshedSession != null ? refreshedSession : session, table, effectiveRecordId, items);
 
         CustomerOrderSubmitResponse response = new CustomerOrderSubmitResponse();
         response.setSessionId(session.getId());
-        response.setRecordId(session.getRecommendationRecordId());
+        response.setRecordId(effectiveRecordId);
         response.setItemCount(items.size());
         response.setTotalQuantity(totalQuantity);
         response.setTotalAmount(total);
@@ -479,6 +482,8 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             menuRecord.setCreateTime(LocalDateTime.now());
             recommendationRecordMapper.insert(menuRecord);
             effectiveRecordId = menuRecord.getId();
+            current.setRecommendationRecordId(effectiveRecordId);
+            diningSessionMapper.updateById(current);
         }
 
         // 校验菜品状态并原子扣减各菜品总库存
@@ -514,25 +519,23 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             String dishName = dish != null ? dish.getName() : "菜品";
             BigDecimal price = dish != null && dish.getPrice() != null ? dish.getPrice() : BigDecimal.ZERO;
 
-            // 写入订单反馈与明细记录
+            // 写入订单反馈与明细记录（整单菜品全量落库，确保流水与财务对账 100% 闭环）
             if (effectiveRecordId != null) {
-                boolean shouldInsertFeedback = recordId == null || aiRecommendedDishIds.contains(dishId);
-                if (shouldInsertFeedback) {
-                    RecommendationFeedback feedback = new RecommendationFeedback();
-                    feedback.setRecordId(effectiveRecordId);
-                    feedback.setWaiterId(null);
-                    feedback.setSourceType(recordId != null ? "CUSTOMER_SELF" : "MENU_SELF");
-                    feedback.setAdoptedDishId(dishId);
-                    feedback.setQuantity(qty);
-                    feedback.setRating(5);
-                    String note = recordId != null ? "顾客AI配餐选菜点单" : "顾客自主选菜下单(主线)";
-                    if (item.getSpecification() != null && !item.getSpecification().isEmpty()) {
-                        note += " [" + item.getSpecification() + "]";
-                    }
-                    feedback.setNote(note);
-                    feedback.setStatus("PENDING");
-                    recommendationFeedbackMapper.insert(feedback);
+                RecommendationFeedback feedback = new RecommendationFeedback();
+                feedback.setRecordId(effectiveRecordId);
+                feedback.setWaiterId(null);
+                boolean isAiRecommended = recordId != null && aiRecommendedDishIds.contains(dishId);
+                feedback.setSourceType(isAiRecommended ? "CUSTOMER_SELF" : "MENU_SELF");
+                feedback.setAdoptedDishId(dishId);
+                feedback.setQuantity(qty);
+                feedback.setRating(5);
+                String note = isAiRecommended ? "顾客AI配餐选菜点单" : (recordId != null ? "顾客自主加菜下单" : "顾客自主选菜下单(主线)");
+                if (item.getSpecification() != null && !item.getSpecification().isEmpty()) {
+                    note += " [" + item.getSpecification() + "]";
                 }
+                feedback.setNote(note);
+                feedback.setStatus("PENDING");
+                recommendationFeedbackMapper.insert(feedback);
             }
 
             CustomerOrderItemDTO dto = new CustomerOrderItemDTO();
