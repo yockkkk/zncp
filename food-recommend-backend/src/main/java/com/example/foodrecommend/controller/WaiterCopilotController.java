@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/waiter/copilot")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('WAITER')")
+@PreAuthorize("hasAnyRole('WAITER', 'OWNER')")
 public class WaiterCopilotController {
 
     private final WaiterCopilotService waiterCopilotService;
