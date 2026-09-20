@@ -1,5 +1,9 @@
 server:
   port: 8080
+  # 反向代理（Nginx）场景下识别 X-Forwarded-Proto / X-Forwarded-Host。
+  # 未开启时 Spring 会把浏览器携带 Origin 的同源请求误判为跨域，
+  # 导致 CORS 白名单校验失败并返回 403 Invalid CORS request。
+  forward-headers-strategy: framework
 
 spring:
   servlet:
