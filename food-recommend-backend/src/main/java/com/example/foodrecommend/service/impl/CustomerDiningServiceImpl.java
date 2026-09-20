@@ -317,15 +317,17 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         assertSessionMember(session.getId(), request.getOpenid());
 
         // 强校验 tableId 与 partySize 非空且合法 (Feature 5)
-        Long tableId = request.getTableId() != null ? request.getTableId() : (session.getTableId() != null ? session.getTableId() : 1L);
-        Integer partySize = request.getPartySize();
-        if (partySize != null) {
-            if (partySize < 1 || partySize > 10) {
-                throw new BusinessException("就餐人数不能为空且必须在1-10人之间");
-            }
-        } else {
-            partySize = (session.getPartySize() != null && session.getPartySize() >= 1 && session.getPartySize() <= 10)
-                    ? session.getPartySize() : 1;
+        // 仅当「请求与会话都未提供」时才判定为非法：允许顾客不显式传 tableId/partySize
+        // 而由当前就餐会话继承，但绝不静默兜底成 1 / 1L —— 那会把订单挂到错误的桌台或人数上。
+        Long tableId = request.getTableId() != null ? request.getTableId() : session.getTableId();
+        if (tableId == null || tableId <= 0) {
+            // 参数层校验：请求与会话都拿不到合法桌台 ID，明确告知调用方，而非静默兜底
+            throw new BusinessException("餐桌ID不能为空且必须有效");
+        }
+
+        Integer partySize = request.getPartySize() != null ? request.getPartySize() : session.getPartySize();
+        if (partySize == null || partySize < 1 || partySize > 10) {
+            throw new BusinessException("就餐人数不能为空且必须在1-10人之间");
         }
 
         StoreTable table = storeTableMapper.selectById(tableId);
