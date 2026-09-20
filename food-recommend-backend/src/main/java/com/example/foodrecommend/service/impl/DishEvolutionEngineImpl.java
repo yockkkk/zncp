@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -92,7 +93,19 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
                 continue;
             }
 
-            // Step 2: Agent-A2 语义标签规范化
+            // Step 2: Agent-A2 语义标签规范化与显式标签合并落库
+            // 首先查询当前 reviewId 下已持久化的标签（如 CustomerReviewServiceImpl 同步写入的顾客勾选标签）
+            List<DishReviewTag> existingDbTags = (dishReviewTagMapper != null && review.getId() != null)
+                    ? dishReviewTagMapper.selectByReviewId(review.getId())
+                    : Collections.emptyList();
+            Set<String> persistedTagNames = existingDbTags != null
+                    ? existingDbTags.stream()
+                            .map(DishReviewTag::getTagName)
+                            .filter(Objects::nonNull)
+                            .map(String::trim)
+                            .collect(Collectors.toCollection(HashSet::new))
+                    : new HashSet<>();
+
             String textToNormalize = filterResult.getCleanedCulinaryText();
             if ((textToNormalize == null || textToNormalize.isBlank()) && item.getContent() != null) {
                 textToNormalize = item.getContent();
@@ -101,40 +114,49 @@ public class DishEvolutionEngineImpl implements DishEvolutionEngine {
                     item.getDishId(), textToNormalize, item.getRating());
 
             for (AgentA2TagNormalizer.NormalizedTag nt : tags) {
+                if (nt == null || nt.getTagName() == null || nt.getTagName().isBlank()) {
+                    continue;
+                }
+                String normalizedTagName = nt.getTagName().trim();
+                if (persistedTagNames.contains(normalizedTagName)) {
+                    continue; // 标签已存在于当前评价记录中，跳过避免重复落库
+                }
                 DishReviewTag drt = new DishReviewTag();
                 drt.setReviewId(review.getId());
                 drt.setDishId(item.getDishId());
                 drt.setTagId(nt.getTagId());
-                drt.setTagName(nt.getTagName());
+                drt.setTagName(normalizedTagName);
                 drt.setCategory(nt.getCategory());
                 drt.setPolarity(nt.getPolarity());
                 drt.setConfidence(java.math.BigDecimal.valueOf(nt.getConfidence()));
                 drt.setSnippet(nt.getSnippet());
                 drt.setCreateTime(LocalDateTime.now());
                 dishReviewTagMapper.insert(drt);
+                persistedTagNames.add(normalizedTagName);
             }
 
-            // 若事件载荷包含顾客显式勾选标签，补充写入未在文本中识别出的标签
+            // 若事件载荷包含顾客显式勾选标签，且该标签尚未落库，补充写入
             if (hasExplicitTags && review.getId() != null) {
                 for (com.example.foodrecommend.dto.DishReviewTagDTO tagDTO : item.getTags()) {
                     if (tagDTO == null || tagDTO.getTagName() == null || tagDTO.getTagName().isBlank()) {
                         continue;
                     }
                     String tagName = tagDTO.getTagName().trim();
-                    boolean alreadyExists = tags != null && tags.stream().anyMatch(t -> t.getTagName().equals(tagName));
-                    if (!alreadyExists) {
-                        DishReviewTag drt = new DishReviewTag();
-                        drt.setReviewId(review.getId());
-                        drt.setDishId(item.getDishId());
-                        drt.setTagId(tagDTO.getTagId() != null ? tagDTO.getTagId() : 0L);
-                        drt.setTagName(tagName);
-                        drt.setCategory(tagDTO.getCategory() != null ? tagDTO.getCategory() : "FLAVOR");
-                        drt.setPolarity(tagDTO.getPolarity() != null ? tagDTO.getPolarity() : 1);
-                        drt.setConfidence(java.math.BigDecimal.valueOf(1.000));
-                        drt.setSnippet("顾客评价勾选");
-                        drt.setCreateTime(LocalDateTime.now());
-                        dishReviewTagMapper.insert(drt);
+                    if (persistedTagNames.contains(tagName)) {
+                        continue; // 已在数据库中存在（无论是由 submitReviews 同步写入还是由 A2 识别），均不重复插入
                     }
+                    DishReviewTag drt = new DishReviewTag();
+                    drt.setReviewId(review.getId());
+                    drt.setDishId(item.getDishId());
+                    drt.setTagId(tagDTO.getTagId() != null ? tagDTO.getTagId() : 0L);
+                    drt.setTagName(tagName);
+                    drt.setCategory(tagDTO.getCategory() != null ? tagDTO.getCategory() : "FLAVOR");
+                    drt.setPolarity(tagDTO.getPolarity() != null ? tagDTO.getPolarity() : 1);
+                    drt.setConfidence(java.math.BigDecimal.valueOf(1.000));
+                    drt.setSnippet("顾客评价勾选");
+                    drt.setCreateTime(LocalDateTime.now());
+                    dishReviewTagMapper.insert(drt);
+                    persistedTagNames.add(tagName);
                 }
             }
 

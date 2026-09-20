@@ -179,4 +179,160 @@ class CustomerReviewControllerTest {
 
         verify(customerReviewService, times(1)).getOrderReviewDetail(eq(1001L), any(), any());
     }
+
+    @Test
+    @DisplayName("REST-5: 边界评分有效性验证（1星与5星成功通过，200 OK）")
+    void testSubmitReviewBoundaryRatingsValid() throws Exception {
+        CustomerReviewSubmitResponse mockResponse = CustomerReviewSubmitResponse.builder()
+                .status("QUEUED")
+                .batchId("batch_boundary")
+                .reviewCount(1)
+                .build();
+        when(customerReviewService.submitReviews(any())).thenReturn(mockResponse);
+
+        for (int star : List.of(1, 5)) {
+            CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+            request.setSessionId("sess_valid_" + star);
+            request.setStoreId(1L);
+            request.setOverallRating(star);
+            request.setServiceRating(star);
+
+            DishReviewItemDTO item = new DishReviewItemDTO();
+            item.setDishId(11L);
+            item.setRating(star);
+            item.setContent("边界有效评分");
+            request.setReviews(List.of(item));
+
+            mockMvc.perform(post("/api/customer/session/review")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(200));
+        }
+    }
+
+    @Test
+    @DisplayName("REST-6: 总体就餐评分下界与上界校验失败（0星与6星均返回 400）")
+    void testSubmitReviewOverallRatingBoundaries() throws Exception {
+        for (int invalidStar : List.of(0, 6)) {
+            CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+            request.setSessionId("sess_invalid_overall");
+            request.setStoreId(1L);
+            request.setOverallRating(invalidStar);
+            request.setServiceRating(5);
+
+            DishReviewItemDTO item = new DishReviewItemDTO();
+            item.setDishId(11L);
+            item.setRating(5);
+            item.setContent("测试");
+            request.setReviews(List.of(item));
+
+            mockMvc.perform(post("/api/customer/session/review")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    @DisplayName("REST-7: 服务评分下界与上界校验失败（0星与6星均返回 400）")
+    void testSubmitReviewServiceRatingBoundaries() throws Exception {
+        for (int invalidStar : List.of(0, 6)) {
+            CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+            request.setSessionId("sess_invalid_service");
+            request.setStoreId(1L);
+            request.setOverallRating(5);
+            request.setServiceRating(invalidStar);
+
+            DishReviewItemDTO item = new DishReviewItemDTO();
+            item.setDishId(11L);
+            item.setRating(5);
+            item.setContent("测试");
+            request.setReviews(List.of(item));
+
+            mockMvc.perform(post("/api/customer/session/review")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    @DisplayName("REST-8: 单次评价菜品数量超限（21道菜品返回 400）")
+    void testSubmitReviewExceedDishLimit() throws Exception {
+        CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+        request.setSessionId("sess_exceed_dishes");
+        request.setStoreId(1L);
+
+        java.util.ArrayList<DishReviewItemDTO> items = new java.util.ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            DishReviewItemDTO item = new DishReviewItemDTO();
+            item.setDishId((long) (100 + i));
+            item.setRating(5);
+            item.setContent("菜品" + i);
+            items.add(item);
+        }
+        request.setReviews(items);
+
+        mockMvc.perform(post("/api/customer/session/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("REST-9: 评价文本超出500字超长拦截返回 400")
+    void testSubmitReviewOversizedContent() throws Exception {
+        CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+        request.setSessionId("sess_oversized");
+        request.setStoreId(1L);
+
+        DishReviewItemDTO item = new DishReviewItemDTO();
+        item.setDishId(11L);
+        item.setRating(5);
+        item.setContent("超长评价内容".repeat(100)); // 600字
+        request.setReviews(List.of(item));
+
+        mockMvc.perform(post("/api/customer/session/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("REST-10: 查询就餐评价缺失 orderId 与 sessionId 返回业务异常 400")
+    void testGetOrderReviewsMissingIdentifiers() throws Exception {
+        when(customerReviewService.getOrderReviewDetail(null, null, null))
+                .thenThrow(new com.example.foodrecommend.common.BusinessException("orderId 或 sessionId 必须提供至少一个"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/customer/session/reviews"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("必须提供至少一个")));
+    }
+
+    @Test
+    @DisplayName("REST-11: 单道菜品标签数量超出20个返回 400")
+    void testSubmitReviewExceedTagLimit() throws Exception {
+        CustomerReviewSubmitRequest request = new CustomerReviewSubmitRequest();
+        request.setSessionId("sess_exceed_tags");
+        request.setStoreId(1L);
+
+        DishReviewItemDTO item = new DishReviewItemDTO();
+        item.setDishId(11L);
+        item.setRating(5);
+        item.setContent("标签超长");
+
+        java.util.List<com.example.foodrecommend.dto.DishReviewTagDTO> tags = new java.util.ArrayList<>();
+        for (int i = 0; i < 21; i++) {
+            tags.add(com.example.foodrecommend.dto.DishReviewTagDTO.builder().tagName("标签" + i).build());
+        }
+        item.setTags(tags);
+        request.setReviews(List.of(item));
+
+        mockMvc.perform(post("/api/customer/session/review")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("单道菜品标签数量最多不能超过20个")));
+    }
 }

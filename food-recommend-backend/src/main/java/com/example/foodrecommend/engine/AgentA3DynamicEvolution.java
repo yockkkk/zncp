@@ -142,7 +142,13 @@ public class AgentA3DynamicEvolution {
         Map<Long, TagAccumulator> accumulatorMap = new LinkedHashMap<>();
 
         if (reviewTags != null) {
+            Set<String> seenReviewTagPairs = new HashSet<>();
             for (DishReviewTag rt : reviewTags) {
+                if (rt.getReviewId() == null || rt.getTagName() == null) continue;
+                String pairKey = rt.getReviewId() + ":" + rt.getTagName().trim();
+                if (!seenReviewTagPairs.add(pairKey)) {
+                    continue; // 忽略同一评价下重复持久化的同名标签行
+                }
                 Long reviewId = rt.getReviewId();
                 long reviewTime = reviewTimeMap.getOrDefault(reviewId, now);
                 double deltaDays = Math.max(0.0, (now - reviewTime) / MS_PER_DAY);

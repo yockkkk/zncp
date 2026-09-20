@@ -313,7 +313,7 @@ Page({
    * 提交评价主逻辑
    */
   async onSubmitReview() {
-    if (this.data.mode === 'viewReview' || this.data.submitting) return
+    if (this.data.mode === 'viewReview' || this.data.submitting || this.data.hasSubmitted) return
 
     // 1. 前置合法性校验
     if (!this.data.overallRating || this.data.overallRating < 1) {

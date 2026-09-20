@@ -98,6 +98,25 @@ public class Milestone3CustomerReviewTest {
             return new ArrayList<>(reviewStore.values());
         });
 
+        when(dishReviewMapper.selectCount(any())).thenAnswer(inv -> {
+            LambdaQueryWrapper<DishReview> qw = inv.getArgument(0);
+            if (qw != null) {
+                try {
+                    qw.getTargetSql();
+                    if (qw.getParamNameValuePairs() != null && !qw.getParamNameValuePairs().isEmpty()) {
+                        for (Object val : qw.getParamNameValuePairs().values()) {
+                            if (val instanceof Long targetOrderId) {
+                                return reviewStore.values().stream()
+                                        .filter(r -> targetOrderId.equals(r.getOrderId()))
+                                        .count();
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            return reviewStore.values().stream().filter(r -> r.getOrderId() != null).count();
+        });
+
         // Configure DishReviewTagMapper
         doAnswer(inv -> {
             DishReviewTag tag = inv.getArgument(0);

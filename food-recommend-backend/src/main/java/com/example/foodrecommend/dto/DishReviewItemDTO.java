@@ -41,6 +41,7 @@ public class DishReviewItemDTO implements Serializable {
     private String comment;
 
     @Schema(description = "顾客选择的口味/质地/分量标签列表")
+    @Size(max = 20, message = "单道菜品标签数量最多不能超过20个")
     private java.util.List<DishReviewTagDTO> tags;
 
     public String getContent() {

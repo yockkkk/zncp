@@ -36,14 +36,14 @@
 | 5 | End-to-End Order Persistence & Traceability Enrichment | In `CustomerDiningServiceImpl.submitOrder`, assert valid tableId and partySize. Persist `storeId`, `tableId`, `tableNumber`, `partySize`, `sessionId`, and `openid` in `waiter_notification_event` payload. | M2 | ORIGINAL_REQUEST R2 | DONE |
 | 6 | Customer Order History Backend API | In `CustomerDiningController`, implement `GET /api/customer/orders/history?openid=...` returning all historical orders with batch details, items, amounts, and statuses. | M2 | ORIGINAL_REQUEST R3 | DONE |
 | 7 | Miniprogram Customer Order History Page & Navigation Entry | In `app.json`, register `pages/order-history/order-history`. In `dining.wxml`, add top navigation entry 【📜 消费记录 / 我的账单】. Display orders with table, time, diners, total, status, items, and review button. | M2 | ORIGINAL_REQUEST R3 | DONE |
-| 8 | Customer Review Submission & History Lookup API | In `CustomerReviewController`, extend `POST /api/customer/session/review` with `orderId` and tags. Add `GET /api/customer/session/reviews?orderId=...&openid=...` to query review status. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
-| 9 | Miniprogram Fine-Grained Customer Review Interface | In `pages/order-history/order-history` & `dining.js`, implement bottom sheet review UI with overall 1-5 stars, per-dish 1-5 stars, flavor/portion/temp tag chips (+1/-1), and text feedback. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
-| 10 | Dynamic Dish Tag Evolution Algorithm Linkage | Verify and link `CustomerReviewServiceImpl` event publishing to `DishEvolutionEngine` (A1-A4). Update `dish_tag_evolution`, dish tags in MySQL, and Qdrant vectors dynamically with time decay. | M3 | ORIGINAL_REQUEST R4 | PLANNED |
-| 11 | Admin User Management & Traceability Page (Web) | In `food-recommend-frontend`, create `src/views/UserTraceabilityView.vue` at `/owner/users` (alias `/admin/users`) with user list (OpenID, phone/nickname, spend stats), order drawer, and bidirectional search. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
-| 12 | Owner Dish Quality & Reputation Insight Dashboard (Web) | In `food-recommend-frontend`, create `src/views/DishReputationView.vue` at `/owner/dish-reputation` with 4 KPIs, 7-day negative review alerts, dynamic tag trend visualization, and ranking table. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
-| 13 | Backend Admin User & Owner Reputation APIs | Implement `AdminUserTraceabilityController` (`GET /api/admin/users`, `GET /api/admin/users/{openid}/orders`, `GET /api/admin/traceability/search`) and `GET /api/owner/dishes/reputation-insight`. | M4 | ORIGINAL_REQUEST R5 | PLANNED |
-| 14 | Full-Stack Automated Verification (Backend, Miniprogram, Frontend) | Execute backend `mvn test` (497+ tests passing), miniprogram `npm test` & `npm run lint` (0 errors), frontend `npm run lint` & `npm run build` (0 errors). | M5 | ORIGINAL_REQUEST R6 | PLANNED |
-| 15 | Documentation Synchronization & Git Release | Update `docs/copilot-system.md` & `docs/dev-guide.md`. Commit changes with semantic message and push to GitHub `origin/main`. | M5 | ORIGINAL_REQUEST R6 | PLANNED |
+| 8 | Customer Review Submission & History Lookup API | In `CustomerReviewController`, extend `POST /api/customer/session/review` with `orderId` and tags. Add `GET /api/customer/session/reviews?orderId=...&openid=...` to query review status. | M3 | ORIGINAL_REQUEST R4 | DONE |
+| 9 | Miniprogram Fine-Grained Customer Review Interface | In `pages/order-history/order-history` & `dining.js`, implement bottom sheet review UI with overall 1-5 stars, per-dish 1-5 stars, flavor/portion/temp tag chips (+1/-1), and text feedback. | M3 | ORIGINAL_REQUEST R4 | DONE |
+| 10 | Dynamic Dish Tag Evolution Algorithm Linkage | Verify and link `CustomerReviewServiceImpl` event publishing to `DishEvolutionEngine` (A1-A4). Update `dish_tag_evolution`, dish tags in MySQL, and Qdrant vectors dynamically with time decay. | M3 | ORIGINAL_REQUEST R4 | DONE |
+| 11 | Admin User Management & Traceability Page (Web) | In `food-recommend-frontend`, create `src/views/UserTraceabilityView.vue` at `/owner/users` (alias `/admin/users`) with user list (OpenID, phone/nickname, spend stats), order drawer, and bidirectional search. | M4 | ORIGINAL_REQUEST R5 | DONE |
+| 12 | Owner Dish Quality & Reputation Insight Dashboard (Web) | In `food-recommend-frontend`, create `src/views/DishReputationView.vue` at `/owner/dish-reputation` with 4 KPIs, 7-day negative review alerts, dynamic tag trend visualization, and ranking table. | M4 | ORIGINAL_REQUEST R5 | DONE |
+| 13 | Backend Admin User & Owner Reputation APIs | Implement `AdminUserTraceabilityController` (`GET /api/admin/users`, `GET /api/admin/users/{openid}/orders`, `GET /api/admin/traceability/search`) and `GET /api/owner/dishes/reputation-insight`. | M4 | ORIGINAL_REQUEST R5 | DONE |
+| 14 | Full-Stack Automated Verification (Backend, Miniprogram, Frontend) | Execute backend `mvn test` (497+ tests passing), miniprogram `npm test` & `npm run lint` (0 errors), frontend `npm run lint` & `npm run build` (0 errors). | M5 | ORIGINAL_REQUEST R6 | DONE |
+| 15 | Documentation Synchronization & Git Release | Update `docs/copilot-system.md` & `docs/dev-guide.md`. Commit changes with semantic message and push to GitHub `origin/main`. | M5 | ORIGINAL_REQUEST R6 | DONE |
 
 ---
 
@@ -52,9 +52,9 @@
 |---|------|-------|-------------|--------|
 | M1 | Login Identity Separation & Pre-Order Table/Diners Guard | Features 1, 2, 3, 4: `UserServiceImpl.java`, `login.js`, `login.wxml`, `schema-mysql.sql`, `dining.js`, `dining.wxml`. | none | DONE |
 | M2 | Order Traceability Loop & Customer Consumption History | Features 5, 6, 7: `CustomerDiningServiceImpl.java`, `CustomerDiningController.java`, `order-history` page, `dining.wxml`. | M1 | DONE |
-| M3 | Customer Review Closed Loop & Dynamic Tag Evolution | Features 8, 9, 10: `CustomerReviewController.java`, `CustomerReviewServiceImpl.java`, `DishEvolutionEngineImpl.java`, review UI modal. | M2 | PLANNED |
-| M4 | Admin User Management & Owner Dish Reputation Dashboards | Features 11, 12, 13: `UserTraceabilityView.vue`, `DishReputationView.vue`, `AdminUserTraceabilityController.java`, `OwnerDishEvolutionController.java`. | M2, M3 | PLANNED |
-| M5 | Full-Stack Verification, Documentation Sync & Git Push | Features 14, 15: test suites across all 3 stacks, `docs/copilot-system.md`, `docs/dev-guide.md`, git commit & push. | M1, M2, M3, M4 | PLANNED |
+| M3 | Customer Review Closed Loop & Dynamic Tag Evolution | Features 8, 9, 10: `CustomerReviewController.java`, `CustomerReviewServiceImpl.java`, `DishEvolutionEngineImpl.java`, review UI modal. | M2 | DONE |
+| M4 | Admin User Management & Owner Dish Reputation Dashboards | Features 11, 12, 13: `UserTraceabilityView.vue`, `DishReputationView.vue`, `AdminUserTraceabilityController.java`, `OwnerDishEvolutionController.java`. | M2, M3 | DONE |
+| M5 | Full-Stack Verification, Documentation Sync & Git Push | Features 14, 15: test suites across all 3 stacks, `docs/copilot-system.md`, `docs/dev-guide.md`, git commit & push. | M1, M2, M3, M4 | DONE |
 
 ---
 

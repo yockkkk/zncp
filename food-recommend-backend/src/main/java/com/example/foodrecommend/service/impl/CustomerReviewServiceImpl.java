@@ -35,7 +35,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -68,6 +71,15 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
     public CustomerReviewSubmitResponse submitReviews(CustomerReviewSubmitRequest request) {
         if (request.getReviews() == null || request.getReviews().isEmpty()) {
             throw new BusinessException("评价列表不能为空");
+        }
+
+        // 幂等防护：若传入 orderId，检查该订单是否已提交过评价，防止重复提交
+        if (request.getOrderId() != null && dishReviewMapper != null) {
+            Long existingCount = dishReviewMapper.selectCount(
+                    new LambdaQueryWrapper<DishReview>().eq(DishReview::getOrderId, request.getOrderId()));
+            if (existingCount != null && existingCount > 0) {
+                throw new BusinessException("该订单已提交过评价，无需重复提交");
+            }
         }
 
         String batchId = "batch_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8);
@@ -132,13 +144,17 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
             dishReviewMapper.insert(review);
             generatedIds.add(review.getId());
 
-            // 若顾客勾选了标签，同步持久化到 dish_review_tag
+            // 若顾客勾选了标签，同步持久化到 dish_review_tag（防单品内重复勾选）
             if (item.getTags() != null && !item.getTags().isEmpty() && dishReviewTagMapper != null) {
+                Set<String> seenItemTagNames = new HashSet<>();
                 for (DishReviewTagDTO tagDTO : item.getTags()) {
                     if (tagDTO == null || tagDTO.getTagName() == null || tagDTO.getTagName().isBlank()) {
                         continue;
                     }
                     String tagName = tagDTO.getTagName().trim();
+                    if (!seenItemTagNames.add(tagName)) {
+                        continue;
+                    }
                     Long tagId = tagDTO.getTagId();
                     String category = tagDTO.getCategory();
                     Integer polarity = tagDTO.getPolarity() != null ? tagDTO.getPolarity() : 1;
@@ -296,13 +312,19 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
                 try {
                     List<DishReviewTag> dbTags = dishReviewTagMapper.selectByReviewId(r.getId());
                     if (dbTags != null) {
+                        Set<String> seenTagNames = new LinkedHashSet<>();
                         for (DishReviewTag dt : dbTags) {
-                            tagDTOs.add(DishReviewTagDTO.builder()
-                                    .tagId(dt.getTagId())
-                                    .tagName(dt.getTagName())
-                                    .category(dt.getCategory())
-                                    .polarity(dt.getPolarity())
-                                    .build());
+                            if (dt != null && dt.getTagName() != null && !dt.getTagName().isBlank()) {
+                                String cleanTagName = dt.getTagName().trim();
+                                if (seenTagNames.add(cleanTagName)) {
+                                    tagDTOs.add(DishReviewTagDTO.builder()
+                                            .tagId(dt.getTagId())
+                                            .tagName(cleanTagName)
+                                            .category(dt.getCategory())
+                                            .polarity(dt.getPolarity())
+                                            .build());
+                                }
+                            }
                         }
                     }
                 } catch (Exception ignored) {}

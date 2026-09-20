@@ -190,12 +190,13 @@
   <view class="bottom-bar">
     <block wx:if="{{mode !== 'viewReview'}}">
       <button
-        class="submit-btn {{submitting ? 'btn-submitting' : ''}}"
+        class="submit-btn {{submitting || hasSubmitted ? 'btn-submitting' : ''}}"
         bindtap="onSubmitReview"
-        disabled="{{submitting}}"
+        disabled="{{submitting || hasSubmitted}}"
       >
-        <text wx:if="{{!submitting}}">🚀 提交评价并触发算法自进化</text>
-        <text wx:else>正在同步提交评价...</text>
+        <text wx:if="{{!submitting && !hasSubmitted}}">🚀 提交评价并触发算法自进化</text>
+        <text wx:elif="{{submitting}}">正在同步提交评价...</text>
+        <text wx:else>评价已提交完成</text>
       </button>
     </block>
     <block wx:else>
