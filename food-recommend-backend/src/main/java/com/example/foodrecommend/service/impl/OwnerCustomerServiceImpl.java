@@ -390,11 +390,19 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 } catch (Exception ignored) {}
             }
 
+            // 注意：三元表达式一侧为包装类型、另一侧为基本类型字面量时，整个表达式会被提升为基本类型，
+            // 从而对包装类型操作数发生隐式拆箱；payload 非空但其字段为 null 时会直接抛 NPE（订单溯源曾因此 500）。
+            Integer traceBatchNumber =
+                    (payload != null && payload.getBatchNumber() != null) ? payload.getBatchNumber() : 1;
+            Long traceStoreId = ev.getStoreId() != null
+                    ? ev.getStoreId()
+                    : ((payload != null && payload.getStoreId() != null) ? payload.getStoreId() : 1L);
+
             OwnerOrderTraceVO vo = OwnerOrderTraceVO.builder()
                     .orderId(ev.getId())
-                    .batchNumber(payload != null ? payload.getBatchNumber() : 1)
+                    .batchNumber(traceBatchNumber)
                     .sessionId(effectiveSessionId)
-                    .storeId(ev.getStoreId() != null ? ev.getStoreId() : (payload != null ? payload.getStoreId() : 1L))
+                    .storeId(traceStoreId)
                     .tableId(payload != null ? payload.getTableId() : null)
                     .tableNumber(payload != null ? payload.getTableNumber() : "未定桌")
                     .partySize(effectivePartySize)
