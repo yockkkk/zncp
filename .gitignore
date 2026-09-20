@@ -57,6 +57,7 @@ tools/
 tmp/
 .agents/
 .claude/
+.vscode/
 .qdrant-initialized
 
 # Python
