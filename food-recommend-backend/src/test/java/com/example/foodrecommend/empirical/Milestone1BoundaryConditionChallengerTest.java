@@ -109,6 +109,10 @@ public class Milestone1BoundaryConditionChallengerTest {
             activeSession.setStoreId(1L);
             activeSession.setTableId(10L);
             activeSession.setStatus("ACTIVE");
+            // Feature 5 强校验：提交订单时若请求未传 partySize，则回落到会话的 partySize，
+            // 两者同时缺失会在库存校验之前先抛「就餐人数」业务异常，
+            // 使本组库存边界用例偏离被测目标，故此处显式给出合法值（1-10）。
+            activeSession.setPartySize(2);
 
             storeTable = new StoreTable();
             storeTable.setId(10L);

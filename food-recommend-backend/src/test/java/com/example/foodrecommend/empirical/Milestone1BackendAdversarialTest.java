@@ -533,7 +533,7 @@ public class Milestone1BackendAdversarialTest {
     }
 
     @Test
-    @DisplayName("ADV-Sec-07: Legitimate OWNER token succeeds on /api/owner/** and /api/admin/**")
+    @DisplayName("ADV-Sec-07: Legitimate OWNER token succeeds on /api/owner/**, /api/admin/** and /api/waiter/**")
     void testPrivilegeEscalation_OwnerAuthorizedOnOwnerAndAdmin() throws Exception {
         Long ownerId = 3001L;
         String ownerUsername = "owner_boss";
@@ -556,38 +556,44 @@ public class Milestone1BackendAdversarialTest {
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk());
 
-        // OWNER cannot access /api/waiter/orders (waiter path strictly requires WAITER role)
+        // OWNER can access /api/waiter/orders：店长/老板具备全局调度与查看后厨的能力。
+        // 与前端路由 meta.role（['WAITER','OWNER']）以及 SecurityConfig 的 /api/waiter/** 规则保持一致；
+        // 此前"仅限 WAITER"的写法会导致老板进入点单中心 / 后厨 KDS 时接口全部 403。
         mockMvc.perform(get("/api/waiter/orders")
                         .header("Authorization", "Bearer " + ownerToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("ADV-Sec-08: Anonymous request (missing Authorization header) returns HTTP 403 Forbidden")
+    @DisplayName("ADV-Sec-08: Anonymous request (missing Authorization header) returns HTTP 401 Unauthorized")
     void testPrivilegeEscalation_AnonymousBlocked() throws Exception {
+        // 语义约定（SecurityConfig.exceptionHandling）：
+        // 未认证 / 凭证缺失或失效 -> 401，前端据此清理登录态并跳登录页；
+        // 已认证但角色不足 -> 403。此处属前者，故断言 401。
         mockMvc.perform(get("/api/waiter/orders"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/owner/dishes"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/admin/users"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("ADV-Sec-09: Tampered JWT token (corrupted cryptographic signature) is rejected with HTTP 403")
+    @DisplayName("ADV-Sec-09: Tampered JWT token (corrupted cryptographic signature) is rejected with HTTP 401")
     void testPrivilegeEscalation_TamperedTokenRejected() throws Exception {
         String validToken = jwtTokenProvider.generateToken(1001L, "customer_alice", "CUSTOMER");
         String tamperedToken = validToken + "corrupted_signature";
 
+        // 签名被篡改 -> 凭证无效 -> 视为未认证 -> 401（而非 403）
         mockMvc.perform(get("/api/waiter/orders")
                         .header("Authorization", "Bearer " + tamperedToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("ADV-Sec-10: Disabled customer account (status=0) is denied authentication")
+    @DisplayName("ADV-Sec-10: Disabled customer account (status=0) is denied authentication with HTTP 401")
     void testPrivilegeEscalation_DisabledCustomerDenied() throws Exception {
         Long disabledUserId = 1099L;
         String disabledToken = jwtTokenProvider.generateToken(disabledUserId, "disabled_user", "CUSTOMER");
@@ -599,9 +605,10 @@ public class Milestone1BackendAdversarialTest {
         disabledUser.setStatus(0); // Disabled account!
         when(userMapper.selectById(disabledUserId)).thenReturn(disabledUser);
 
+        // 账号被禁用 -> JwtAuthenticationFilter 不建立认证上下文 -> 未认证 -> 401
         mockMvc.perform(get("/api/waiter/orders")
                         .header("Authorization", "Bearer " + disabledToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     // =========================================================================

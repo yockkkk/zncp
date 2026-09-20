@@ -689,6 +689,8 @@ class CustomerDiningServiceImplTest {
         session.setStoreId(1L);
         session.setTableId(10L);
         session.setStatus("ACTIVE");
+        // 提交订单需能取到合法就餐人数（Feature 5 强校验），否则会先于库存逻辑抛业务异常
+        session.setPartySize(2);
 
         StoreTable table = new StoreTable();
         table.setId(10L);
@@ -767,9 +769,21 @@ class CustomerDiningServiceImplTest {
         session.setStoreId(1L);
         session.setTableId(10L);
         session.setStatus("ACTIVE");
+        // 同上：先满足就餐人数强校验，确保用例真正命中库存不足分支
+        session.setPartySize(2);
+
+        // 桌位必须存在且归属同一门店，否则 submitOrder 会先抛「桌位不存在或不属于当前门店」，
+        // 无法覆盖到库存不足分支
+        StoreTable table = new StoreTable();
+        table.setId(10L);
+        table.setStoreId(1L);
+        table.setTableNumber("T10");
+        table.setStatus(1);
+        table.setCurrentSessionId("sess_nostock");
 
         when(diningSessionMapper.selectById("sess_nostock")).thenReturn(session);
         when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+        when(storeTableMapper.selectById(10L)).thenReturn(table);
 
         StoreTable table = new StoreTable();
         table.setId(10L);
