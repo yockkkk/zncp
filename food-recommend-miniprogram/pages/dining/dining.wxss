@@ -3185,12 +3185,56 @@
   border-radius: 18rpx;
   padding: 16rpx;
   transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
 }
 
 .mandatory-table-chip.active {
   background: rgba(56, 189, 248, 0.18);
   border-color: #38bdf8;
   box-shadow: 0 0 16rpx rgba(56, 189, 248, 0.35);
+}
+
+.mandatory-table-chip.occupied,
+.preset-table-chip.occupied {
+  opacity: 0.55;
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.mandatory-table-chip.dirty,
+.preset-table-chip.dirty {
+  opacity: 0.55;
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.table-status-pill {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 18rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 99rpx;
+  margin-top: 8rpx;
+}
+
+.table-status-pill.pill-free {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1rpx solid rgba(16, 185, 129, 0.4);
+}
+
+.table-status-pill.pill-occupied {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1rpx solid rgba(239, 68, 68, 0.4);
+}
+
+.table-status-pill.pill-dirty {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1rpx solid rgba(245, 158, 11, 0.4);
 }
 
 .mandatory-chip-header {

@@ -79,6 +79,7 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
 
         Map<String, List<WaiterRecommendationEventDTO>> ordersByOpenid = new HashMap<>();
         Map<String, List<WaiterNotificationEvent>> rawEventsByOpenid = new HashMap<>();
+        Map<String, List<WaiterRecommendationEventDTO>> primaryOrdersByOpenid = new HashMap<>();
 
         for (WaiterNotificationEvent ev : allEvents) {
             if (ev.getPayloadJson() == null) continue;
@@ -86,7 +87,9 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 WaiterRecommendationEventDTO payload = objectMapper.readValue(ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
                 Set<String> targetOpenids = new HashSet<>();
                 if (payload.getOpenid() != null && !payload.getOpenid().isBlank()) {
-                    targetOpenids.add(payload.getOpenid().trim());
+                    String pOpenid = payload.getOpenid().trim();
+                    targetOpenids.add(pOpenid);
+                    primaryOrdersByOpenid.computeIfAbsent(pOpenid, k -> new ArrayList<>()).add(payload);
                 }
                 String sid = ev.getSessionId() != null ? ev.getSessionId().trim() : (payload.getSessionId() != null ? payload.getSessionId().trim() : null);
                 if (sid != null && sessionToOpenids.containsKey(sid)) {
@@ -163,23 +166,26 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 for (DiningSessionMember m : members) {
                     if (m.getOpenid() == null || m.getOpenid().isBlank()) continue;
                     String openid = m.getOpenid();
+                    String memberNick = privacyCryptoService != null ? privacyCryptoService.decryptNullable(m.getNickName()) : m.getNickName();
+                    String memberPhone = privacyCryptoService != null ? privacyCryptoService.decryptNullable(m.getPhone()) : m.getPhone();
+
                     OwnerCustomerVO existing = customerMap.get(openid);
                     if (existing == null) {
                         customerMap.put(openid, OwnerCustomerVO.builder()
                                 .openid(openid)
                                 .username("wx_" + (openid.length() > 8 ? openid.substring(openid.length() - 8) : openid))
-                                .nickname(m.getNickName() != null && !m.getNickName().isBlank() ? m.getNickName() : "微信顾客")
-                                .phone(m.getPhone() != null ? m.getPhone() : "")
+                                .nickname(memberNick != null && !memberNick.isBlank() ? memberNick : "微信顾客")
+                                .phone(memberPhone != null ? memberPhone : "")
                                 .createTime(m.getCreateTime() != null ? m.getCreateTime().format(FMT) : "")
                                 .orderCount(0)
                                 .totalSpend(BigDecimal.ZERO)
                                 .build());
                     } else {
-                        if ((existing.getNickname() == null || "微信顾客".equals(existing.getNickname())) && m.getNickName() != null && !m.getNickName().isBlank()) {
-                            existing.setNickname(m.getNickName());
+                        if ((existing.getNickname() == null || "微信顾客".equals(existing.getNickname())) && memberNick != null && !memberNick.isBlank()) {
+                            existing.setNickname(memberNick);
                         }
-                        if ((existing.getPhone() == null || existing.getPhone().isBlank()) && m.getPhone() != null) {
-                            existing.setPhone(m.getPhone());
+                        if ((existing.getPhone() == null || existing.getPhone().isBlank()) && memberPhone != null) {
+                            existing.setPhone(memberPhone);
                         }
                     }
                 }
@@ -205,20 +211,22 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             String openid = entry.getKey();
             OwnerCustomerVO vo = entry.getValue();
 
-            List<WaiterRecommendationEventDTO> orders = ordersByOpenid.getOrDefault(openid, Collections.emptyList());
+            List<WaiterRecommendationEventDTO> allRelatedOrders = ordersByOpenid.getOrDefault(openid, Collections.emptyList());
+            List<WaiterRecommendationEventDTO> primaryOrders = primaryOrdersByOpenid.getOrDefault(openid, Collections.emptyList());
             List<WaiterNotificationEvent> rawEvs = rawEventsByOpenid.getOrDefault(openid, Collections.emptyList());
 
-            vo.setOrderCount(orders.size());
+            // 核心对账：累计消费金额与就餐批次严格归属主叫买单顾客，杜绝同行人员重复加总导致全店虚高
+            vo.setOrderCount(primaryOrders.size());
             BigDecimal total = BigDecimal.ZERO;
-            for (WaiterRecommendationEventDTO o : orders) {
+            for (WaiterRecommendationEventDTO o : primaryOrders) {
                 if (!"CANCELLED".equalsIgnoreCase(o.getStatus()) && o.getTotalAmount() != null) {
                     total = total.add(o.getTotalAmount());
                 }
             }
             vo.setTotalSpend(total);
 
-            if (!orders.isEmpty()) {
-                WaiterRecommendationEventDTO latest = orders.get(0);
+            if (!allRelatedOrders.isEmpty()) {
+                WaiterRecommendationEventDTO latest = allRelatedOrders.get(0);
                 vo.setLastTableNumber(latest.getTableNumber());
                 if (latest.getCreateTime() != null && !latest.getCreateTime().isBlank()) {
                     vo.setLastVisitTime(latest.getCreateTime());
@@ -239,6 +247,14 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                     (c.getUsername() != null && c.getUsername().toLowerCase().contains(kw))
             ).collect(Collectors.toList());
         }
+
+        // 过滤掉开发测试遗留的无消费且无有效身份的废弃脏账号（如微信服务员或未解密密文）
+        result = result.stream().filter(c -> {
+            boolean hasOrders = c.getOrderCount() != null && c.getOrderCount() > 0;
+            boolean hasTrace = ordersByOpenid.containsKey(c.getOpenid());
+            boolean isTestStray = "微信服务员".equals(c.getNickname()) || (c.getNickname() != null && c.getNickname().startsWith("enc:"));
+            return (hasOrders || hasTrace) && !isTestStray;
+        }).collect(Collectors.toList());
 
         // 排序：有消费记录的优先按最近到店时间倒序
         result.sort((a, b) -> {

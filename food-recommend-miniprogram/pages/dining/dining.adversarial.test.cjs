@@ -285,6 +285,43 @@ test('[ADV-R1-04] selectPresetTable handles boundary tables and malformed event 
   }
 })
 
+test('[ADV-R1-05] Occupied (status=1) and dirty (status=2) tables are blocked from selection', async () => {
+  const toasts = []
+  const wxOverrides = {
+    showToast(opts) { toasts.push(opts.title) }
+  }
+  const api = createDefaultApi([])
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    tablePickerVisible: true,
+    selectedTableId: '1',
+    presetTables: [
+      { id: 1, tableNumber: 'A01', status: 1, name: 'A01 (大厅四人桌)' },
+      { id: 2, tableNumber: 'A02', status: 2, name: 'A02 (大厅四人桌)' },
+      { id: 3, tableNumber: 'A03', status: 0, name: 'A03 (大厅四人桌)' }
+    ]
+  })
+
+  // 1. Trying to select occupied table A01 via modal
+  page.onSelectModalTable({ currentTarget: { dataset: { table: { id: 1, tableNumber: 'A01', status: 1 } } } })
+  assert.ok(toasts.some(t => t.includes('正在就餐中')), 'Must toast occupied table warning')
+
+  // 2. Trying to select dirty table A02 via modal
+  page.onSelectModalTable({ currentTarget: { dataset: { table: { id: 2, tableNumber: 'A02', status: 2 } } } })
+  assert.ok(toasts.some(t => t.includes('待打扫清台')), 'Must toast dirty table warning')
+
+  // 3. Selecting free table A03 via modal
+  page.onSelectModalTable({ currentTarget: { dataset: { table: { id: 3, tableNumber: 'A03', status: 0 } } } })
+  assert.equal(page.data.selectedTableId, '3', 'Free table must be selected')
+
+  // 4. selectPresetTable with occupied table
+  await page.selectPresetTable({ currentTarget: { dataset: { table: { id: 1, tableNumber: 'A01', status: 1 } } } })
+  assert.equal(page.data.tablePickerVisible, true, 'Picker must remain open when occupied table clicked')
+
+  // 5. selectPresetTable with dirty table
+  await page.selectPresetTable({ currentTarget: { dataset: { table: { id: 2, tableNumber: 'A02', status: 2 } } } })
+  assert.equal(page.data.tablePickerVisible, true, 'Picker must remain open when dirty table clicked')
+})
+
 // =========================================================================
 // 2. ADV-R2: ScanCode Switch Robustness
 // =========================================================================

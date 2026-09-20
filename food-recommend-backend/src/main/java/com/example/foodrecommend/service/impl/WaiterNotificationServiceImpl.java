@@ -351,18 +351,48 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             event.setWaiterId(waiterId);
         }
 
-        // 更新 payloadJson 内的状态与 waiterId 快照
-        try {
-            JsonNode node = objectMapper.readTree(event.getPayloadJson());
-            if (node.isObject()) {
-                ((ObjectNode) node).put("status", upperStatus);
-                if (waiterId != null) {
-                    ((ObjectNode) node).put("waiterId", waiterId);
-                }
-                event.setPayloadJson(objectMapper.writeValueAsString(node));
+        // 更新 payload 内的状态、waiterId 以及所有菜品的 dishStatus 批次状态
+        if (payload != null) {
+            payload.setStatus(upperStatus);
+            if (waiterId != null) {
+                payload.setWaiterId(waiterId);
             }
-        } catch (Exception e) {
-            log.warn("Failed to update status in payload json for event id={}", orderId);
+            if (payload.getItems() != null) {
+                for (CustomerOrderItemDTO item : payload.getItems()) {
+                    if ("CONFIRMED".equals(upperStatus)) {
+                        if (item.getDishStatus() == null || "PENDING".equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus("COOKING");
+                        }
+                    } else if ("SERVED".equals(upperStatus)) {
+                        if (!"RETURNED".equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus("SERVED");
+                        }
+                    } else if ("CANCELLED".equals(upperStatus)) {
+                        if (!"RETURNED".equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus("CANCELLED");
+                        }
+                    }
+                }
+            }
+            try {
+                event.setPayloadJson(objectMapper.writeValueAsString(payload));
+            } catch (Exception e) {
+                log.warn("Failed to update payload json for event id={}", orderId);
+            }
+        } else {
+            // 兜底更新 JSON
+            try {
+                JsonNode node = objectMapper.readTree(event.getPayloadJson());
+                if (node.isObject()) {
+                    ((ObjectNode) node).put("status", upperStatus);
+                    if (waiterId != null) {
+                        ((ObjectNode) node).put("waiterId", waiterId);
+                    }
+                    event.setPayloadJson(objectMapper.writeValueAsString(node));
+                }
+            } catch (Exception e) {
+                log.warn("Failed to update status in payload json for event id={}", orderId);
+            }
         }
 
         // 3. 并发乐观锁条件更新

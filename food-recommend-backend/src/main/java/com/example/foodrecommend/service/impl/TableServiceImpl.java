@@ -379,6 +379,13 @@ public class TableServiceImpl implements TableService {
             dto.setStatusText("就餐中");
             dto.setActiveOrdersCount(0);
         }
+        if (table.getTableNumber() != null) {
+            String num = table.getTableNumber().trim();
+            if (num.startsWith("V")) dto.setName(num + " (VIP包厢)");
+            else if ("A04".equalsIgnoreCase(num) || "A05".equalsIgnoreCase(num)) dto.setName(num + " (大厅六人桌)");
+            else if ("A06".equalsIgnoreCase(num)) dto.setName(num + " (大厅二人桌)");
+            else dto.setName(num + " (大厅四人桌)");
+        }
         return dto;
     }
 

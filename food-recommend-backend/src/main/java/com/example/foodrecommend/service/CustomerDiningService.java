@@ -38,6 +38,9 @@ public interface CustomerDiningService {
     /** 查询顾客历史点单记录列表 */
     java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getOrderHistory(String openid, Long storeId);
 
+    /** 顾客查询门店餐桌实时占用列表（空闲/就餐中/待清台） */
+    java.util.List<com.example.foodrecommend.dto.TableDTO> getCustomerTables(Long storeId);
+
     /** 兼容别名方法 */
     default java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getCustomerOrderHistory(String openid, Long storeId) {
         return getOrderHistory(openid, storeId);

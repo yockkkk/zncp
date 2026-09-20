@@ -100,5 +100,13 @@ public class CustomerDiningController {
             @RequestParam(value = "storeId", required = false) Long storeId) {
         return Result.success(customerDiningService.getOrderHistory(openid, storeId));
     }
+
+    /** 顾客端查询当前门店餐桌列表及其实时占用状态（空闲/就餐中/待清台） */
+    @GetMapping({"/tables", "/session/tables"})
+    public Result<java.util.List<com.example.foodrecommend.dto.TableDTO>> getCustomerTables(
+            @RequestParam(value = "storeId", required = false) Long storeId) {
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        return Result.success(customerDiningService.getCustomerTables(targetStoreId));
+    }
 }
 

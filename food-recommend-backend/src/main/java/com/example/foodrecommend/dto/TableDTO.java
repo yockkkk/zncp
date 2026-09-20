@@ -17,4 +17,5 @@ public class TableDTO {
     private LocalDateTime createTime;
     private Integer activeOrdersCount;
     private String statusText;
+    private String name;
 }

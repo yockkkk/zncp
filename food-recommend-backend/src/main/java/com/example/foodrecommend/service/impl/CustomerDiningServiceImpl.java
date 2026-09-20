@@ -19,9 +19,11 @@ import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
 import com.example.foodrecommend.dto.DishCategoryGroupDTO;
 import com.example.foodrecommend.dto.RecommendRequestDTO;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
+import com.example.foodrecommend.dto.TableDTO;
 import com.example.foodrecommend.dto.TagInputDTO;
 import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
+import com.example.foodrecommend.service.TableService;
 import java.util.Collections;
 import java.util.stream.Collectors;
 import com.example.foodrecommend.entity.CustomerGlobalProfile;
@@ -120,6 +122,13 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         }
     }
 
+    @Autowired(required = false)
+    private TableService tableService;
+
+    public void setTableService(TableService tableService) {
+        this.tableService = tableService;
+    }
+
     private WaiterNotificationEventMapper getEventMapper() {
         return waiterNotificationEventMapper != null ? waiterNotificationEventMapper : notificationEventMapper;
     }
@@ -162,6 +171,9 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         StoreTable table = storeTableMapper.selectById(request.getTableId());
         if (table == null || !request.getStoreId().equals(table.getStoreId())) {
             throw new BusinessException("桌位不存在或不属于当前门店");
+        }
+        if (table.getStatus() != null && table.getStatus() == 2) {
+            throw new BusinessException("该桌台待清洁打扫，请选择其他空闲餐桌");
         }
 
         // 解析并校验就餐人数 (1-10人)
@@ -1228,6 +1240,43 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         dto.setItems(items);
 
         return dto;
+    }
+
+    @Override
+    public List<TableDTO> getCustomerTables(Long storeId) {
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        if (tableService != null) {
+            try {
+                return tableService.listTables(targetStoreId);
+            } catch (Exception e) {
+                log.warn("Failed to query tables from tableService: {}", e.getMessage());
+            }
+        }
+        List<StoreTable> tables = storeTableMapper.selectList(
+                new LambdaQueryWrapper<StoreTable>()
+                        .eq(StoreTable::getStoreId, targetStoreId)
+                        .orderByAsc(StoreTable::getId)
+        );
+        if (tables == null || tables.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<TableDTO> result = new ArrayList<>();
+        for (StoreTable t : tables) {
+            TableDTO dto = new TableDTO();
+            dto.setId(t.getId());
+            dto.setStoreId(t.getStoreId());
+            dto.setTableNumber(t.getTableNumber());
+            dto.setStatus(t.getStatus() != null ? t.getStatus() : 0);
+            dto.setCurrentSessionId(t.getCurrentSessionId());
+            String num = t.getTableNumber() != null ? t.getTableNumber().trim() : "";
+            if (num.startsWith("V")) dto.setName(num + " (VIP包厢)");
+            else if ("A04".equalsIgnoreCase(num) || "A05".equalsIgnoreCase(num)) dto.setName(num + " (大厅六人桌)");
+            else if ("A06".equalsIgnoreCase(num)) dto.setName(num + " (大厅二人桌)");
+            else dto.setName(num + " (大厅四人桌)");
+            dto.setStatusText(dto.getStatus() == 0 ? "空闲" : (dto.getStatus() == 2 ? "待清理" : "就餐中"));
+            result.add(dto);
+        }
+        return result;
     }
 }
 

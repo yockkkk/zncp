@@ -64,6 +64,7 @@ curl -X POST http://localhost:8080/api/auth/login \
 | POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`） |
 | GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |
 | GET | `/api/customer/session/dishes` | 公开 | 获取全店菜品分类列表（按分类分组，供自选加菜） |
+| GET | `/api/customer/tables` | 公开 | **顾客端实时餐桌占用查询**（返回大厅与VIP各桌台实时状态 0:空闲/1:就餐中/2:待清台，防止顾客盲选撞桌） |
 | GET | `/api/customer/orders/history` | 公开 | **顾客查阅个人消费历史**（传入 `openid` 与 `storeId`，按时间倒序返回个人全部历史就餐订单、菜品明细、支付状态与评价入口） |
 
 ---

@@ -80,14 +80,14 @@ VALUES ('sess_hist_002', 1, 7, 2, 'PAID', '2026-09-18 18:30:00', '2026-09-18 19:
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_hist_002', 'o_wang_business', '13811110002', '王总', 'OWNER_MEMBER', '2026-09-18 18:30:00');
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
-VALUES (102, 'sess_hist_002', 1, 7, 3, '优质高蛋白商务正餐', '8,42,45', 1, 8, 1, '2026-09-18 18:32:00');
+VALUES (102, 'sess_hist_002', 1, 7, 3, '优质高蛋白商务正餐', '8,26,45', 1, 8, 1, '2026-09-18 18:32:00');
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
 VALUES (102, 3, 8, 1, 5, 'COMPLETED', '2026-09-18 18:35:00'),
-       (102, 3, 42, 1, 5, 'COMPLETED', '2026-09-18 18:35:00'),
+       (102, 3, 26, 1, 5, 'COMPLETED', '2026-09-18 18:35:00'),
        (102, 3, 45, 1, 5, 'COMPLETED', '2026-09-18 18:35:00');
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (102, 1, 'CUSTOMER_ORDER', 'COMPLETED', 3, 'sess_hist_002',
-'{"orderId":102,"sessionId":"sess_hist_002","openid":"o_wang_business","partySize":2,"tableId":7,"tableNumber":"V01","waiterId":3,"status":"COMPLETED","totalAmount":89.00,"totalQuantity":3,"createTime":"2026-09-18 18:35:00","items":[{"dishId":8,"name":"牛排饭","dishName":"牛排饭","price":45.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":42,"name":"黑椒牛柳饭","dishName":"黑椒牛柳饭","price":29.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":45,"name":"鲜榨橙汁","dishName":"鲜榨橙汁","price":15.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":102,"sessionId":"sess_hist_002","openid":"o_wang_business","partySize":2,"tableId":7,"tableNumber":"V01","waiterId":3,"status":"COMPLETED","totalAmount":89.00,"totalQuantity":3,"createTime":"2026-09-18 18:35:00","items":[{"dishId":8,"name":"牛排饭","dishName":"牛排饭","price":45.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":26,"name":"黑椒牛肉饭","dishName":"黑椒牛肉饭","price":29.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":45,"name":"鲜榨橙汁","dishName":"鲜榨橙汁","price":15.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-18 18:35:00');
 
 -- [历史单 3] 一号服务 · 李姐 · A03桌 · 四人家庭套餐(128) = 128元
@@ -96,12 +96,12 @@ VALUES ('sess_hist_003', 1, 3, 4, 'PAID', '2026-09-19 11:45:00', '2026-09-19 12:
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_hist_003', 'o_li_family', '13811110003', '李姐', 'OWNER_MEMBER', '2026-09-19 11:45:00');
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
-VALUES (103, 'sess_hist_003', 1, 3, 7, '家庭聚餐四人丰富套餐', '47,135', 1, 47, 1, '2026-09-19 11:48:00');
+VALUES (103, 'sess_hist_003', 1, 3, 7, '家庭聚餐四人丰富套餐', '29,135', 1, 29, 1, '2026-09-19 11:48:00');
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (103, 7, 47, 1, 5, 'COMPLETED', '2026-09-19 11:50:00');
+VALUES (103, 7, 29, 1, 5, 'COMPLETED', '2026-09-19 11:50:00');
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (103, 1, 'CUSTOMER_ORDER', 'COMPLETED', 7, 'sess_hist_003',
-'{"orderId":103,"sessionId":"sess_hist_003","openid":"o_li_family","partySize":4,"tableId":3,"tableNumber":"A03","waiterId":7,"status":"COMPLETED","totalAmount":128.00,"totalQuantity":1,"createTime":"2026-09-19 11:50:00","items":[{"dishId":47,"name":"四人家庭套餐","dishName":"四人家庭套餐","price":128.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":103,"sessionId":"sess_hist_003","openid":"o_li_family","partySize":4,"tableId":3,"tableNumber":"A03","waiterId":7,"status":"COMPLETED","totalAmount":128.00,"totalQuantity":1,"createTime":"2026-09-19 11:50:00","items":[{"dishId":29,"name":"四人家庭套餐","dishName":"四人家庭套餐","price":128.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-19 11:50:00');
 
 -- [历史单 4] 阿强服务 · 刘同学 · A05桌 · 水煮鱼(48) + 番茄炒蛋(16) + 珍珠奶茶(18) = 82元
@@ -127,14 +127,14 @@ VALUES ('sess_hist_005', 1, 6, 1, 'PAID', '2026-09-19 12:40:00', '2026-09-19 13:
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_hist_005', 'o_zhao_vegan', '13811110005', '赵先生', 'OWNER_MEMBER', '2026-09-19 12:40:00');
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
-VALUES (105, 'sess_hist_005', 1, 6, 3, '素食单人午餐，清淡低卡', '57,58,47', 1, 57, 1, '2026-09-19 12:42:00');
+VALUES (105, 'sess_hist_005', 1, 6, 3, '素食单人午餐，清淡低卡', '35,36,47', 1, 35, 1, '2026-09-19 12:42:00');
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (105, 3, 57, 1, 5, 'COMPLETED', '2026-09-19 12:45:00'),
-       (105, 3, 58, 1, 5, 'COMPLETED', '2026-09-19 12:45:00'),
+VALUES (105, 3, 35, 1, 5, 'COMPLETED', '2026-09-19 12:45:00'),
+       (105, 3, 36, 1, 5, 'COMPLETED', '2026-09-19 12:45:00'),
        (105, 3, 47, 1, 5, 'COMPLETED', '2026-09-19 12:45:00');
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (105, 1, 'CUSTOMER_ORDER', 'COMPLETED', 3, 'sess_hist_005',
-'{"orderId":105,"sessionId":"sess_hist_005","openid":"o_zhao_vegan","partySize":1,"tableId":6,"tableNumber":"A06","waiterId":3,"status":"COMPLETED","totalAmount":54.00,"totalQuantity":3,"createTime":"2026-09-19 12:45:00","items":[{"dishId":57,"name":"清炒时蔬","dishName":"清炒时蔬","price":16.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":58,"name":"素食拼盘","dishName":"素食拼盘","price":28.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":47,"name":"柠檬薄荷水","dishName":"柠檬薄荷水","price":10.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":105,"sessionId":"sess_hist_005","openid":"o_zhao_vegan","partySize":1,"tableId":6,"tableNumber":"A06","waiterId":3,"status":"COMPLETED","totalAmount":54.00,"totalQuantity":3,"createTime":"2026-09-19 12:45:00","items":[{"dishId":35,"name":"清炒时蔬","dishName":"清炒时蔬","price":16.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":36,"name":"水果拼盘","dishName":"水果拼盘","price":28.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":47,"name":"柠檬薄荷水","dishName":"柠檬薄荷水","price":10.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-19 12:45:00');
 
 -- [历史单 6] 一号服务 · 孙同学 · A02桌 · 黄焖鸡米饭(24) + 西瓜汁(15) = 39元
@@ -234,13 +234,13 @@ VALUES ('sess_hist_012', 1, 6, 1, 'PAID', '2026-09-18 13:10:00', '2026-09-18 13:
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_hist_012', 'o_zhao_vegan', '13811110005', '赵先生', 'OWNER_MEMBER', '2026-09-18 13:10:00');
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
-VALUES (112, 'sess_hist_012', 1, 6, 7, '清爽素食小份正餐', '59,21', 1, 59, 1, '2026-09-18 13:12:00');
+VALUES (112, 'sess_hist_012', 1, 6, 7, '清爽素食小份正餐', '37,21', 1, 37, 1, '2026-09-18 13:12:00');
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (112, 7, 59, 1, 5, 'COMPLETED', '2026-09-18 13:15:00'),
+VALUES (112, 7, 37, 1, 5, 'COMPLETED', '2026-09-18 13:15:00'),
        (112, 7, 21, 1, 5, 'COMPLETED', '2026-09-18 13:15:00');
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (112, 1, 'CUSTOMER_ORDER', 'COMPLETED', 7, 'sess_hist_012',
-'{"orderId":112,"sessionId":"sess_hist_012","openid":"o_zhao_vegan","partySize":1,"tableId":6,"tableNumber":"A06","waiterId":7,"status":"COMPLETED","totalAmount":36.00,"totalQuantity":2,"createTime":"2026-09-18 13:15:00","items":[{"dishId":59,"name":"麻婆豆腐","dishName":"麻婆豆腐","price":18.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":21,"name":"番茄鸡蛋面","dishName":"番茄鸡蛋面","price":18.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":112,"sessionId":"sess_hist_012","openid":"o_zhao_vegan","partySize":1,"tableId":6,"tableNumber":"A06","waiterId":7,"status":"COMPLETED","totalAmount":36.00,"totalQuantity":2,"createTime":"2026-09-18 13:15:00","items":[{"dishId":37,"name":"煎豆腐","dishName":"煎豆腐","price":18.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":21,"name":"酱鸭","dishName":"酱鸭","price":18.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-18 13:15:00');
 
 -- [历史单 13] 阿强服务 · 周先生 · A02桌 · 剁椒鱼头(52) + 回锅肉(28) + 白切鸡(38) = 118元
@@ -265,13 +265,13 @@ VALUES ('sess_hist_014', 1, 3, 1, 'PAID', '2026-09-19 12:10:00', '2026-09-19 12:
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_hist_014', 'o_sun_value', '13811110006', '孙同学', 'OWNER_MEMBER', '2026-09-19 12:10:00');
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
-VALUES (114, 'sess_hist_014', 1, 3, 3, '日式咖喱单人午餐套餐', '43,45', 1, 43, 1, '2026-09-19 12:12:00');
+VALUES (114, 'sess_hist_014', 1, 3, 3, '日式咖喱单人午餐套餐', '27,45', 1, 27, 1, '2026-09-19 12:12:00');
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (114, 3, 43, 1, 5, 'COMPLETED', '2026-09-19 12:15:00'),
+VALUES (114, 3, 27, 1, 5, 'COMPLETED', '2026-09-19 12:15:00'),
        (114, 3, 45, 1, 5, 'COMPLETED', '2026-09-19 12:15:00');
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (114, 1, 'CUSTOMER_ORDER', 'COMPLETED', 3, 'sess_hist_014',
-'{"orderId":114,"sessionId":"sess_hist_014","openid":"o_sun_value","partySize":1,"tableId":3,"tableNumber":"A03","waiterId":3,"status":"COMPLETED","totalAmount":40.00,"totalQuantity":2,"createTime":"2026-09-19 12:15:00","items":[{"dishId":43,"name":"咖喱鸡肉饭","dishName":"咖喱鸡肉饭","price":25.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":45,"name":"鲜榨橙汁","dishName":"鲜榨橙汁","price":15.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":114,"sessionId":"sess_hist_014","openid":"o_sun_value","partySize":1,"tableId":3,"tableNumber":"A03","waiterId":3,"status":"COMPLETED","totalAmount":40.00,"totalQuantity":2,"createTime":"2026-09-19 12:15:00","items":[{"dishId":27,"name":"咖喱鸡肉饭","dishName":"咖喱鸡肉饭","price":25.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":45,"name":"鲜榨橙汁","dishName":"鲜榨橙汁","price":15.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-19 12:15:00');
 
 -- [历史单 15] 一号服务 · 陈小姐 · A04桌 · 虾仁蔬菜饭(30) + 西兰花鸡胸肉(25) + 柠檬薄荷水(10) = 65元
@@ -301,7 +301,7 @@ VALUES ('sess_abnormal_a04', 'o_liu_spicy', '13811110004', '刘同学', 'OWNER_M
 
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
 VALUES (116, 1, 'CUSTOMER_ORDER', 'CANCELLED', 2, 'sess_abnormal_a04',
-'{"orderId":116,"sessionId":"sess_abnormal_a04","openid":"o_liu_spicy","partySize":3,"tableId":4,"tableNumber":"A04","waiterId":2,"status":"CANCELLED","totalAmount":128.00,"totalQuantity":3,"createTime":"2026-09-19 20:10:00","items":[{"dishId":13,"name":"麻辣香锅双人套餐","dishName":"麻辣香锅双人套餐","price":68.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":15,"name":"辣子鸡","dishName":"辣子鸡","price":38.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":22,"name":"兰州拉面","dishName":"兰州拉面","price":20.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":116,"name":"西瓜汁","dishName":"西瓜汁","price":15.00,"quantity":1,"dishStatus":"SERVED"}]}',
+'{"orderId":116,"sessionId":"sess_abnormal_a04","openid":"o_liu_spicy","partySize":3,"tableId":4,"tableNumber":"A04","waiterId":2,"status":"CANCELLED","totalAmount":128.00,"totalQuantity":3,"createTime":"2026-09-19 20:10:00","items":[{"dishId":13,"name":"麻辣香锅双人套餐","dishName":"麻辣香锅双人套餐","price":68.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":15,"name":"辣子鸡","dishName":"辣子鸡","price":38.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":22,"name":"兰州拉面","dishName":"兰州拉面","price":20.00,"quantity":1,"dishStatus":"SERVED"}]}',
 '2026-09-19 20:10:00'),
 (117, 1, 'CUSTOMER_ORDER', 'CANCELLED', 3, 'sess_abnormal_a05',
 '{"orderId":117,"sessionId":"sess_abnormal_a05","openid":"o_sun_value","partySize":2,"tableId":5,"tableNumber":"A05","waiterId":3,"status":"CANCELLED","totalAmount":0.00,"totalQuantity":0,"createTime":"2026-09-20 09:05:00","items":[]}',

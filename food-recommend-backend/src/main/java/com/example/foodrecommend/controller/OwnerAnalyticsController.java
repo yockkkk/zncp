@@ -78,13 +78,11 @@ public class OwnerAnalyticsController {
                         .eq(User::getStatus, 1)
         );
 
-        // 计算流水与营业额统计
+        // 计算流水与营业额统计：只统计实际完成出餐上菜（SERVED/COMPLETED）的记录，与服务员端对齐
         List<RecommendationFeedback> adoptedFeedbacks = feedbackMapper.selectList(
                 new LambdaQueryWrapper<RecommendationFeedback>()
                         .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .and(w -> w.isNull(RecommendationFeedback::getStatus)
-                                   .or()
-                                   .notIn(RecommendationFeedback::getStatus, java.util.List.of("CANCELLED", "PENDING")))
+                        .in(RecommendationFeedback::getStatus, java.util.List.of("SERVED", "COMPLETED"))
         );
         List<Dish> allDishes = dishMapper.selectList(null);
         Map<Long, java.math.BigDecimal> dishPriceMap = allDishes.stream()

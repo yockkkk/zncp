@@ -82,33 +82,6 @@
                 class="dish-ops"
               >
                 <el-button
-                  v-if="!item.dishStatus || item.dishStatus === 'PENDING'"
-                  type="primary"
-                  link
-                  size="small"
-                  @click="handleUpdateDish(order.id, item.dishId, 'COOKING')"
-                >
-                  开做
-                </el-button>
-                <el-button
-                  v-else-if="item.dishStatus === 'COOKING'"
-                  type="warning"
-                  link
-                  size="small"
-                  @click="handleUpdateDish(order.id, item.dishId, 'READY')"
-                >
-                  出餐
-                </el-button>
-                <el-button
-                  v-else-if="item.dishStatus === 'READY'"
-                  type="success"
-                  link
-                  size="small"
-                  @click="handleUpdateDish(order.id, item.dishId, 'SERVED')"
-                >
-                  上桌
-                </el-button>
-                <el-button
                   v-if="item.dishStatus !== 'RETURNED' && item.dishStatus !== 'SERVED'"
                   type="danger"
                   link

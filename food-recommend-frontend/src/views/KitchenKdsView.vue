@@ -137,33 +137,8 @@
                 {{ getDishStatusLabel(item.dishStatus) }}
               </el-tag>
 
-              <!-- 状态流转快捷按钮 -->
+              <!-- 退菜按钮（符合批次流转规范：单菜只允许退菜，不允许单独流转出餐/上菜） -->
               <div class="dish-btns">
-                <el-button
-                  v-if="!item.dishStatus || item.dishStatus === 'PENDING'"
-                  type="primary"
-                  size="small"
-                  @click="handleDishStatusChange(order.id, item.dishId, 'COOKING')"
-                >
-                  🍳 开做
-                </el-button>
-                <el-button
-                  v-else-if="item.dishStatus === 'COOKING'"
-                  type="warning"
-                  size="small"
-                  @click="handleDishStatusChange(order.id, item.dishId, 'READY')"
-                >
-                  🔔 出餐
-                </el-button>
-                <el-button
-                  v-else-if="item.dishStatus === 'READY'"
-                  type="success"
-                  size="small"
-                  @click="handleDishStatusChange(order.id, item.dishId, 'SERVED')"
-                >
-                  ✅ 上桌
-                </el-button>
-
                 <el-button
                   v-if="item.dishStatus !== 'RETURNED' && item.dishStatus !== 'SERVED'"
                   type="danger"
@@ -185,12 +160,21 @@
           <div class="bottom-actions">
             <el-button
               v-if="hasCookingDishes(order)"
-              type="success"
+              type="warning"
               size="small"
               plain
               @click="handleQuickReadyAll(order)"
             >
-              一键全部出餐
+              🔔 批次一键全部出餐
+            </el-button>
+            <el-button
+              v-if="hasReadyDishes(order)"
+              type="success"
+              size="small"
+              plain
+              @click="handleQuickServedAll(order)"
+            >
+              ✅ 批次一键完成上菜
             </el-button>
           </div>
         </div>
@@ -352,6 +336,10 @@ const hasCookingDishes = (order) => {
   )
 }
 
+const hasReadyDishes = (order) => {
+  return order.items?.some((i) => i.dishStatus === 'READY')
+}
+
 const handleQuickReadyAll = async (order) => {
   try {
     const promises = []
@@ -361,10 +349,26 @@ const handleQuickReadyAll = async (order) => {
       }
     })
     await Promise.all(promises)
-    ElMessage.success('全部菜品已出餐完成')
+    ElMessage.success('本批次菜品已全部出餐完成')
     await fetchOrders()
   } catch (err) {
     ElMessage.error(err.message || '批量出餐失败')
+  }
+}
+
+const handleQuickServedAll = async (order) => {
+  try {
+    const promises = []
+    order.items?.forEach((i) => {
+      if (i.dishStatus === 'READY') {
+        promises.push(updateDishStatus(order.id, i.dishId, 'SERVED'))
+      }
+    })
+    await Promise.all(promises)
+    ElMessage.success('本批次菜品已全部完成上菜')
+    await fetchOrders()
+  } catch (err) {
+    ElMessage.error(err.message || '批量上菜失败')
   }
 }
 

@@ -453,7 +453,7 @@
           </view>
           <view class="mandatory-tables-grid">
             <view
-              class="mandatory-table-chip {{selectedTableId === '' + item.id ? 'active' : ''}}"
+              class="mandatory-table-chip {{selectedTableId === '' + item.id ? 'active' : ''}} {{item.status === 1 ? 'occupied' : (item.status === 2 ? 'dirty' : '')}}"
               wx:for="{{presetTables}}"
               wx:key="id"
               data-table="{{item}}"
@@ -464,6 +464,9 @@
                 <text class="mandatory-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
               </view>
               <text class="mandatory-chip-name">{{item.name}}</text>
+              <view class="table-status-pill {{item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free')}}">
+                {{item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲')}}
+              </view>
             </view>
           </view>
         </view>
@@ -510,7 +513,7 @@
       <scroll-view scroll-y class="preset-tables-scroll">
         <view class="preset-tables-grid">
           <view
-            class="preset-table-chip {{tableId === '' + item.id ? 'active' : ''}}"
+            class="preset-table-chip {{tableId === '' + item.id ? 'active' : ''}} {{item.status === 1 ? 'occupied' : (item.status === 2 ? 'dirty' : '')}}"
             wx:for="{{presetTables}}"
             wx:key="id"
             data-table="{{item}}"
@@ -521,6 +524,9 @@
               <text class="table-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
             </view>
             <text class="table-chip-name">{{item.name}}</text>
+            <view class="table-status-pill {{item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free')}}">
+              {{item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲')}}
+            </view>
           </view>
         </view>
       </scroll-view>

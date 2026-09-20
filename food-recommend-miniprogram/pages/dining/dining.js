@@ -80,16 +80,16 @@ function extractDiningParams(options) {
 }
 
 const PRESET_TABLES = [
-  { id: 1, tableNumber: 'A01', name: 'A01 (大厅四人桌)' },
-  { id: 2, tableNumber: 'A02', name: 'A02 (大厅四人桌)' },
-  { id: 3, tableNumber: 'A03', name: 'A03 (大厅四人桌)' },
-  { id: 4, tableNumber: 'A04', name: 'A04 (大厅六人桌)' },
-  { id: 5, tableNumber: 'A05', name: 'A05 (大厅六人桌)' },
-  { id: 6, tableNumber: 'A06', name: 'A06 (大厅二人桌)' },
-  { id: 7, tableNumber: 'V01', name: 'V01 (VIP包厢)' },
-  { id: 8, tableNumber: 'V02', name: 'V02 (VIP包厢)' },
-  { id: 9, tableNumber: 'V03', name: 'V03 (VIP包厢)' },
-  { id: 10, tableNumber: 'V04', name: 'V04 (VIP包厢)' }
+  { id: 1, tableNumber: 'A01', name: 'A01 (大厅四人桌)', status: 0, statusText: '空闲' },
+  { id: 2, tableNumber: 'A02', name: 'A02 (大厅四人桌)', status: 0, statusText: '空闲' },
+  { id: 3, tableNumber: 'A03', name: 'A03 (大厅四人桌)', status: 0, statusText: '空闲' },
+  { id: 4, tableNumber: 'A04', name: 'A04 (大厅六人桌)', status: 0, statusText: '空闲' },
+  { id: 5, tableNumber: 'A05', name: 'A05 (大厅六人桌)', status: 0, statusText: '空闲' },
+  { id: 6, tableNumber: 'A06', name: 'A06 (大厅二人桌)', status: 0, statusText: '空闲' },
+  { id: 7, tableNumber: 'V01', name: 'V01 (VIP包厢)', status: 0, statusText: '空闲' },
+  { id: 8, tableNumber: 'V02', name: 'V02 (VIP包厢)', status: 0, statusText: '空闲' },
+  { id: 9, tableNumber: 'V03', name: 'V03 (VIP包厢)', status: 0, statusText: '空闲' },
+  { id: 10, tableNumber: 'V04', name: 'V04 (VIP包厢)', status: 0, statusText: '空闲' }
 ]
 
 const TABLE_MAP = {
@@ -349,6 +349,12 @@ Page({
         tableAndPartyModalVisible: true,
         tablePickerVisible: true
       })
+      this.fetchStoreTables('1').then(tables => {
+        const firstFree = (tables || []).find(t => t.status === 0 || t.status === undefined)
+        if (firstFree) {
+          this.setData({ selectedTableId: String(firstFree.id) })
+        }
+      })
       this.fetchMenuDishes()
       this.initCopilotRecorder()
       return
@@ -388,6 +394,27 @@ Page({
     this.initCopilotRecorder()
   },
 
+  async fetchStoreTables(storeId) {
+    const sId = storeId || this.data.storeId || '1'
+    try {
+      const res = await api.get('/customer/tables?storeId=' + sId)
+      if (Array.isArray(res) && res.length > 0) {
+        const mapped = res.map(t => ({
+          id: t.id,
+          tableNumber: t.tableNumber,
+          name: t.name || (t.tableNumber + (t.id > 6 ? ' (VIP包厢)' : ' (大厅桌)')),
+          status: t.status != null ? t.status : 0,
+          statusText: t.status === 1 ? '就餐中' : (t.status === 2 ? '待清台' : '空闲')
+        }))
+        this.setData({ presetTables: mapped })
+        return mapped
+      }
+    } catch (e) {
+      console.warn('获取桌台状态失败，使用本地预设桌位:', e)
+    }
+    return this.data.presetTables || PRESET_TABLES
+  },
+
   _isTableAndPartyConfirmed() {
     if (this.data.isTableAndPartyConfirmed) return true
     // 兼容 mock 测试实例在未激活 modal 且已具备有效 sessionId 场景
@@ -398,6 +425,15 @@ Page({
   },
 
   showTableAndPartyModal() {
+    this.fetchStoreTables(this.data.storeId || '1').then(tables => {
+      const current = (tables || []).find(t => String(t.id) === String(this.data.selectedTableId))
+      if (!current || current.status !== 0) {
+        const firstFree = (tables || []).find(t => t.status === 0 || t.status === undefined)
+        if (firstFree) {
+          this.setData({ selectedTableId: String(firstFree.id) })
+        }
+      }
+    })
     this.setData({
       tableAndPartyModalVisible: true,
       tablePickerVisible: true,
@@ -426,6 +462,14 @@ Page({
   onSelectModalTable(e) {
     const table = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.table) || {}
     if (!table.id) return
+    if (table.status === 1) {
+      wx.showToast({ title: `${table.tableNumber} 正在就餐中，请选择空闲桌台`, icon: 'none', duration: 2500 })
+      return
+    }
+    if (table.status === 2) {
+      wx.showToast({ title: `${table.tableNumber} 待打扫清台，请选择空闲桌台`, icon: 'none', duration: 2500 })
+      return
+    }
     this.setData({
       selectedTableId: String(table.id)
     })
@@ -442,6 +486,17 @@ Page({
     const storeId = opts.storeId || this.data.storeId || '1'
     const targetTableId = String(opts.tableId || this.data.selectedTableId || this.data.tableId || '1')
     const targetPartySize = String(opts.partySize || this.data.selectedPartySize || this.data.partySize || '2')
+    const currentTableObj = (this.data.presetTables || PRESET_TABLES).find(t => String(t.id) === targetTableId)
+    if (currentTableObj && !opts.skipStatusCheck) {
+      if (currentTableObj.status === 1) {
+        wx.showToast({ title: `${currentTableObj.tableNumber} 正在就餐中，请选择空闲桌台`, icon: 'none', duration: 2500 })
+        return
+      }
+      if (currentTableObj.status === 2) {
+        wx.showToast({ title: `${currentTableObj.tableNumber} 待打扫清台，请选择空闲桌台`, icon: 'none', duration: 2500 })
+        return
+      }
+    }
     const tableObj = PRESET_TABLES.find(t => String(t.id) === targetTableId)
     const tableNumber = opts.tableNumber || (tableObj ? tableObj.tableNumber : ('#' + targetTableId))
     const partyOpt = (this.data.partySizeOptions || []).find(o => o.size === targetPartySize)
@@ -498,6 +553,14 @@ Page({
   async selectPresetTable(e) {
     const table = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.table) || {}
     if (!table.id) return
+    if (table.status === 1) {
+      wx.showToast({ title: `${table.tableNumber} 正在就餐中，请选择空闲桌台`, icon: 'none', duration: 2500 })
+      return
+    }
+    if (table.status === 2) {
+      wx.showToast({ title: `${table.tableNumber} 待打扫清台，请选择空闲桌台`, icon: 'none', duration: 2500 })
+      return
+    }
     const storeId = this.data.storeId || '1'
     const tableId = String(table.id)
     const tableNumber = table.tableNumber || ('#' + tableId)
@@ -570,6 +633,10 @@ Page({
     // 隐藏默认的微信首页图标，杜绝用户误触跳转到服务员工作台引发 403 卡死
     if (wx.hideHomeButton) {
       wx.hideHomeButton()
+    }
+
+    if (!this.data.isTableAndPartyConfirmed) {
+      this.fetchStoreTables(this.data.storeId || '1')
     }
 
     if (this.data.sessionId && !this._isDestroyed) {
