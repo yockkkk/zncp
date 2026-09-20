@@ -126,65 +126,111 @@
     <el-dialog
       v-model="dialogVisible"
       :title="editingId ? '编辑菜品' : '新增菜品'"
-      width="600px"
+      width="720px"
       destroy-on-close
     >
-      <el-form :model="form" label-width="90px" label-position="left">
-        <el-row :gutter="16">
+      <el-form :model="form" label-width="80px" label-position="left">
+        <el-row :gutter="20">
           <el-col :span="12">
-            <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
+            <el-form-item label="名称"><el-input v-model="form.name" placeholder="如：鸡胸肉沙拉" /></el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="分类"><el-input v-model="form.category" /></el-form-item>
+            <el-form-item label="分类"><el-input v-model="form.category" placeholder="如：减脂餐" /></el-form-item>
           </el-col>
         </el-row>
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="价格"
-              ><el-input-number v-model="form.price" :precision="2" :min="0" style="width: 100%"
-            /></el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="热量"
-              ><el-input-number v-model="form.calories" :min="0" style="width: 100%"
-            /></el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="蛋白质"
-              ><el-input-number v-model="form.protein" :precision="1" :min="0" style="width: 100%"
-            /></el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="8">
-            <el-form-item label="脂肪"
-              ><el-input-number v-model="form.fat" :precision="1" :min="0" style="width: 100%"
-            /></el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="碳水"
-              ><el-input-number
-                v-model="form.carbohydrate"
-                :precision="1"
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="价格(元)">
+              <el-input-number
+                v-model="form.price"
+                :precision="2"
                 :min="0"
+                controls-position="right"
                 style="width: 100%"
-            /></el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label="销量"
-              ><el-input-number v-model="form.sales" :min="0" style="width: 100%"
-            /></el-form-item>
-          </el-col>
-        </el-row>
-        <el-row :gutter="16">
-          <el-col :span="12">
-            <el-form-item label="上架状态">
-              <el-switch v-model="form.status" :active-value="1" :inactive-value="0" />
+              />
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item label="库存">
-              <el-input-number v-model="form.stock" :min="0" style="width: 100%" />
+            <el-form-item label="库存(份)">
+              <el-input-number
+                v-model="form.stock"
+                :min="0"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="8">
+            <el-form-item label="热量" label-width="60px">
+              <el-input-number
+                v-model="form.calories"
+                :min="0"
+                controls-position="right"
+                placeholder="kcal"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="蛋白质" label-width="60px">
+              <el-input-number
+                v-model="form.protein"
+                :precision="1"
+                :min="0"
+                controls-position="right"
+                placeholder="g"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="脂肪" label-width="60px">
+              <el-input-number
+                v-model="form.fat"
+                :precision="1"
+                :min="0"
+                controls-position="right"
+                placeholder="g"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row :gutter="16">
+          <el-col :span="8">
+            <el-form-item label="碳水" label-width="60px">
+              <el-input-number
+                v-model="form.carbohydrate"
+                :precision="1"
+                :min="0"
+                controls-position="right"
+                placeholder="g"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="销量" label-width="60px">
+              <el-input-number
+                v-model="form.sales"
+                :min="0"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="上架" label-width="60px">
+              <el-switch
+                v-model="form.status"
+                :active-value="1"
+                :inactive-value="0"
+                active-text="上架"
+                inactive-text="下架"
+                inline-prompt
+              />
             </el-form-item>
           </el-col>
         </el-row>

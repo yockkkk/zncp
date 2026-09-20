@@ -3,7 +3,7 @@ import { useAuthStore } from '../stores/auth'
 import { ElMessage } from 'element-plus'
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE,
+  baseURL: import.meta.env.VITE_API_BASE || '/api',
   timeout: 180000,
   headers: { 'Content-Type': 'application/json' }
 })

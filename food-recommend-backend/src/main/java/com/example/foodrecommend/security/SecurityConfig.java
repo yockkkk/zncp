@@ -38,17 +38,17 @@ public class SecurityConfig {
                 .requestMatchers("/ws/**", "/ws").permitAll()
                 // 静态资源
                 .requestMatchers("/uploads/**").permitAll()
-                // 服务员接口
-                .requestMatchers("/api/waiter/**").hasAnyRole("WAITER", "OWNER")
-                // 桌位接口（老板和服务员均可查看与清台，细粒度由方法级注解控制）
-                .requestMatchers("/api/owner/tables", "/api/owner/tables/**").hasAnyRole("OWNER", "WAITER")
+                // 服务员接口（管理员/老板拥有全局调度与查看后厨权限）
+                .requestMatchers("/api/waiter/**").hasAnyRole("WAITER", "OWNER", "ADMIN")
+                // 桌位接口（老板、管理员和服务员均可查看与清台，细粒度由方法级注解控制）
+                .requestMatchers("/api/owner/tables", "/api/owner/tables/**").hasAnyRole("OWNER", "ADMIN", "WAITER")
                 // 老板接口
-                .requestMatchers("/api/owner/**").hasRole("OWNER")
+                .requestMatchers("/api/owner/**").hasAnyRole("OWNER", "ADMIN")
                 // 文件上传（认证即可）
                 .requestMatchers("/api/upload/**").authenticated()
                 // 旧 API 路径兼容
-                .requestMatchers("/api/admin/**").hasRole("OWNER")
-                .requestMatchers("/api/recommend/**").hasAnyRole("WAITER", "OWNER")
+                .requestMatchers("/api/admin/**").hasAnyRole("OWNER", "ADMIN")
+                .requestMatchers("/api/recommend/**").hasAnyRole("WAITER", "OWNER", "ADMIN")
                 // 其他请求需要认证
                 .anyRequest().authenticated()
             )

@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/waiter")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('WAITER', 'OWNER')")
+@PreAuthorize("hasAnyRole('WAITER', 'OWNER', 'ADMIN')")
 public class WaiterNotificationController {
 
     private final WaiterNotificationService waiterNotificationService;

@@ -24,7 +24,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/owner")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('OWNER')")
+@PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
 public class OwnerCustomerController {
 
     private final OwnerCustomerService ownerCustomerService;

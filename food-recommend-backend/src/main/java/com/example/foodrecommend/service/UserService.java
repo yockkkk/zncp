@@ -30,4 +30,10 @@ public interface UserService {
 
     /** 更新服务员个人信息 */
     User updateProfile(Long id, String realName, String phone);
+
+    /** 重置员工登录密码（仅老板/管理员可操作） */
+    void resetPassword(Long id, String newPassword);
+
+    /** 修改员工信息（姓名、手机号） */
+    User updateWaiter(Long id, String realName, String phone);
 }

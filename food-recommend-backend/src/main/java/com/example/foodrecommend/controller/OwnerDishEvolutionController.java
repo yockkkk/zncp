@@ -22,7 +22,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/owner/dishes")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('OWNER')")
+@PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
 public class OwnerDishEvolutionController {
 
     private final DishEvolutionQueryService dishEvolutionQueryService;

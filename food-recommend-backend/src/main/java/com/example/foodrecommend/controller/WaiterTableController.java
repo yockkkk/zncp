@@ -19,7 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/waiter/tables")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('WAITER', 'OWNER')")
+@PreAuthorize("hasAnyRole('WAITER', 'OWNER', 'ADMIN')")
 public class WaiterTableController {
 
     private final TableService tableService;

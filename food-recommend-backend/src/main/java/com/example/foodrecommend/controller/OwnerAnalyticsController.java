@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/owner")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('OWNER')")
+@PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
 public class OwnerAnalyticsController {
 
     private final RecommendationRecordMapper recordMapper;
@@ -359,6 +359,28 @@ public class OwnerAnalyticsController {
                                              @RequestBody Map<String, Integer> body) {
         userService.updateStatus(id, body.get("status"));
         return Result.success("操作成功", null);
+    }
+
+    /**
+     * 员工管理：重置密码
+     */
+    @Operation(summary = "重置员工密码", description = "管理员分派或重置服务员账号登录密码")
+    @PutMapping("/staff/{id}/password")
+    public Result<String> resetStaffPassword(@PathVariable Long id,
+                                             @RequestBody Map<String, String> body) {
+        userService.resetPassword(id, body.get("password"));
+        return Result.success("密码重置成功", null);
+    }
+
+    /**
+     * 员工管理：修改信息
+     */
+    @Operation(summary = "更新员工信息", description = "修改服务员姓名、手机号")
+    @PutMapping("/staff/{id}")
+    public Result<User> updateStaff(@PathVariable Long id,
+                                    @RequestBody Map<String, String> body) {
+        User updated = userService.updateWaiter(id, body.get("realName"), body.get("phone"));
+        return Result.success("更新成功", updated);
     }
 
     /**

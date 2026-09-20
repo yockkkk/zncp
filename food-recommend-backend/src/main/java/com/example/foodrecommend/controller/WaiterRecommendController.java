@@ -46,7 +46,7 @@ import java.util.HashSet;
 @RestController
 @RequestMapping("/api/waiter")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('WAITER', 'OWNER')")
+@PreAuthorize("hasAnyRole('WAITER', 'OWNER', 'ADMIN')")
 public class WaiterRecommendController {
 
     private final RecommendService recommendService;

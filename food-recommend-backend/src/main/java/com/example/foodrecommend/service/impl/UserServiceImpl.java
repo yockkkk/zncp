@@ -196,11 +196,85 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<User> listWaiters() {
-        return userMapper.selectList(
+        List<User> users = userMapper.selectList(
                 new LambdaQueryWrapper<User>()
                         .eq(User::getRole, "WAITER")
                         .orderByDesc(User::getCreateTime)
-        ).stream().map(this::decryptUserForResponse).toList();
+        );
+
+        // 自动识别历史误入服务员列表的微信临时顾客账号，矫正其角色为 CUSTOMER
+        List<User> validWaiters = new java.util.ArrayList<>();
+        for (User u : users) {
+            if (u.getUsername() != null && u.getUsername().startsWith("wx_") && u.getOpenid() != null) {
+                u.setRole("CUSTOMER");
+                userMapper.updateById(u);
+                log.info("已自动修正微信临时用户[{}]角色为 CUSTOMER", u.getUsername());
+            } else {
+                validWaiters.add(u);
+            }
+        }
+
+        // 保证小程序端服务员工号 waiter1 存在，便于开箱即用
+        boolean hasWaiter1 = validWaiters.stream().anyMatch(w -> "waiter1".equalsIgnoreCase(w.getUsername()));
+        if (!hasWaiter1) {
+            User existingWaiter1 = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, "waiter1"));
+            if (existingWaiter1 == null) {
+                try {
+                    User waiter1 = createWaiter("waiter1", "123456", "服务员一号", "13800000001");
+                    validWaiters.add(0, waiter1);
+                } catch (Exception ex) {
+                    log.warn("初始化默认服务员 waiter1 失败: {}", ex.getMessage());
+                }
+            } else {
+                if (!"WAITER".equals(existingWaiter1.getRole())) {
+                    existingWaiter1.setRole("WAITER");
+                    userMapper.updateById(existingWaiter1);
+                }
+                validWaiters.add(0, existingWaiter1);
+            }
+        }
+
+        return validWaiters.stream().map(this::decryptUserForResponse).toList();
+    }
+
+    @Override
+    public void resetPassword(Long id, String newPassword) {
+        if (id == null) {
+            throw new BusinessException("员工ID不能为空");
+        }
+        if (newPassword == null || newPassword.trim().length() < 6) {
+            throw new BusinessException("新密码长度不能少于6位");
+        }
+        if (newPassword.length() > 64) {
+            throw new BusinessException("新密码长度不能超过64位");
+        }
+        User user = userMapper.selectById(id);
+        if (user == null) {
+            throw new BusinessException("员工账号不存在");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword.trim()));
+        userMapper.updateById(user);
+        log.info("管理员已成功重置员工[{}]登录密码", user.getUsername());
+    }
+
+    @Override
+    public User updateWaiter(Long id, String realName, String phone) {
+        if (id == null) {
+            throw new BusinessException("员工ID不能为空");
+        }
+        User user = userMapper.selectById(id);
+        if (user == null) {
+            throw new BusinessException("员工账号不存在");
+        }
+        if (realName != null && !realName.trim().isEmpty()) {
+            user.setRealName(privacyCryptoService.encryptNullable(realName.trim()));
+        }
+        if (phone != null) {
+            user.setPhone(privacyCryptoService.encryptNullable(phone.trim()));
+        }
+        userMapper.updateById(user);
+        log.info("管理员已更新员工[{}]基本资料", user.getUsername());
+        return decryptUserForResponse(user);
     }
 
     @Override
@@ -256,10 +330,26 @@ public class UserServiceImpl implements UserService {
         User copy = new User();
         copy.setId(user.getId());
         copy.setUsername(user.getUsername());
-        copy.setPassword(user.getPassword());
-        copy.setRealName(privacyCryptoService.decryptNullable(user.getRealName()));
+        copy.setPassword(null); // 出于安全，响应脱敏密码
+        
+        String decryptedRealName = privacyCryptoService.decryptNullable(user.getRealName());
+        // 若解密失败仍带 enc:v1: 前缀，或为空，做优雅降级呈现，绝不向前端暴露内部密文乱码
+        if (decryptedRealName == null || decryptedRealName.trim().isEmpty() || decryptedRealName.startsWith("enc:v1:")) {
+            if (user.getUsername() != null && !user.getUsername().startsWith("wx_")) {
+                decryptedRealName = "服务员 (" + user.getUsername() + ")";
+            } else {
+                decryptedRealName = "微信服务员";
+            }
+        }
+        copy.setRealName(decryptedRealName);
         copy.setRole(user.getRole());
-        copy.setPhone(privacyCryptoService.decryptNullable(user.getPhone()));
+
+        String decryptedPhone = privacyCryptoService.decryptNullable(user.getPhone());
+        if (decryptedPhone != null && decryptedPhone.startsWith("enc:v1:")) {
+            decryptedPhone = null;
+        }
+        copy.setPhone(decryptedPhone);
+
         copy.setOpenid(user.getOpenid());
         copy.setUnionid(user.getUnionid());
         copy.setStatus(user.getStatus());

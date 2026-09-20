@@ -24,35 +24,35 @@ public class TableController {
 
     @Operation(summary = "获取门店桌台列表")
     @GetMapping
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<List<TableDTO>> listTables(@RequestParam(value = "storeId", required = false) Long storeId) {
         return Result.success(tableService.listTables(storeId));
     }
 
     @Operation(summary = "获取桌台详情与桌码参数")
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<TableDTO> getTable(@PathVariable Long id) {
         return Result.success(tableService.getTable(id));
     }
 
     @Operation(summary = "创建新桌台")
     @PostMapping
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public Result<TableDTO> createTable(@Valid @RequestBody TableSaveRequest request) {
         return Result.success("桌台创建成功", tableService.createTable(request));
     }
 
     @Operation(summary = "修改桌台")
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public Result<TableDTO> updateTable(@PathVariable Long id, @RequestBody TableSaveRequest request) {
         return Result.success("桌台修改成功", tableService.updateTable(id, request));
     }
 
     @Operation(summary = "删除桌台")
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public Result<Void> deleteTable(@PathVariable Long id) {
         tableService.deleteTable(id);
         return Result.success("桌台删除成功", null);
@@ -60,35 +60,35 @@ public class TableController {
 
     @Operation(summary = "一键清台/重置空闲")
     @PostMapping("/{id}/reset")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<TableDTO> resetTable(@PathVariable Long id) {
         return Result.success("桌台已重置为空闲", tableService.resetTable(id));
     }
 
     @Operation(summary = "正常完成清台（释放空闲并流转订单为已完成）")
     @PostMapping("/{id}/clean")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<TableDTO> cleanTable(@PathVariable Long id) {
         return Result.success("桌台已清台并恢复空闲", tableService.cleanTable(id));
     }
 
     @Operation(summary = "一键初始化默认桌台（A01-A06, V01）")
     @PostMapping({"/init-default", "/init-defaults"})
-    @PreAuthorize("hasRole('OWNER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public Result<List<TableDTO>> initDefaultTables(@RequestParam(value = "storeId", required = false) Long storeId) {
         return Result.success("默认桌台初始化成功", tableService.initDefaultTables(storeId));
     }
 
     @Operation(summary = "获取所有门店列表")
     @GetMapping("/stores")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<List<Store>> listStores() {
         return Result.success(tableService.listStores());
     }
 
     @Operation(summary = "异常清台（释放餐桌并记入审计日志）")
     @PostMapping("/{id}/abnormal-clear")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<com.example.foodrecommend.dto.AbnormalTableClearVO> abnormalClearTable(
             @PathVariable Long id,
             @RequestBody(required = false) com.example.foodrecommend.dto.AbnormalTableClearRequest request,
@@ -109,7 +109,7 @@ public class TableController {
 
     @Operation(summary = "获取异常清台审计日志列表")
     @GetMapping("/abnormal-clear/logs")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<List<com.example.foodrecommend.entity.AbnormalTableClearLog>> listAbnormalClearLogs(
             @RequestParam(value = "storeId", required = false) Long storeId,
             @RequestParam(value = "startTime", required = false) String startTime,
@@ -119,7 +119,7 @@ public class TableController {
 
     @Operation(summary = "获取异常清台复盘汇总数据")
     @GetMapping("/abnormal-clear/summary")
-    @PreAuthorize("hasAnyRole('OWNER', 'WAITER')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
     public Result<com.example.foodrecommend.dto.AbnormalTableClearSummaryDTO> getAbnormalClearSummary(
             @RequestParam(value = "storeId", required = false) Long storeId,
             @RequestParam(value = "startTime", required = false) String startTime,
