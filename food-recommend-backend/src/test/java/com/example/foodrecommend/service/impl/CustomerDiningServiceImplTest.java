@@ -771,6 +771,13 @@ class CustomerDiningServiceImplTest {
         when(diningSessionMapper.selectById("sess_nostock")).thenReturn(session);
         when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
 
+        StoreTable table = new StoreTable();
+        table.setId(10L);
+        table.setStoreId(1L);
+        table.setTableNumber("T10");
+        table.setStatus(1);
+        when(storeTableMapper.selectById(10L)).thenReturn(table);
+
         Dish dish = new Dish();
         dish.setId(101L);
         dish.setName("限量烤鸭");

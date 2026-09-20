@@ -64,7 +64,19 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
         List<WaiterNotificationEvent> allEvents = eventMapper.selectList(eventWrapper);
         if (allEvents == null) allEvents = new ArrayList<>();
 
-        // 3. 将订单按 openid 归类
+        // 3. 将订单按 openid 归类（关联主叫点单人与同桌同行就餐成员）
+        Map<String, Set<String>> sessionToOpenids = new HashMap<>();
+        if (diningSessionMemberMapper != null) {
+            List<DiningSessionMember> members = diningSessionMemberMapper.selectList(null);
+            if (members != null) {
+                for (DiningSessionMember m : members) {
+                    if (m.getSessionId() != null && m.getOpenid() != null && !m.getOpenid().isBlank()) {
+                        sessionToOpenids.computeIfAbsent(m.getSessionId().trim(), k -> new HashSet<>()).add(m.getOpenid().trim());
+                    }
+                }
+            }
+        }
+
         Map<String, List<WaiterRecommendationEventDTO>> ordersByOpenid = new HashMap<>();
         Map<String, List<WaiterNotificationEvent>> rawEventsByOpenid = new HashMap<>();
 
@@ -72,10 +84,17 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             if (ev.getPayloadJson() == null) continue;
             try {
                 WaiterRecommendationEventDTO payload = objectMapper.readValue(ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
-                String openid = payload.getOpenid();
-                if (openid != null && !openid.isBlank()) {
-                    ordersByOpenid.computeIfAbsent(openid, k -> new ArrayList<>()).add(payload);
-                    rawEventsByOpenid.computeIfAbsent(openid, k -> new ArrayList<>()).add(ev);
+                Set<String> targetOpenids = new HashSet<>();
+                if (payload.getOpenid() != null && !payload.getOpenid().isBlank()) {
+                    targetOpenids.add(payload.getOpenid().trim());
+                }
+                String sid = ev.getSessionId() != null ? ev.getSessionId().trim() : (payload.getSessionId() != null ? payload.getSessionId().trim() : null);
+                if (sid != null && sessionToOpenids.containsKey(sid)) {
+                    targetOpenids.addAll(sessionToOpenids.get(sid));
+                }
+                for (String op : targetOpenids) {
+                    ordersByOpenid.computeIfAbsent(op, k -> new ArrayList<>()).add(payload);
+                    rawEventsByOpenid.computeIfAbsent(op, k -> new ArrayList<>()).add(ev);
                 }
             } catch (Exception ignored) {}
         }
@@ -273,7 +292,21 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             // 过滤 openid / tableNumber / status
             if (openid != null && !openid.isBlank()) {
                 String evOpenid = payload != null ? payload.getOpenid() : null;
-                if (!openid.equals(evOpenid)) {
+                boolean matched = openid.trim().equals(evOpenid != null ? evOpenid.trim() : null);
+                if (!matched && diningSessionMemberMapper != null) {
+                    String sid = ev.getSessionId() != null ? ev.getSessionId().trim() : (payload != null && payload.getSessionId() != null ? payload.getSessionId().trim() : null);
+                    if (sid != null) {
+                        Long memberCount = diningSessionMemberMapper.selectCount(
+                                new LambdaQueryWrapper<DiningSessionMember>()
+                                        .eq(DiningSessionMember::getSessionId, sid)
+                                        .eq(DiningSessionMember::getOpenid, openid.trim())
+                        );
+                        if (memberCount != null && memberCount > 0) {
+                            matched = true;
+                        }
+                    }
+                }
+                if (!matched) {
                     continue;
                 }
             }

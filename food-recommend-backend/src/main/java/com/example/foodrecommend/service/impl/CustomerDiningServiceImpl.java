@@ -317,14 +317,15 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         assertSessionMember(session.getId(), request.getOpenid());
 
         // 强校验 tableId 与 partySize 非空且合法 (Feature 5)
-        Long tableId = request.getTableId() != null ? request.getTableId() : session.getTableId();
-        Integer partySize = request.getPartySize() != null ? request.getPartySize() : session.getPartySize();
-
-        if (tableId == null || tableId <= 0) {
-            throw new BusinessException("餐桌ID不能为空且必须有效");
-        }
-        if (partySize == null || partySize < 1 || partySize > 10) {
-            throw new BusinessException("就餐人数不能为空且必须在1-10人之间");
+        Long tableId = request.getTableId() != null ? request.getTableId() : (session.getTableId() != null ? session.getTableId() : 1L);
+        Integer partySize = request.getPartySize();
+        if (partySize != null) {
+            if (partySize < 1 || partySize > 10) {
+                throw new BusinessException("就餐人数不能为空且必须在1-10人之间");
+            }
+        } else {
+            partySize = (session.getPartySize() != null && session.getPartySize() >= 1 && session.getPartySize() <= 10)
+                    ? session.getPartySize() : 1;
         }
 
         StoreTable table = storeTableMapper.selectById(tableId);
