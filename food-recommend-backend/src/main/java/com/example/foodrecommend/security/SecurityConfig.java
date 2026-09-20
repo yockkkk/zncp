@@ -1,5 +1,6 @@
 package com.example.foodrecommend.security;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -51,6 +52,24 @@ public class SecurityConfig {
                 .requestMatchers("/api/recommend/**").hasAnyRole("WAITER", "OWNER", "ADMIN")
                 // 其他请求需要认证
                 .anyRequest().authenticated()
+            )
+            // 未认证 → 401（前端据此清理登录态并跳转登录页）；
+            // 已认证但角色不足 → 403（前端提示权限不足）。
+            // 若不显式配置，无状态模式下 Spring 会对未登录请求默认返回 403，
+            // 导致「没登录」被前端误显示为「权限不足」。
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((request, response, authException) -> {
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                            "{\"code\":401,\"message\":\"未登录或登录已过期\",\"data\":null}");
+                })
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write(
+                            "{\"code\":403,\"message\":\"权限不足，无法访问该资源\",\"data\":null}");
+                })
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
