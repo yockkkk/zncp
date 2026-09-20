@@ -575,8 +575,12 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
                     }
                 });
                 dto.setItemCount(items.size());
-                int totalQty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
+                int totalQty = items.stream()
+                        .filter(i -> !"RETURNED".equalsIgnoreCase(i.getDishStatus()))
+                        .mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0)
+                        .sum();
                 BigDecimal totalAmount = items.stream()
+                        .filter(i -> !"RETURNED".equalsIgnoreCase(i.getDishStatus()))
                         .map(i -> (i.getPrice() != null ? i.getPrice() : BigDecimal.ZERO)
                                 .multiply(BigDecimal.valueOf(i.getQuantity() != null ? i.getQuantity() : 1)))
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -741,6 +745,18 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
                         recommendationFeedbackMapper.update(null, fbWrapper);
                     } catch (Exception ignored) {}
                 }
+                // 动态重新计算整单总份数与总金额（剔除已退菜品）
+                int validQty = items.stream()
+                        .filter(i -> !"RETURNED".equalsIgnoreCase(i.getDishStatus()))
+                        .mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0)
+                        .sum();
+                BigDecimal validAmount = items.stream()
+                        .filter(i -> !"RETURNED".equalsIgnoreCase(i.getDishStatus()))
+                        .map(i -> (i.getPrice() != null ? i.getPrice() : BigDecimal.ZERO)
+                                .multiply(BigDecimal.valueOf(i.getQuantity() != null ? i.getQuantity() : 1)))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                payload.setTotalQuantity(validQty);
+                payload.setTotalAmount(validAmount);
             }
 
             boolean orderStatusChanged = false;

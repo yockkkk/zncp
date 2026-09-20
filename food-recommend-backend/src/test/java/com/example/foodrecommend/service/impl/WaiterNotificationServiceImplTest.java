@@ -219,4 +219,103 @@ class WaiterNotificationServiceImplTest {
                 eq("/topic/store/1/waiters"),
                 any(WaiterRecommendationEventDTO.class));
     }
+
+    @Test
+    void toOrderDTO_excludesReturnedItemsInTotalQuantityAndAmount() throws Exception {
+        WaiterNotificationServiceImpl service = new WaiterNotificationServiceImpl(
+                messagingTemplate,
+                notificationEventMapper,
+                objectMapper);
+
+        WaiterNotificationEvent event = new WaiterNotificationEvent();
+        event.setId(201L);
+        event.setStoreId(1L);
+        event.setEventType("CUSTOMER_ORDER");
+        event.setStatus("CONFIRMED");
+
+        CustomerOrderItemDTO activeDish = new CustomerOrderItemDTO();
+        activeDish.setDishId(1L);
+        activeDish.setName("鸡胸肉沙拉");
+        activeDish.setPrice(new BigDecimal("28.00"));
+        activeDish.setQuantity(2);
+        activeDish.setDishStatus("CONFIRMED");
+
+        CustomerOrderItemDTO returnedDish = new CustomerOrderItemDTO();
+        returnedDish.setDishId(2L);
+        returnedDish.setName("西兰花");
+        returnedDish.setPrice(new BigDecimal("15.00"));
+        returnedDish.setQuantity(1);
+        returnedDish.setDishStatus("RETURNED");
+
+        WaiterRecommendationEventDTO payload = new WaiterRecommendationEventDTO();
+        payload.setType("CUSTOMER_ORDER");
+        payload.setTableNumber("A02");
+        payload.setStatus("CONFIRMED");
+        payload.setItems(List.of(activeDish, returnedDish));
+        event.setPayloadJson(objectMapper.writeValueAsString(payload));
+
+        when(notificationEventMapper.selectList(any())).thenReturn(List.of(event));
+
+        List<com.example.foodrecommend.dto.WaiterOrderDTO> orders = service.listOrders(1L, "CONFIRMED", 10);
+        assertThat(orders).hasSize(1);
+        com.example.foodrecommend.dto.WaiterOrderDTO dto = orders.get(0);
+        // RETURNED items should be excluded from totalQuantity and totalAmount
+        assertThat(dto.getTotalQuantity()).isEqualTo(2);
+        assertThat(dto.getTotalAmount()).isEqualByComparingTo("56.00");
+    }
+
+    @Test
+    void updateDishStatus_returnedRecalculatesPayloadTotals() throws Exception {
+        WaiterNotificationServiceImpl service = new WaiterNotificationServiceImpl(
+                messagingTemplate,
+                notificationEventMapper,
+                objectMapper);
+
+        WaiterNotificationEvent event = new WaiterNotificationEvent();
+        event.setId(301L);
+        event.setStoreId(1L);
+        event.setEventType("CUSTOMER_ORDER");
+        event.setStatus("CONFIRMED");
+
+        CustomerOrderItemDTO dish1 = new CustomerOrderItemDTO();
+        dish1.setDishId(10L);
+        dish1.setName("鱼香肉丝");
+        dish1.setPrice(new BigDecimal("32.00"));
+        dish1.setQuantity(1);
+        dish1.setDishStatus("COOKING");
+
+        CustomerOrderItemDTO dish2 = new CustomerOrderItemDTO();
+        dish2.setDishId(20L);
+        dish2.setName("白米饭");
+        dish2.setPrice(new BigDecimal("3.00"));
+        dish2.setQuantity(2);
+        dish2.setDishStatus("PENDING");
+
+        WaiterRecommendationEventDTO payload = new WaiterRecommendationEventDTO();
+        payload.setType("CUSTOMER_ORDER");
+        payload.setTableNumber("B01");
+        payload.setStatus("CONFIRMED");
+        payload.setTotalQuantity(3);
+        payload.setTotalAmount(new BigDecimal("38.00"));
+        payload.setItems(new java.util.ArrayList<>(List.of(dish1, dish2)));
+        event.setPayloadJson(objectMapper.writeValueAsString(payload));
+
+        when(notificationEventMapper.selectById(301L)).thenReturn(event);
+        when(notificationEventMapper.updateById(any())).thenReturn(1);
+
+        com.example.foodrecommend.dto.WaiterOrderDTO result = service.updateDishStatus(301L, 20L, "RETURNED", 1L);
+
+        // Result DTO and updated event payload should exclude dish2 (RETURNED)
+        assertThat(result.getTotalQuantity()).isEqualTo(1);
+        assertThat(result.getTotalAmount()).isEqualByComparingTo("32.00");
+
+        ArgumentCaptor<WaiterNotificationEvent> captor = ArgumentCaptor.forClass(WaiterNotificationEvent.class);
+        verify(notificationEventMapper).updateById(captor.capture());
+        WaiterNotificationEvent updatedEv = captor.getValue();
+        WaiterRecommendationEventDTO updatedPayload = objectMapper.readValue(
+                updatedEv.getPayloadJson(),
+                WaiterRecommendationEventDTO.class);
+        assertThat(updatedPayload.getTotalQuantity()).isEqualTo(1);
+        assertThat(updatedPayload.getTotalAmount()).isEqualByComparingTo("32.00");
+    }
 }

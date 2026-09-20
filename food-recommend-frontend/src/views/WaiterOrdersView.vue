@@ -13,14 +13,11 @@
       </div>
     </div>
 
-    <!-- 状态过滤 Tab -->
+    <!-- 状态过滤 Tab：严格简化为进行中与已完成 -->
     <el-radio-group v-model="currentStatus" class="status-filters" size="large">
+      <el-radio-button value="ACTIVE">进行中订单 ({{ activeCount }})</el-radio-button>
+      <el-radio-button value="COMPLETED">已完成订单 ({{ completedCount }})</el-radio-button>
       <el-radio-button value="ALL">全部 ({{ orders.length }})</el-radio-button>
-      <el-radio-button value="PENDING">待备菜 ({{ pendingCount }})</el-radio-button>
-      <el-radio-button value="CONFIRMED">制作中 ({{ confirmedCount }})</el-radio-button>
-      <el-radio-button value="SERVED">就餐中 ({{ servedCount }})</el-radio-button>
-      <el-radio-button value="COMPLETED">已完成 ({{ completedCount }})</el-radio-button>
-      <el-radio-button value="CANCELLED">已取消 ({{ cancelledCount }})</el-radio-button>
     </el-radio-group>
 
     <!-- 点单卡片列表 -->
@@ -32,8 +29,7 @@
         :key="order.id"
         class="order-card"
         :class="{
-          'card-pending': order.status === 'PENDING',
-          'card-rushed': isRushed(order.id)
+          'card-pending': order.status === 'PENDING'
         }"
         shadow="hover"
       >
@@ -41,15 +37,6 @@
           <div class="card-header">
             <div class="table-info">
               <span class="table-badge">{{ order.tableNumber || '#' + order.tableId }} 桌</span>
-              <el-tag
-                v-if="isRushed(order.id)"
-                type="danger"
-                effect="dark"
-                size="small"
-                class="rush-badge"
-              >
-                🔥 加急催单
-              </el-tag>
               <span class="order-time">{{ formatTime(order.createTime) }}</span>
             </div>
             <el-tag :type="getStatusType(order.status)" effect="dark" round>
@@ -58,7 +45,7 @@
           </div>
         </template>
 
-        <!-- 菜品列表 -->
+        <!-- 菜品列表：无单菜流转状态，批次统一管控，仅保留二次确认退菜 -->
         <div class="items-container">
           <div v-for="item in order.items" :key="item.dishId" class="item-row">
             <div class="item-main">
@@ -70,19 +57,20 @@
             </div>
             <div class="item-actions">
               <el-tag
-                :type="getDishStatusType(item.dishStatus)"
+                v-if="item.dishStatus === 'RETURNED'"
+                type="danger"
                 size="small"
-                effect="plain"
+                effect="dark"
                 class="dish-tag"
               >
-                {{ getDishStatusText(item.dishStatus) }}
+                已退菜
               </el-tag>
               <div
-                v-if="order.status !== 'CANCELLED' && order.status !== 'COMPLETED'"
+                v-if="order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && order.status !== 'SERVED'"
                 class="dish-ops"
               >
                 <el-button
-                  v-if="item.dishStatus !== 'RETURNED' && item.dishStatus !== 'SERVED'"
+                  v-if="item.dishStatus !== 'RETURNED'"
                   type="danger"
                   link
                   size="small"
@@ -118,10 +106,10 @@
               size="default"
               @click="handleUpdateStatus(order.id, 'SERVED')"
             >
-              完成上菜
+              批次一键完成上菜
             </el-button>
             <el-tag v-else-if="order.status === 'SERVED'" type="success" size="large"
-              >就餐中 · 菜品已上齐</el-tag
+              >就餐中 · 菜品已全部上齐</el-tag
             >
             <el-tag v-else-if="order.status === 'COMPLETED'" type="info" size="large"
               >已完成 · 结账离店</el-tag
@@ -156,20 +144,31 @@ import { useRealtimeOrders } from '../composables/useRealtimeOrders'
 
 const loading = ref(false)
 const orders = ref([])
-const currentStatus = ref('ALL')
+const currentStatus = ref('ACTIVE')
 
 const { isConnected, isRushed, subscribe, connect } = useRealtimeOrders()
 let unsubscribe = null
 
-const pendingCount = computed(() => orders.value.filter((o) => o.status === 'PENDING').length)
-const confirmedCount = computed(() => orders.value.filter((o) => o.status === 'CONFIRMED').length)
-const servedCount = computed(() => orders.value.filter((o) => o.status === 'SERVED').length)
-const completedCount = computed(() => orders.value.filter((o) => o.status === 'COMPLETED').length)
-const cancelledCount = computed(() => orders.value.filter((o) => o.status === 'CANCELLED').length)
+const activeCount = computed(
+  () => orders.value.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED').length
+)
+const completedCount = computed(
+  () =>
+    orders.value.filter(
+      (o) => o.status === 'SERVED' || o.status === 'COMPLETED' || o.status === 'PAID'
+    ).length
+)
 
 const filteredOrders = computed(() => {
-  if (currentStatus.value === 'ALL') return orders.value
-  return orders.value.filter((o) => o.status === currentStatus.value)
+  if (currentStatus.value === 'ACTIVE') {
+    return orders.value.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED')
+  }
+  if (currentStatus.value === 'COMPLETED') {
+    return orders.value.filter(
+      (o) => o.status === 'SERVED' || o.status === 'COMPLETED' || o.status === 'PAID'
+    )
+  }
+  return orders.value
 })
 
 const fetchOrders = async () => {

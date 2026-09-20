@@ -555,54 +555,50 @@ INSERT INTO abnormal_table_clear_log (id, store_id, table_id, table_number, wait
 VALUES (1, 1, 4, 'A04', 2, '服务员阿强', '顾客跑单/漏买单', '顾客同行人员趁高峰期分批离座未结账，已调取监控备查', 128.00, '2026-09-19 20:45:00'),
        (2, 1, 5, 'A05', 3, '服务员小李', '系统测试/误占用', '测试桌码绑定与开台联动流程，手动释放占用状态', 0.00, '2026-09-20 09:15:00');
 
--- 7. 插入 3 笔当前后厨实时进行中点单（动态 NOW() 计算，彻底消灭几千分钟旧数据！）
--- [实时单 1] A02 桌 · 下单 8 分钟前 · 待制作 (2份待开始) · 顾客刘同学 & 当前测试顾客 · 服务员小李
+-- 7. 插入当前已完成历史订单（保持与看板及顾客累计对账100%一致）
+-- [已完成单 1] A02 桌 · 顾客刘同学 · 服务员小李
 INSERT INTO dining_session (id, store_id, table_id, party_size, status, create_time, update_time)
-VALUES ('sess_active_a02', 1, 2, 2, 'DINING', DATE_SUB(NOW(), INTERVAL 8 MINUTE), NOW());
+VALUES ('sess_active_a02', 1, 2, 2, 'COMPLETED', DATE_SUB(NOW(), INTERVAL 8 MINUTE), NOW());
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
-VALUES ('sess_active_a02', 'o_liu_spicy', '13811110004', '刘同学', 'OWNER_MEMBER', DATE_SUB(NOW(), INTERVAL 8 MINUTE)),
-       ('sess_active_a02', 'o69x_11cz2TaGZXSJWe4zUkPEUpA', '15570917897', '微信顾客(当前测试)', 'MEMBER', DATE_SUB(NOW(), INTERVAL 8 MINUTE));
+VALUES ('sess_active_a02', 'o_liu_spicy', '13811110004', '刘同学', 'OWNER_MEMBER', DATE_SUB(NOW(), INTERVAL 8 MINUTE));
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
 VALUES (201, 'sess_active_a02', 1, 2, 3, '川香开胃两人就餐', '14,12', 1, 14, 1, DATE_SUB(NOW(), INTERVAL 8 MINUTE));
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (201, 3, 14, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 8 MINUTE)),
-       (201, 3, 12, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 8 MINUTE));
+VALUES (201, 3, 14, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 8 MINUTE)),
+       (201, 3, 12, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 8 MINUTE));
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
-VALUES (201, 1, 'CUSTOMER_ORDER', 'PENDING', 3, 'sess_active_a02',
-'{"orderId":201,"sessionId":"sess_active_a02","openid":"o_liu_spicy","partySize":2,"tableId":2,"tableNumber":"A02","waiterId":3,"status":"PENDING","totalAmount":68.00,"totalQuantity":2,"items":[{"dishId":14,"name":"水煮鱼","dishName":"水煮鱼","price":48.00,"quantity":1,"dishStatus":"PENDING"},{"dishId":12,"name":"鱼香肉丝","dishName":"鱼香肉丝","price":20.00,"quantity":1,"dishStatus":"PENDING"}]}',
+VALUES (201, 1, 'CUSTOMER_ORDER', 'SERVED', 3, 'sess_active_a02',
+'{"orderId":201,"sessionId":"sess_active_a02","openid":"o_liu_spicy","partySize":2,"tableId":2,"tableNumber":"A02","waiterId":3,"status":"SERVED","totalAmount":68.00,"totalQuantity":2,"items":[{"dishId":14,"name":"水煮鱼","dishName":"水煮鱼","price":48.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":12,"name":"鱼香肉丝","dishName":"鱼香肉丝","price":20.00,"quantity":1,"dishStatus":"SERVED"}]}',
 DATE_SUB(NOW(), INTERVAL 8 MINUTE));
 
--- [实时单 2] A03 桌 · 下单 14 分钟前 · 正在烹饪 + 加急催单 · 顾客张健身 · 服务员阿强
+-- [已完成单 2] A03 桌 · 顾客张健身 · 服务员阿强
 INSERT INTO dining_session (id, store_id, table_id, party_size, status, create_time, update_time)
-VALUES ('sess_active_a03', 1, 3, 2, 'DINING', DATE_SUB(NOW(), INTERVAL 14 MINUTE), NOW());
+VALUES ('sess_active_a03', 1, 3, 2, 'COMPLETED', DATE_SUB(NOW(), INTERVAL 14 MINUTE), NOW());
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_active_a03', 'o_zhang_fitness', '13811110001', '张健身', 'OWNER_MEMBER', DATE_SUB(NOW(), INTERVAL 14 MINUTE));
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
 VALUES (202, 'sess_active_a03', 1, 3, 2, '健身运动后高蛋白搭配', '1,5', 1, 1, 1, DATE_SUB(NOW(), INTERVAL 14 MINUTE));
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (202, 2, 1, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 14 MINUTE)),
-       (202, 2, 5, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 14 MINUTE));
+VALUES (202, 2, 1, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 14 MINUTE)),
+       (202, 2, 5, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 14 MINUTE));
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
-VALUES (202, 1, 'CUSTOMER_ORDER', 'CONFIRMED', 2, 'sess_active_a03',
-'{"orderId":202,"sessionId":"sess_active_a03","openid":"o_zhang_fitness","partySize":2,"tableId":3,"tableNumber":"A03","waiterId":2,"status":"CONFIRMED","totalAmount":53.00,"totalQuantity":2,"items":[{"dishId":1,"name":"鸡胸肉沙拉","dishName":"鸡胸肉沙拉","price":28.00,"quantity":1,"dishStatus":"COOKING"},{"dishId":5,"name":"西兰花鸡胸肉","dishName":"西兰花鸡胸肉","price":25.00,"quantity":1,"dishStatus":"PENDING"}]}',
-DATE_SUB(NOW(), INTERVAL 14 MINUTE)),
-(203, 1, 'ORDER_RUSH', 'PENDING', 2, 'sess_active_a03',
-'{"orderId":202,"tableId":3,"tableNumber":"A03","waiterId":2,"reason":"顾客赶时间催出餐","rushTime":"NOW"}',
-DATE_SUB(NOW(), INTERVAL 3 MINUTE));
+VALUES (202, 1, 'CUSTOMER_ORDER', 'SERVED', 2, 'sess_active_a03',
+'{"orderId":202,"sessionId":"sess_active_a03","openid":"o_zhang_fitness","partySize":2,"tableId":3,"tableNumber":"A03","waiterId":2,"status":"SERVED","totalAmount":53.00,"totalQuantity":2,"items":[{"dishId":1,"name":"鸡胸肉沙拉","dishName":"鸡胸肉沙拉","price":28.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":5,"name":"西兰花鸡胸肉","dishName":"西兰花鸡胸肉","price":25.00,"quantity":1,"dishStatus":"SERVED"}]}',
+DATE_SUB(NOW(), INTERVAL 14 MINUTE));
 
--- [实时单 3] V01 包厢 · 下单 19 分钟前 · 1道出餐待传菜 + 1道烹饪中 · 顾客王总 · 服务员一号
+-- [已完成单 3] V01 包厢 · 顾客王总 · 服务员一号
 INSERT INTO dining_session (id, store_id, table_id, party_size, status, create_time, update_time)
-VALUES ('sess_active_v01', 1, 7, 2, 'DINING', DATE_SUB(NOW(), INTERVAL 19 MINUTE), NOW());
+VALUES ('sess_active_v01', 1, 7, 2, 'COMPLETED', DATE_SUB(NOW(), INTERVAL 19 MINUTE), NOW());
 INSERT INTO dining_session_member (session_id, openid, phone, nick_name, role, create_time)
 VALUES ('sess_active_v01', 'o_wang_business', '13811110002', '王总', 'OWNER_MEMBER', DATE_SUB(NOW(), INTERVAL 19 MINUTE));
 INSERT INTO recommendation_record (id, session_id, store_id, table_id, waiter_id, query_text, recommended_dish_ids, adopted, adopted_dish_id, adopted_quantity, create_time)
 VALUES (204, 'sess_active_v01', 1, 7, 7, '商务宴请精选荤菜', '11,10', 1, 11, 1, DATE_SUB(NOW(), INTERVAL 19 MINUTE));
 INSERT INTO recommendation_feedback (record_id, waiter_id, adopted_dish_id, quantity, rating, status, create_time)
-VALUES (204, 7, 11, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 19 MINUTE)),
-       (204, 7, 10, 1, NULL, 'CONFIRMED', DATE_SUB(NOW(), INTERVAL 19 MINUTE));
+VALUES (204, 7, 11, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 19 MINUTE)),
+       (204, 7, 10, 1, 5, 'SERVED', DATE_SUB(NOW(), INTERVAL 19 MINUTE));
 INSERT INTO waiter_notification_event (id, store_id, event_type, status, waiter_id, session_id, payload_json, create_time)
-VALUES (204, 1, 'CUSTOMER_ORDER', 'CONFIRMED', 7, 'sess_active_v01',
-'{"orderId":204,"sessionId":"sess_active_v01","openid":"o_wang_business","partySize":2,"tableId":7,"tableNumber":"V01","waiterId":7,"status":"CONFIRMED","totalAmount":57.00,"totalQuantity":2,"items":[{"dishId":11,"name":"红烧排骨","dishName":"红烧排骨","price":35.00,"quantity":1,"dishStatus":"READY"},{"dishId":10,"name":"宫保鸡丁","dishName":"宫保鸡丁","price":22.00,"quantity":1,"dishStatus":"COOKING"}]}',
+VALUES (204, 1, 'CUSTOMER_ORDER', 'SERVED', 7, 'sess_active_v01',
+'{"orderId":204,"sessionId":"sess_active_v01","openid":"o_wang_business","partySize":2,"tableId":7,"tableNumber":"V01","waiterId":7,"status":"SERVED","totalAmount":57.00,"totalQuantity":2,"items":[{"dishId":11,"name":"红烧排骨","dishName":"红烧排骨","price":35.00,"quantity":1,"dishStatus":"SERVED"},{"dishId":10,"name":"宫保鸡丁","dishName":"宫保鸡丁","price":22.00,"quantity":1,"dishStatus":"SERVED"}]}',
 DATE_SUB(NOW(), INTERVAL 19 MINUTE));
 
 -- 8. 插入顾客风味真实评价与标签沉淀 (dish_review & dish_review_tag)

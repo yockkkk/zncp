@@ -292,6 +292,9 @@ public class OrderLifecycleE2ETest {
         int stockAfter = dishMapper.selectById(dishA.getId()).getStock();
         assertThat(stockAfter).isEqualTo(stockBefore - 2);
 
+        // Serve order to realize revenue (SERVED / COMPLETED)
+        waiterNotificationService.updateOrderStatus(event.getId(), "SERVED", waiterId);
+
         // Verify revenue query > 0
         UserPrincipal principal = createWaiterPrincipal(waiterId);
         Result<Map<String, Object>> revenueRes = waiterRecommendController.getMyRevenue(principal);
@@ -495,17 +498,19 @@ public class OrderLifecycleE2ETest {
         WaiterNotificationEvent ev2 = createCustomerOrderEventWithRecord(
                 "PENDING", r2.getId(), List.of(orderItem(dishB.getId(), dishB.getName(), dishB.getPrice(), 2)));
 
-        // Confirm both
+        // Confirm and serve both
         waiterNotificationService.updateOrderStatus(ev1.getId(), "CONFIRMED", waiterId);
+        waiterNotificationService.updateOrderStatus(ev1.getId(), "SERVED", waiterId);
         waiterNotificationService.updateOrderStatus(ev2.getId(), "CONFIRMED", waiterId);
+        waiterNotificationService.updateOrderStatus(ev2.getId(), "SERVED", waiterId);
 
         // Expected revenue: 98 + 56 = 154
         UserPrincipal principal = createWaiterPrincipal(waiterId);
         BigDecimal totalRev = (BigDecimal) waiterRecommendController.getMyRevenue(principal).getData().get("revenue");
         assertThat(totalRev).isEqualByComparingTo(new BigDecimal("154.00"));
 
-        // Cancel Order 1 -> revenue becomes 56
-        waiterNotificationService.updateOrderStatus(ev1.getId(), "CANCELLED", waiterId);
+        // Cancel Order 1 via dish return -> revenue becomes 56
+        waiterNotificationService.updateDishStatus(ev1.getId(), dishA.getId(), "RETURNED", waiterId);
         BigDecimal postCancelRev = (BigDecimal) waiterRecommendController.getMyRevenue(principal).getData().get("revenue");
         assertThat(postCancelRev).isEqualByComparingTo(new BigDecimal("56.00"));
     }
@@ -606,16 +611,17 @@ public class OrderLifecycleE2ETest {
         WaiterNotificationEvent event = createCustomerOrderEventWithRecord(
                 "PENDING", record.getId(), List.of(orderItem(dishB.getId(), dishB.getName(), dishB.getPrice(), 2)));
 
-        // Waiter confirms order
+        // Waiter confirms and serves order
         waiterNotificationService.updateOrderStatus(event.getId(), "CONFIRMED", waiterId);
+        waiterNotificationService.updateOrderStatus(event.getId(), "SERVED", waiterId);
         assertThat(dishMapper.selectById(dishB.getId()).getStock()).isEqualTo(initialStock - 2);
 
         // Revenue attributed
         BigDecimal revBefore = (BigDecimal) waiterRecommendController.getMyRevenue(createWaiterPrincipal(waiterId)).getData().get("revenue");
         assertThat(revBefore).isGreaterThan(BigDecimal.ZERO);
 
-        // Customer cancels order via waiter
-        waiterNotificationService.updateOrderStatus(event.getId(), "CANCELLED", waiterId);
+        // Customer returns order via waiter
+        waiterNotificationService.updateDishStatus(event.getId(), dishB.getId(), "RETURNED", waiterId);
 
         // Stock restored back to initial level
         assertThat(dishMapper.selectById(dishB.getId()).getStock()).isEqualTo(initialStock);

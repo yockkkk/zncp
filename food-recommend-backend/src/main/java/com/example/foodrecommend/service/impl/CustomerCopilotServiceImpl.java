@@ -85,9 +85,13 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
             persistAndBroadcastServiceCall(request, response.getServiceCard());
         }
 
-        // 催单链路：若识别为催单 (RUSH_DISH)，广播 DISH_RUSH 实时事件至 /topic/store/{storeId}/waiters
+        // 废除催单机制：消除 DISH_RUSH STOMP 广播，统一返回亲切安抚文案维护后厨生产秩序
         if (isRushDishIntent(request.getMessage(), response)) {
-            broadcastDishRush(request, activeOrders);
+            if (response != null) {
+                response.setReply("后厨师傅正在按制作顺序精心烹饪中，美味值得稍候片刻，菜品一出锅会第一时间为您送达上桌~");
+            }
+            log.info("[CustomerCopilot] Rush intent detected for table={}, suppressed DISH_RUSH broadcast per rush abolition policy",
+                    request.getTableNumber());
         }
 
         return response;

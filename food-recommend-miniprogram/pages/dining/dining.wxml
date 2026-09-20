@@ -806,9 +806,6 @@
                 </view>
               </view>
               <view class="batch-card-actions">
-                <button class="batch-action-btn rush-btn" bindtap="sendCopilotPreset" data-text="帮我催一下菜品">
-                  🔔 催单
-                </button>
                 <button class="batch-action-btn return-btn" bindtap="onBatchCardReturn" data-batch="{{item.orderBatchCard}}">
                   🛡️ 申请退单
                 </button>

@@ -380,7 +380,7 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         DiningSession refreshedSession = diningSessionMapper.selectById(session.getId());
         Long effectiveRecordId = refreshedSession != null && refreshedSession.getRecommendationRecordId() != null
                 ? refreshedSession.getRecommendationRecordId() : session.getRecommendationRecordId();
-        waiterNotificationService.publishCustomerOrder(refreshedSession != null ? refreshedSession : session, table, effectiveRecordId, items);
+        waiterNotificationService.publishCustomerOrder(refreshedSession != null ? refreshedSession : session, table, effectiveRecordId, items, request.getOpenid());
 
         CustomerOrderSubmitResponse response = new CustomerOrderSubmitResponse();
         response.setSessionId(session.getId());
@@ -464,11 +464,11 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
 
         // 若有 AI 推荐记录，获取推荐菜品列表以备写入反馈；若无则自动生成主线自主选菜记录
         Long effectiveRecordId = recordId;
-        Set<Long> aiRecommendedDishIds = new HashSet<>();
+        final Set<Long> aiRecommendedDishIds = new HashSet<>();
         if (recordId != null) {
             RecommendationRecord record = recommendationRecordMapper.selectById(recordId);
             if (record != null) {
-                aiRecommendedDishIds = parseDishIds(record.getRecommendedDishIds());
+                aiRecommendedDishIds.addAll(parseDishIds(record.getRecommendedDishIds()));
             }
         } else {
             RecommendationRecord menuRecord = new RecommendationRecord();
@@ -569,6 +569,15 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                 updateMenuRecord.setResultJson(objectMapper.writeValueAsString(resultDishList));
                 recommendationRecordMapper.updateById(updateMenuRecord);
             } catch (Exception ignored) {}
+        } else if (recordId != null) {
+            boolean hasAiAdopted = mergedItems.values().stream()
+                    .anyMatch(it -> aiRecommendedDishIds.contains(it.getDishId()));
+            if (hasAiAdopted) {
+                RecommendationRecord updateRec = new RecommendationRecord();
+                updateRec.setId(recordId);
+                updateRec.setAdopted(1);
+                recommendationRecordMapper.updateById(updateRec);
+            }
         }
 
         return out;
@@ -833,7 +842,7 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
 
     private DiningSession loadActiveSession(String sessionId) {
         DiningSession session = diningSessionMapper.selectById(sessionId);
-        if (session == null || !ACTIVE.equals(session.getStatus())) {
+        if (session == null || (!ACTIVE.equalsIgnoreCase(session.getStatus()) && !"DINING".equalsIgnoreCase(session.getStatus()))) {
             throw new BusinessException("用餐会话不存在或已结束");
         }
         return session;
@@ -876,6 +885,19 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                 .eq(DiningSessionMember::getSessionId, sessionId)
                 .eq(DiningSessionMember::getOpenid, openid));
         if (count == null || count <= 0) {
+            DiningSession ds = diningSessionMapper.selectById(sessionId);
+            if (ds != null) {
+                Long totalMembers = diningSessionMemberMapper.selectCount(new LambdaQueryWrapper<DiningSessionMember>()
+                        .eq(DiningSessionMember::getSessionId, sessionId));
+                if (totalMembers == null || totalMembers == 0) {
+                    DiningSessionMember m = new DiningSessionMember();
+                    m.setSessionId(sessionId);
+                    m.setOpenid(openid);
+                    m.setRole(CREATOR);
+                    diningSessionMemberMapper.insert(m);
+                    return;
+                }
+            }
             throw new BusinessException("openid is not a member of this session");
         }
     }

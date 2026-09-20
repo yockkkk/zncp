@@ -44,30 +44,24 @@
     <!-- 顶部核心指标看板 -->
     <div class="kds-stats-bar">
       <div class="stat-card pending-card">
-        <div class="stat-label">待制作菜品</div>
-        <div class="stat-value">{{ pendingDishCount }} <span class="stat-unit">份</span></div>
+        <div class="stat-label">待制作/制作中</div>
+        <div class="stat-value">{{ activeOrders.length }} <span class="stat-unit">单</span></div>
       </div>
       <div class="stat-card cooking-card">
-        <div class="stat-label">正在烹饪</div>
-        <div class="stat-value">{{ cookingDishCount }} <span class="stat-unit">份</span></div>
+        <div class="stat-label">在制菜品总量</div>
+        <div class="stat-value">{{ activeDishCount }} <span class="stat-unit">份</span></div>
       </div>
       <div class="stat-card ready-card">
-        <div class="stat-label">已出餐待传菜</div>
-        <div class="stat-value">{{ readyDishCount }} <span class="stat-unit">份</span></div>
-      </div>
-      <div class="stat-card rush-card" :class="{ 'has-rush': rushedOrdersCount > 0 }">
-        <div class="stat-label">加急催单桌台</div>
-        <div class="stat-value">{{ rushedOrdersCount }} <span class="stat-unit">桌</span></div>
+        <div class="stat-label">今日已完成出餐</div>
+        <div class="stat-value">{{ completedOrders.length }} <span class="stat-unit">单</span></div>
       </div>
     </div>
 
-    <!-- 过滤筛选栏 -->
+    <!-- 过滤筛选栏：严格精简为进行中订单与已完成订单两类 -->
     <div class="filter-toolbar">
       <el-radio-group v-model="filterMode" size="large">
         <el-radio-button value="ACTIVE">制作中订单 ({{ activeOrders.length }})</el-radio-button>
-        <el-radio-button value="RUSHED">
-          🔥 仅看加急催单 ({{ rushedOrders.length }})
-        </el-radio-button>
+        <el-radio-button value="COMPLETED">已完成订单 ({{ completedOrders.length }})</el-radio-button>
         <el-radio-button value="ALL">全部订单 ({{ orders.length }})</el-radio-button>
       </el-radio-group>
     </div>
@@ -81,27 +75,33 @@
         :key="order.id"
         class="kds-card"
         :class="{
-          'is-rushed': isRushed(order.id),
-          'is-urgent': getWaitingMinutes(order.createTime) >= 20
+          'is-urgent': order.status !== 'SERVED' && order.status !== 'COMPLETED' && getWaitingMinutes(order.createTime) >= 20
         }"
       >
-        <!-- 卡片头部：桌号与等待时间 -->
+        <!-- 卡片头部：桌号与等待时间（已完成订单停止等待计时） -->
         <div class="card-top">
           <div class="table-area">
             <span class="table-num">{{ order.tableNumber || '#' + order.tableId }}</span>
             <span class="table-suffix">桌</span>
             <el-tag
-              v-if="isRushed(order.id)"
-              type="danger"
-              effect="dark"
+              :type="order.status === 'SERVED' || order.status === 'COMPLETED' ? 'success' : order.status === 'CONFIRMED' ? 'warning' : 'info'"
+              effect="light"
               size="small"
-              class="rush-tag"
+              style="margin-left: 8px; font-weight: 600"
             >
-              🔥 催单加急
+              {{ order.status === 'SERVED' || order.status === 'COMPLETED' ? '已上齐' : order.status === 'CONFIRMED' ? '烹饪中' : '待接单' }}
             </el-tag>
           </div>
           <div class="time-area">
             <span
+              v-if="order.status === 'SERVED' || order.status === 'COMPLETED' || order.status === 'PAID'"
+              class="wait-time"
+              style="color: #67c23a; font-weight: 600"
+            >
+              ✅ 已出餐完成
+            </span>
+            <span
+              v-else
               class="wait-time"
               :class="{ 'wait-warning': getWaitingMinutes(order.createTime) >= 20 }"
             >
@@ -111,14 +111,14 @@
           </div>
         </div>
 
-        <!-- 菜品列表 -->
+        <!-- 菜品列表：无单菜状态，批次统一管控，仅保留二次确认退菜 -->
         <div class="dish-list">
           <div
             v-for="item in order.items"
             :key="item.dishId"
             class="dish-item"
             :class="{
-              'dish-done': item.dishStatus === 'SERVED' || item.dishStatus === 'RETURNED'
+              'dish-done': item.dishStatus === 'RETURNED'
             }"
           >
             <div class="dish-info">
@@ -127,20 +127,20 @@
             </div>
 
             <div class="dish-ctrls">
-              <!-- 菜品状态标签 -->
+              <!-- 退菜标签（仅在退菜时展示） -->
               <el-tag
-                :type="getDishTagType(item.dishStatus)"
-                effect="light"
-                size="default"
-                class="dish-status-tag"
+                v-if="item.dishStatus === 'RETURNED'"
+                type="danger"
+                effect="dark"
+                size="small"
               >
-                {{ getDishStatusLabel(item.dishStatus) }}
+                已退菜
               </el-tag>
 
               <!-- 退菜按钮（符合批次流转规范：单菜只允许退菜，不允许单独流转出餐/上菜） -->
               <div class="dish-btns">
                 <el-button
-                  v-if="item.dishStatus !== 'RETURNED' && item.dishStatus !== 'SERVED'"
+                  v-if="order.status !== 'SERVED' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && item.dishStatus !== 'RETURNED'"
                   type="danger"
                   link
                   size="small"
@@ -156,26 +156,34 @@
 
         <!-- 卡片底部一键批量操作 -->
         <div class="card-bottom">
-          <div class="dish-summary">共 {{ order.items?.length || 0 }} 道菜品</div>
+          <div class="dish-summary">
+            共 {{ order.totalQuantity || order.items?.length || 0 }} 份 · 合计 ¥{{ formatPrice(order.totalAmount) }}
+          </div>
           <div class="bottom-actions">
             <el-button
-              v-if="hasCookingDishes(order)"
-              type="warning"
+              v-if="order.status === 'PENDING'"
+              type="primary"
               size="small"
-              plain
-              @click="handleQuickReadyAll(order)"
+              @click="handleBatchStatus(order.id, 'CONFIRMED')"
             >
-              🔔 批次一键全部出餐
+              🍳 开始备菜/烹饪
             </el-button>
             <el-button
-              v-if="hasReadyDishes(order)"
+              v-else-if="order.status === 'CONFIRMED'"
               type="success"
               size="small"
-              plain
-              @click="handleQuickServedAll(order)"
+              @click="handleBatchStatus(order.id, 'SERVED')"
             >
-              ✅ 批次一键完成上菜
+              ✅ 批次一键完成出餐上菜
             </el-button>
+            <el-tag
+              v-else-if="order.status === 'SERVED' || order.status === 'COMPLETED'"
+              type="success"
+              effect="plain"
+              size="default"
+            >
+              🎉 本批次菜品已全部上齐
+            </el-tag>
           </div>
         </div>
       </div>
@@ -185,7 +193,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { getWaiterOrders, updateDishStatus } from '../api'
+import { getWaiterOrders, updateWaiterOrderStatus, updateDishStatus } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRealtimeOrders } from '../composables/useRealtimeOrders'
 
@@ -198,26 +206,26 @@ const isFullscreen = ref(false)
 const { isConnected, isRushed, subscribe, connect } = useRealtimeOrders()
 let unsubscribe = null
 
-// 核心统计指标计算
+// 核心统计指标计算：严格聚焦于在制与完成
 const activeOrders = computed(() => {
   return orders.value.filter((o) => o.status === 'PENDING' || o.status === 'CONFIRMED')
 })
 
-const rushedOrders = computed(() => {
-  return orders.value.filter((o) => isRushed(o.id))
+const completedOrders = computed(() => {
+  return orders.value.filter((o) => o.status === 'SERVED' || o.status === 'COMPLETED' || o.status === 'PAID')
 })
 
 const displayOrders = computed(() => {
   if (filterMode.value === 'ACTIVE') return activeOrders.value
-  if (filterMode.value === 'RUSHED') return rushedOrders.value
+  if (filterMode.value === 'COMPLETED') return completedOrders.value
   return orders.value
 })
 
-const pendingDishCount = computed(() => {
+const activeDishCount = computed(() => {
   let count = 0
   activeOrders.value.forEach((o) => {
     o.items?.forEach((i) => {
-      if (!i.dishStatus || i.dishStatus === 'PENDING') {
+      if (i.dishStatus !== 'RETURNED') {
         count += i.quantity || 1
       }
     })
@@ -225,33 +233,10 @@ const pendingDishCount = computed(() => {
   return count
 })
 
-const cookingDishCount = computed(() => {
-  let count = 0
-  activeOrders.value.forEach((o) => {
-    o.items?.forEach((i) => {
-      if (i.dishStatus === 'COOKING') {
-        count += i.quantity || 1
-      }
-    })
-  })
-  return count
-})
-
-const readyDishCount = computed(() => {
-  let count = 0
-  activeOrders.value.forEach((o) => {
-    o.items?.forEach((i) => {
-      if (i.dishStatus === 'READY') {
-        count += i.quantity || 1
-      }
-    })
-  })
-  return count
-})
-
-const rushedOrdersCount = computed(() => {
-  return activeOrders.value.filter((o) => isRushed(o.id)).length
-})
+const formatPrice = (val) => {
+  if (val === undefined || val === null) return '0.00'
+  return parseFloat(val).toFixed(2)
+}
 
 const fetchOrders = async () => {
   loading.value = true
@@ -330,45 +315,13 @@ const handleReturnDish = async (order, item) => {
   }
 }
 
-const hasCookingDishes = (order) => {
-  return order.items?.some(
-    (i) => !i.dishStatus || i.dishStatus === 'PENDING' || i.dishStatus === 'COOKING'
-  )
-}
-
-const hasReadyDishes = (order) => {
-  return order.items?.some((i) => i.dishStatus === 'READY')
-}
-
-const handleQuickReadyAll = async (order) => {
+const handleBatchStatus = async (orderId, newStatus) => {
   try {
-    const promises = []
-    order.items?.forEach((i) => {
-      if (!i.dishStatus || i.dishStatus === 'PENDING' || i.dishStatus === 'COOKING') {
-        promises.push(updateDishStatus(order.id, i.dishId, 'READY'))
-      }
-    })
-    await Promise.all(promises)
-    ElMessage.success('本批次菜品已全部出餐完成')
+    await updateWaiterOrderStatus(orderId, newStatus)
+    ElMessage.success(newStatus === 'CONFIRMED' ? '已开始备菜烹饪' : '本批次已完成出餐上菜')
     await fetchOrders()
   } catch (err) {
-    ElMessage.error(err.message || '批量出餐失败')
-  }
-}
-
-const handleQuickServedAll = async (order) => {
-  try {
-    const promises = []
-    order.items?.forEach((i) => {
-      if (i.dishStatus === 'READY') {
-        promises.push(updateDishStatus(order.id, i.dishId, 'SERVED'))
-      }
-    })
-    await Promise.all(promises)
-    ElMessage.success('本批次菜品已全部完成上菜')
-    await fetchOrders()
-  } catch (err) {
-    ElMessage.error(err.message || '批量上菜失败')
+    ElMessage.error(err.message || '批次流转失败')
   }
 }
 

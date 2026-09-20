@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -216,27 +217,27 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             List<WaiterNotificationEvent> rawEvs = rawEventsByOpenid.getOrDefault(openid, Collections.emptyList());
 
             // 核心对账：累计消费金额与就餐批次严格归属主叫买单顾客，杜绝同行人员重复加总导致全店虚高
-            vo.setOrderCount(primaryOrders.size());
+            // 统计基准严格限定为实际已完成送达上桌的订单 (SERVED / COMPLETED / PAID)，未出餐的进行中订单不计入已消费金额
             BigDecimal total = BigDecimal.ZERO;
+            int validOrderCount = 0;
             for (WaiterRecommendationEventDTO o : primaryOrders) {
-                if (!"CANCELLED".equalsIgnoreCase(o.getStatus()) && o.getTotalAmount() != null) {
+                String st = o.getStatus() != null ? o.getStatus().toUpperCase() : "";
+                if (("SERVED".equals(st) || "COMPLETED".equals(st) || "PAID".equals(st)) && o.getTotalAmount() != null) {
                     total = total.add(o.getTotalAmount());
+                    validOrderCount++;
                 }
             }
+            vo.setOrderCount(validOrderCount);
             vo.setTotalSpend(total);
 
             if (!allRelatedOrders.isEmpty()) {
                 WaiterRecommendationEventDTO latest = allRelatedOrders.get(0);
                 vo.setLastTableNumber(latest.getTableNumber());
-                if (latest.getCreateTime() != null && !latest.getCreateTime().isBlank()) {
-                    vo.setLastVisitTime(latest.getCreateTime());
-                } else if (!rawEvs.isEmpty() && rawEvs.get(0).getCreateTime() != null) {
-                    vo.setLastVisitTime(rawEvs.get(0).getCreateTime().format(FMT));
-                }
+                vo.setLastVisitTime(normalizeTime(latest.getCreateTime(), !rawEvs.isEmpty() ? rawEvs.get(0).getCreateTime() : null));
             }
         }
 
-        // 6. 关键词过滤 (支持 openid, 昵称, 手机号, 用户名)
+        // 6. 关键词过滤 (支持 openid, 昵称, 手机号, 用户名, 餐桌号)
         List<OwnerCustomerVO> result = new ArrayList<>(customerMap.values());
         if (keyword != null && !keyword.trim().isEmpty()) {
             String kw = keyword.trim().toLowerCase();
@@ -244,7 +245,8 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                     (c.getOpenid() != null && c.getOpenid().toLowerCase().contains(kw)) ||
                     (c.getNickname() != null && c.getNickname().toLowerCase().contains(kw)) ||
                     (c.getPhone() != null && c.getPhone().contains(kw)) ||
-                    (c.getUsername() != null && c.getUsername().toLowerCase().contains(kw))
+                    (c.getUsername() != null && c.getUsername().toLowerCase().contains(kw)) ||
+                    (c.getLastTableNumber() != null && matchTableNumber(c.getLastTableNumber(), kw))
             ).collect(Collectors.toList());
         }
 
@@ -328,7 +330,7 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             }
             if (tableNumber != null && !tableNumber.isBlank()) {
                 String evTable = payload != null ? payload.getTableNumber() : null;
-                if (evTable == null || !evTable.contains(tableNumber.trim())) {
+                if (!matchTableNumber(evTable, tableNumber)) {
                     continue;
                 }
             }
@@ -359,10 +361,7 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 }
             } catch (Exception ignored) {}
 
-            String timeStr = ev.getCreateTime() != null ? ev.getCreateTime().format(FMT) : "";
-            if (payload != null && payload.getCreateTime() != null && !payload.getCreateTime().isBlank()) {
-                timeStr = payload.getCreateTime();
-            }
+            String timeStr = normalizeTime(payload != null ? payload.getCreateTime() : null, ev.getCreateTime());
 
             String effectiveSessionId = ev.getSessionId() != null ? ev.getSessionId() : (payload != null ? payload.getSessionId() : "");
             DiningSession session = null;
@@ -639,5 +638,30 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                 .recentAnomalies(recentAnomalies)
                 .recentReviews(recentReviews)
                 .build();
+    }
+
+    private String normalizeTime(String rawTime, LocalDateTime fallback) {
+        if (rawTime != null && !rawTime.isBlank()) {
+            String s = rawTime.replace("T", " ").trim();
+            int dotIdx = s.indexOf(".");
+            if (dotIdx > 0) {
+                s = s.substring(0, dotIdx);
+            }
+            return s;
+        }
+        if (fallback != null) {
+            return fallback.format(FMT);
+        }
+        return "";
+    }
+
+    private boolean matchTableNumber(String actualTable, String queryTable) {
+        if (actualTable == null || queryTable == null) return false;
+        String a = actualTable.trim().toLowerCase();
+        String q = queryTable.trim().toLowerCase();
+        if (a.contains(q) || q.contains(a)) return true;
+        String aNorm = a.replaceAll("^([a-z]+)0+(\\d+)$", "$1$2");
+        String qNorm = q.replaceAll("^([a-z]+)0+(\\d+)$", "$1$2");
+        return aNorm.contains(qNorm) || qNorm.contains(aNorm);
     }
 }

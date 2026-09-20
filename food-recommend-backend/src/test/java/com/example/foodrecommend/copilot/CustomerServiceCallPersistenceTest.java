@@ -269,7 +269,7 @@ public class CustomerServiceCallPersistenceTest {
     }
 
     @Test
-    @DisplayName("M1 Feature 6: 顾客催单自然语言指令触发 STOMP DISH_RUSH 广播至 /topic/store/{storeId}/waiters")
+    @DisplayName("M1 Feature 6: 顾客催单自然语言指令已废除 STOMP DISH_RUSH 广播，返回亲切安抚话术")
     void testChatUrgeDish_broadcastsDishRushEvent() {
         CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
                 .sessionId("sess_rush_001")
@@ -302,16 +302,10 @@ public class CustomerServiceCallPersistenceTest {
         CustomerCopilotChatResponse actual = customerCopilotService.chat(request);
         assertNotNull(actual);
 
-        ArgumentCaptor<com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO> rushCaptor =
-                ArgumentCaptor.forClass(com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO.class);
-        verify(messagingTemplate).convertAndSend(eq("/topic/store/1/waiters"), rushCaptor.capture());
-
-        com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO sent = rushCaptor.getValue();
-        assertEquals("DISH_RUSH", sent.getType());
-        assertEquals("B05", sent.getTableNumber());
-        assertEquals(777L, sent.getOrderId());
-        assertNotNull(sent.getTimestamp());
-        assertTrue(sent.getMessage().contains("催单"));
+        // 废除催单机制：严禁向 /topic/store/1/waiters 广播 DISH_RUSH
+        verify(messagingTemplate, never()).convertAndSend(eq("/topic/store/1/waiters"), any(com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO.class));
+        assertNotNull(actual.getReply());
+        assertTrue(actual.getReply().contains("后厨师傅正在按制作顺序精心烹饪中"));
     }
 }
 

@@ -379,7 +379,7 @@ public class Milestone1BoundaryConditionChallengerTest {
             lenient().when(dishService.listAvailable()).thenReturn(Collections.emptyList());
         }
 
-        @ParameterizedTest(name = "Urge phrase \"{0}\" triggers STOMP DISH_RUSH broadcast")
+        @ParameterizedTest(name = "Urge phrase \"{0}\" does NOT trigger STOMP DISH_RUSH broadcast and returns pacifying reply")
         @ValueSource(strings = {
                 "催单",
                 "服务员帮我催一下",
@@ -390,7 +390,7 @@ public class Milestone1BoundaryConditionChallengerTest {
                 "菜怎么还没上？",
                 "RUSH_DISH"
         })
-        @DisplayName("BC2.1: Urge dish intents broadcast DISH_RUSH event to /topic/store/{storeId}/waiters")
+        @DisplayName("BC2.1: Urge dish intents suppress DISH_RUSH broadcast and return pacifying reply")
         void chat_urgeDishKeywords_broadcastsDishRush(String urgeMessage) {
             CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
                     .sessionId("sess_rush_test")
@@ -414,21 +414,13 @@ public class Milestone1BoundaryConditionChallengerTest {
             CustomerCopilotChatResponse response = customerCopilotService.chat(request);
             assertThat(response).isNotNull();
 
-            ArgumentCaptor<WaiterRealtimeEventDTO> captor = ArgumentCaptor.forClass(WaiterRealtimeEventDTO.class);
-            verify(messagingTemplate, times(1)).convertAndSend(eq("/topic/store/1/waiters"), captor.capture());
-
-            WaiterRealtimeEventDTO broadcasted = captor.getValue();
-            assertThat(broadcasted.getType()).isEqualTo("DISH_RUSH");
-            assertThat(broadcasted.getStoreId()).isEqualTo(1L);
-            assertThat(broadcasted.getTableNumber()).isEqualTo("A03");
-            assertThat(broadcasted.getOrderId()).isEqualTo(881L);
-            assertThat(broadcasted.getOrderIds()).containsExactly(881L);
-            assertThat(broadcasted.getMessage()).contains("A03").contains("催单");
-            assertThat(broadcasted.getTimestamp()).isNotBlank();
+            // 废除催单机制：严禁向 /topic/store/1/waiters 广播 DISH_RUSH
+            verify(messagingTemplate, never()).convertAndSend(eq("/topic/store/1/waiters"), any(WaiterRealtimeEventDTO.class));
+            assertThat(response.getReply()).contains("后厨师傅正在按制作顺序精心烹饪中");
         }
 
         @Test
-        @DisplayName("BC2.2: Response containing '加急催促出餐' triggers broadcast even if message keyword differed")
+        @DisplayName("BC2.2: Response containing '加急催促出餐' suppresses broadcast and returns pacifying reply")
         void chat_responseContainsRushConfirmation_triggersBroadcast() {
             CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
                     .sessionId("sess_rush_test")
@@ -445,9 +437,10 @@ public class Milestone1BoundaryConditionChallengerTest {
                     .build();
             when(copilotEngine.analyze(any(), any(), any())).thenReturn(engineResponse);
 
-            customerCopilotService.chat(request);
+            CustomerCopilotChatResponse response = customerCopilotService.chat(request);
 
-            verify(messagingTemplate, times(1)).convertAndSend(eq("/topic/store/1/waiters"), any(WaiterRealtimeEventDTO.class));
+            verify(messagingTemplate, never()).convertAndSend(eq("/topic/store/1/waiters"), any(WaiterRealtimeEventDTO.class));
+            assertThat(response.getReply()).contains("后厨师傅正在按制作顺序精心烹饪中");
         }
 
         @ParameterizedTest(name = "Non-urge message \"{0}\" must NOT broadcast DISH_RUSH")
@@ -485,7 +478,7 @@ public class Milestone1BoundaryConditionChallengerTest {
         }
 
         @Test
-        @DisplayName("BC2.4: Urge dish without active orders handles gracefully with null orderId")
+        @DisplayName("BC2.4: Urge dish without active orders suppresses broadcast and returns pacifying reply")
         void chat_urgeDishWithoutActiveOrders_broadcastsGracefully() {
             CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
                     .sessionId("sess_rush_test")
@@ -504,15 +497,10 @@ public class Milestone1BoundaryConditionChallengerTest {
                     .build();
             when(copilotEngine.analyze(any(), any(), any())).thenReturn(engineResponse);
 
-            customerCopilotService.chat(request);
+            CustomerCopilotChatResponse response = customerCopilotService.chat(request);
 
-            ArgumentCaptor<WaiterRealtimeEventDTO> captor = ArgumentCaptor.forClass(WaiterRealtimeEventDTO.class);
-            verify(messagingTemplate).convertAndSend(eq("/topic/store/1/waiters"), captor.capture());
-
-            WaiterRealtimeEventDTO broadcasted = captor.getValue();
-            assertThat(broadcasted.getType()).isEqualTo("DISH_RUSH");
-            assertThat(broadcasted.getOrderId()).isNull();
-            assertThat(broadcasted.getOrderIds()).isEmpty();
+            verify(messagingTemplate, never()).convertAndSend(eq("/topic/store/1/waiters"), any(WaiterRealtimeEventDTO.class));
+            assertThat(response.getReply()).contains("后厨师傅正在按制作顺序精心烹饪中");
         }
     }
 

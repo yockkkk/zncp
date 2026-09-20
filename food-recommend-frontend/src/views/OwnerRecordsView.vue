@@ -10,9 +10,9 @@
 
     <!-- 顶部导航 Tabs：聚焦顾客自主选菜主线与AI智能推荐辅助线 -->
     <el-tabs v-model="activeTab" class="records-tabs" type="card" @tab-change="handleTabChange">
+      <el-tab-pane label="📑 全部记录" name="ALL" />
       <el-tab-pane label="📖 顾客自主选菜 (主线)" name="MENU_SELF" />
       <el-tab-pane label="✨ AI智能配餐 (辅助线)" name="CUSTOMER_SELF" />
-      <el-tab-pane label="📑 全部记录" name="ALL" />
     </el-tabs>
 
     <!-- 多维筛选表单 -->
@@ -360,17 +360,23 @@
             </div>
 
             <div v-if="detail.feedbacks && detail.feedbacks.length > 0" class="trace-section">
-              <h4 class="sec-title">采纳记录</h4>
+              <h4 class="sec-title">点单与采纳明细溯源</h4>
               <el-timeline>
                 <el-timeline-item
                   v-for="fb in detail.feedbacks"
                   :key="fb.id"
                   :timestamp="formatTime(fb.createTime)"
-                  type="success"
+                  :type="isAiRecommendedDish(detail, fb.adoptedDishId) ? 'success' : 'primary'"
                   placement="top"
                 >
-                  采纳了 <strong>{{ getDishName(detail, fb.adoptedDishId) }}</strong> ×
-                  {{ fb.quantity || 1 }} 份
+                  <span v-if="isAiRecommendedDish(detail, fb.adoptedDishId)">
+                    💡 采纳 AI 推荐菜品 <strong>{{ getDishName(detail, fb.adoptedDishId) }}</strong> ×
+                    {{ fb.quantity || 1 }} 份
+                  </span>
+                  <span v-else>
+                    🛒 顾客自主加菜 <strong>{{ getDishName(detail, fb.adoptedDishId) }}</strong> ×
+                    {{ fb.quantity || 1 }} 份
+                  </span>
                 </el-timeline-item>
               </el-timeline>
             </div>
@@ -403,7 +409,7 @@
                   匹配度 {{ dish.score ?? '-' }}分
                 </el-tag>
                 <el-tag size="small">¥{{ dish.price ?? '-' }}</el-tag>
-                <el-tag v-if="isAdoptedDish(detail, dish.dishId)" type="success" size="small">
+                <el-tag v-if="isAdoptedDish(detail, dish.dishId) && isAiRecommendedDish(detail, dish.dishId)" type="success" size="small">
                   已采纳 {{ getAdoptedQuantity(detail, dish.dishId) }} 份
                 </el-tag>
               </div>
@@ -420,6 +426,29 @@
               description="暂无推荐菜品明细"
               :image-size="60"
             />
+
+            <!-- 如果同单有顾客自主加菜，清晰独立展示 -->
+            <div v-if="getAutonomousDishes(detail).length > 0" class="autonomous-dishes-section" style="margin-top: 20px">
+              <h4 class="sec-title" style="color: #409eff">
+                🛒 顾客同单自主加菜明细
+                <el-tag type="primary" size="small" style="margin-left: 8px">
+                  {{ getAutonomousDishes(detail).length }} 道自选菜品
+                </el-tag>
+              </h4>
+              <div
+                v-for="autoDish in getAutonomousDishes(detail)"
+                :key="autoDish.dishId"
+                class="detail-dish-card autonomous-dish-card"
+                style="border-left: 3px solid #409eff; background: #fdfefe"
+              >
+                <div class="dd-header">
+                  <strong>{{ autoDish.name }}</strong>
+                  <el-tag size="small" type="info">自主选菜 × {{ autoDish.quantity }} 份</el-tag>
+                  <el-tag size="small">单价: ¥{{ autoDish.price }}</el-tag>
+                </div>
+                <div class="dd-reason" style="color: #909399">顾客直接从常规菜单自主加点，未计入AI辅助推荐采纳指标</div>
+              </div>
+            </div>
           </div>
         </div>
       </template>
@@ -440,12 +469,12 @@ const dishMap = ref({})
 const drawerVisible = ref(false)
 const detail = ref(null)
 
-// 导航 Tab：默认选中自主选菜主线
-const activeTab = ref('MENU_SELF')
+// 导航 Tab：默认选中全部记录
+const activeTab = ref('ALL')
 
 // 过滤表单字段
 const filters = reactive({
-  sourceType: 'MENU_SELF',
+  sourceType: '',
   tableId: null,
   sessionId: '',
   adopted: null,
@@ -652,6 +681,33 @@ function getDetailDishes(row) {
 function getFeedbacks(row) {
   return row?.feedbacks || []
 }
+
+function getRecommendedIdSet(row) {
+  const set = new Set()
+  if (!row) return set
+  if (row.recommendedDishIds) {
+    row.recommendedDishIds
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => !isNaN(n) && n > 0)
+      .forEach((id) => set.add(id))
+  }
+  const fromResult = parseDishNames(row.resultJson)
+  if (fromResult && fromResult.length > 0) {
+    fromResult.forEach((d) => {
+      if (d.dishId) set.add(Number(d.dishId))
+    })
+  }
+  return set
+}
+
+function isAiRecommendedDish(row, dishId) {
+  if (!row || !dishId) return false
+  const recSet = getRecommendedIdSet(row)
+  if (recSet.size === 0) return false
+  return recSet.has(Number(dishId))
+}
+
 function getAdoptedDishIds(row) {
   return new Set(
     getFeedbacks(row)
@@ -659,12 +715,50 @@ function getAdoptedDishIds(row) {
       .filter(Boolean)
   )
 }
+
 function isAdoptedDish(row, dishId) {
   return getAdoptedDishIds(row).has(dishId)
 }
+
 function getAdoptedCount(row) {
-  return getAdoptedDishIds(row).size
+  if (!row) return 0
+  const recSet = getRecommendedIdSet(row)
+  if (recSet.size === 0) {
+    return row.adopted === 1 ? getFeedbacks(row).length : 0
+  }
+  let count = 0
+  const adoptedSet = getAdoptedDishIds(row)
+  for (const id of adoptedSet) {
+    if (recSet.has(Number(id))) {
+      count++
+    }
+  }
+  return count
 }
+
+function getAutonomousDishes(row) {
+  if (!row) return []
+  const recSet = getRecommendedIdSet(row)
+  if (recSet.size === 0) return []
+  const feedbacks = getFeedbacks(row)
+  const autonomous = []
+  const seenDishIds = new Set()
+  feedbacks.forEach((fb) => {
+    const dishId = Number(fb.adoptedDishId)
+    if (dishId && !recSet.has(dishId) && !seenDishIds.has(dishId)) {
+      seenDishIds.add(dishId)
+      const d = dishMap.value[dishId]
+      autonomous.push({
+        dishId,
+        name: d?.name || `菜品#${dishId}`,
+        price: d?.price ?? 0,
+        quantity: fb.quantity || 1
+      })
+    }
+  })
+  return autonomous
+}
+
 function waiterName(id) {
   return waiterMap.value[id] || `#${id}`
 }

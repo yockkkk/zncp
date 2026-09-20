@@ -453,24 +453,9 @@ public class WaiterCopilotServiceImpl implements WaiterCopilotService {
             orderIds.add(ev.getId());
         }
 
-        // WebSocket 广播 DISH_RUSH
-        WaiterRealtimeEventDTO rushEvent = WaiterRealtimeEventDTO.builder()
-                .type("DISH_RUSH")
-                .storeId(storeId)
-                .tableId(table.getId())
-                .tableNumber(table.getTableNumber())
-                .sessionId(table.getCurrentSessionId())
-                .orderIds(orderIds)
-                .rushCount(1)
-                .timestamp(LocalDateTime.now().toString())
-                .message("🔥 " + table.getTableNumber() + " 桌发起了菜品催单！共 " + orderIds.size() + " 笔未上菜品，请后厨加急制作")
-                .build();
-
-        try {
-            messagingTemplate.convertAndSend("/topic/store/" + storeId + "/waiters", rushEvent);
-        } catch (Exception e) {
-            log.warn("Failed to broadcast DISH_RUSH event: {}", e.getMessage());
-        }
+        // 废除催单机制：消除 DISH_RUSH STOMP 广播，返回友好安抚信息
+        log.info("[WaiterCopilot] Rush order requested for table={}, suppressed DISH_RUSH broadcast per rush abolition policy",
+                table.getTableNumber());
 
         return RushOrderVO.builder()
                 .storeId(storeId)
@@ -479,9 +464,9 @@ public class WaiterCopilotServiceImpl implements WaiterCopilotService {
                 .sessionId(table.getCurrentSessionId())
                 .rushedOrderCount(orderIds.size())
                 .orderIds(orderIds)
-                .rushCount(1)
+                .rushCount(0)
                 .rushedTime(LocalDateTime.now().toString())
-                .message("已为" + table.getTableNumber() + "桌催单！共催促 " + orderIds.size() + " 笔未上菜品，已向后厨广播加急。")
+                .message("桌台【" + table.getTableNumber() + "】菜品后厨正在有序制作中，系统已废除催单广播以维护出餐秩序。")
                 .build();
     }
 
