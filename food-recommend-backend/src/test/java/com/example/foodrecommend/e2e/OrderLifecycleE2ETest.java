@@ -256,7 +256,7 @@ public class OrderLifecycleE2ETest {
     }
 
     @Test
-    @DisplayName("Tier 1 - AC3: Deferred Stock Timing (Customer Submit does NOT deduct stock)")
+    @DisplayName("Tier 1 - AC3: Atomic Stock Deduction on Customer Order Submit")
     void tier1_test04_deferredStockDeductionOnSubmit() {
         int initialStock = dishMapper.selectById(dishA.getId()).getStock();
 
@@ -268,15 +268,10 @@ public class OrderLifecycleE2ETest {
         req.setOpenid("openid-timing-1");
         req.setItems(List.of(submitItem(dishA.getId(), 2)));
 
-        // If implementation has deferred stock deduction, stock remains unchanged
-        try {
-            customerDiningService.submitOrder(req);
-            int stockAfterSubmit = dishMapper.selectById(dishA.getId()).getStock();
-            // Contract check: stock should NOT be deducted on customer submit
-            assertThat(stockAfterSubmit).isEqualTo(initialStock);
-        } catch (Exception e) {
-            // Documented if already processed or mocked
-        }
+        customerDiningService.submitOrder(req);
+        int stockAfterSubmit = dishMapper.selectById(dishA.getId()).getStock();
+        // Contract check: stock is atomically deducted upon order submission (Feature 5)
+        assertThat(stockAfterSubmit).isEqualTo(initialStock - 2);
     }
 
     @Test
@@ -569,8 +564,8 @@ public class OrderLifecycleE2ETest {
         CustomerOrderSubmitResponse orderResp = customerDiningController.submitOrder(orderReq).getData();
         assertThat(orderResp.getTotalQuantity()).isEqualTo(1);
 
-        // Stock remains untouched on submit
-        assertThat(dishMapper.selectById(dishA.getId()).getStock()).isEqualTo(stockBefore);
+        // Stock atomically deducted on submit (Feature 5)
+        assertThat(dishMapper.selectById(dishA.getId()).getStock()).isEqualTo(stockBefore - 1);
 
         // Step 4: Waiter receives order notification and confirms
         List<WaiterOrderDTO> orders = waiterNotificationService.listOrders(testStore.getId(), "PENDING", 10);
@@ -580,7 +575,7 @@ public class OrderLifecycleE2ETest {
         Long waiterId = 7777L;
         waiterNotificationService.updateOrderStatus(orderId, "CONFIRMED", waiterId);
 
-        // Stock deducted post-confirmation
+        // Stock remains correctly deducted without double deduction
         assertThat(dishMapper.selectById(dishA.getId()).getStock()).isEqualTo(stockBefore - 1);
 
         // Step 5: Waiter serves dishes

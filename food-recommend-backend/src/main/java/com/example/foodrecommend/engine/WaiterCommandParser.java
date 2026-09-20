@@ -33,6 +33,18 @@ public class WaiterCommandParser {
     private static final Pattern PERFORMANCE_QUERY_PATTERN = Pattern.compile(".*(我的业绩|出餐业绩|服务业绩|送了多少单|提成|绩效).*");
     private static final Pattern OUT_OF_SCOPE_PATTERN = Pattern.compile(".*(修改.*价|改价|删除菜品|下架菜品|利润报表|店主设置|天气|股票|机票|电影|火车票|游戏).*");
 
+    // 菜品状态流转正则: "3号桌的小炒肉已上桌", "A01的剁椒鱼头已出餐", "2号桌牛肉制作中"
+    private static final Pattern DISH_STATUS_PATTERN = Pattern.compile(
+            "(?:给|将|把)?\\s*([A-Za-z0-9一二两三四五六七八九十]+号?桌?)\\s*(?:的)?\\s*(.+?)\\s*(已上桌|上桌|已上齐|上齐|完成上菜|已传菜|已出餐|出餐完成|出餐了|做好了|已做好|待传菜|制作中|正在做|开始制作|开做|烹饪中|在炒|在做)$");
+
+    // 退菜退单正则: "5号桌退菜红烧肉", "退菜5号桌红烧肉", "5号桌红烧肉退菜"
+    private static final Pattern DISH_RETURN_PATTERN_1 = Pattern.compile(
+            "(?:给|帮)?\\s*([A-Za-z0-9一二两三四五六七八九十]+号?桌?)\\s*(?:的)?\\s*(?:退菜|退单)\\s*(?:一份|1份)?\\s*(.+)");
+    private static final Pattern DISH_RETURN_PATTERN_2 = Pattern.compile(
+            "(?:给|帮)?\\s*(?:退菜|退单)\\s*([A-Za-z0-9一二两三四五六七八九十]+号?桌?)\\s*(?:的)?\\s*(?:一份|1份)?\\s*(.+)");
+    private static final Pattern DISH_RETURN_PATTERN_3 = Pattern.compile(
+            "(?:给|帮)?\\s*([A-Za-z0-9一二两三四五六七八九十]+号?桌?)\\s*(?:的)?\\s*(.+?)\\s*(?:退菜|退单)$");
+
     // 桌号提取正则
     private static final Pattern TABLE_EXTRACT_PATTERN = Pattern.compile("([A-Za-z]?\\d{1,3}|[一二两三四五六七八九十]+)号?桌|([a-zA-Z]\\d{1,3})");
 
@@ -56,6 +68,8 @@ public class WaiterCommandParser {
         private Integer targetStatus;
         private String reason;
         private String clarifyPrompt;
+        private String dishName;
+        private String targetDishStatus;
     }
 
     public ParsedCommand parse(Long storeId, String text) {
@@ -69,6 +83,75 @@ public class WaiterCommandParser {
             return ParsedCommand.builder()
                     .intent("OUT_OF_SCOPE_FALLBACK")
                     .rawText(clean)
+                    .build();
+        }
+
+        // 0.5 菜品状态流转与退菜指令检测 (Feature 10: "3号桌的小炒肉已上桌", "A01的剁椒鱼头已出餐", "2号桌牛肉制作中", "5号桌退菜红烧肉")
+        Matcher retMatcher1 = DISH_RETURN_PATTERN_1.matcher(clean);
+        Matcher retMatcher2 = DISH_RETURN_PATTERN_2.matcher(clean);
+        Matcher retMatcher3 = DISH_RETURN_PATTERN_3.matcher(clean);
+        String returnTableRaw = null;
+        String returnDishRaw = null;
+        if (retMatcher1.matches()) {
+            returnTableRaw = retMatcher1.group(1);
+            returnDishRaw = retMatcher1.group(2);
+        } else if (retMatcher2.matches()) {
+            returnTableRaw = retMatcher2.group(1);
+            returnDishRaw = retMatcher2.group(2);
+        } else if (retMatcher3.matches()) {
+            returnTableRaw = retMatcher3.group(1);
+            returnDishRaw = retMatcher3.group(2);
+        }
+
+        if (returnTableRaw != null && returnDishRaw != null) {
+            String cleanDish = returnDishRaw.replaceAll("^(一份|1份|的)", "").trim();
+            if (!cleanDish.isEmpty()) {
+                StoreTable table = resolveTable(storeId, returnTableRaw);
+                return ParsedCommand.builder()
+                        .intent("DISH_STATUS_UPDATE")
+                        .rawText(clean)
+                        .tableId(table != null ? table.getId() : null)
+                        .tableNumber(table != null ? table.getTableNumber() : returnTableRaw)
+                        .dishName(cleanDish)
+                        .targetDishStatus("RETURNED")
+                        .build();
+            }
+        }
+
+        Matcher dishMatcher = DISH_STATUS_PATTERN.matcher(clean);
+        if (dishMatcher.matches()) {
+            String tableRaw = dishMatcher.group(1);
+            String rawDish = dishMatcher.group(2);
+            String actionRaw = dishMatcher.group(3);
+
+            String cleanDish = rawDish.replaceAll("^(一份|1份|的)", "").trim();
+            if (!cleanDish.isEmpty()) {
+                String targetStatus = "COOKING";
+                if (actionRaw.matches("已上桌|上桌|已上齐|上齐|完成上菜|已传菜")) {
+                    targetStatus = "SERVED";
+                } else if (actionRaw.matches("已出餐|出餐完成|出餐了|做好了|已做好|待传菜")) {
+                    targetStatus = "READY";
+                } else if (actionRaw.matches("制作中|正在做|开始制作|开做|烹饪中|在炒|在做")) {
+                    targetStatus = "COOKING";
+                }
+
+                StoreTable table = resolveTable(storeId, tableRaw);
+                return ParsedCommand.builder()
+                        .intent("DISH_STATUS_UPDATE")
+                        .rawText(clean)
+                        .tableId(table != null ? table.getId() : null)
+                        .tableNumber(table != null ? table.getTableNumber() : tableRaw)
+                        .dishName(cleanDish)
+                        .targetDishStatus(targetStatus)
+                        .build();
+            }
+        }
+
+        if (clean.equals("退菜") || clean.equals("退单")) {
+            return ParsedCommand.builder()
+                    .intent("CLARIFICATION_NEEDED")
+                    .rawText(clean)
+                    .clarifyPrompt("未能识别退菜的桌号与菜品，请说明如：'5号桌退菜红烧肉'。")
                     .build();
         }
 

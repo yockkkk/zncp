@@ -45,5 +45,8 @@ public class CustomerOrderSubmitRequest {
         @Min(value = 1, message = "份数至少为 1")
         @Max(value = 99, message = "单菜份数不能超过 99")
         private Integer quantity;
+
+        /** 定制口味与规格备注: 如 "微辣, 免葱, 常温" */
+        private String specification;
     }
 }

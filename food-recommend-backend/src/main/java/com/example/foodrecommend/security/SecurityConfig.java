@@ -39,7 +39,7 @@ public class SecurityConfig {
                 // 静态资源
                 .requestMatchers("/uploads/**").permitAll()
                 // 服务员接口
-                .requestMatchers("/api/waiter/**").hasRole("WAITER")
+                .requestMatchers("/api/waiter/**").hasAnyRole("WAITER", "OWNER")
                 // 桌位接口（老板和服务员均可查看与清台，细粒度由方法级注解控制）
                 .requestMatchers("/api/owner/tables", "/api/owner/tables/**").hasAnyRole("OWNER", "WAITER")
                 // 老板接口

@@ -10,6 +10,8 @@ import com.example.foodrecommend.entity.DiningSession;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.entity.StoreTable;
 import com.example.foodrecommend.entity.WaiterNotificationEvent;
+import com.example.foodrecommend.entity.DiningSessionMember;
+import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
 import com.example.foodrecommend.mapper.DiningSessionMapper;
 import com.example.foodrecommend.mapper.StoreTableMapper;
 import com.example.foodrecommend.mapper.WaiterNotificationEventMapper;
@@ -38,6 +40,7 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
     private final DishService dishService;
     private final WaiterNotificationService waiterNotificationService;
     private final DiningSessionMapper diningSessionMapper;
+    private final DiningSessionMemberMapper diningSessionMemberMapper;
     private final StoreTableMapper storeTableMapper;
     private final WaiterNotificationEventMapper notificationEventMapper;
     private final SimpMessagingTemplate messagingTemplate;
@@ -49,8 +52,11 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
             throw new BusinessException("消息内容不能为空");
         }
 
-        // 校验或补全就餐会话
+        // 校验或补全就餐会话与成员身份隔离
         if (request.getSessionId() != null && !request.getSessionId().trim().isEmpty()) {
+            if (request.getOpenid() != null && !request.getOpenid().trim().isEmpty()) {
+                assertSessionMember(request.getSessionId(), request.getOpenid().trim());
+            }
             DiningSession session = diningSessionMapper.selectById(request.getSessionId());
             if (session != null) {
                 if (request.getStoreId() == null) request.setStoreId(session.getStoreId());
@@ -77,6 +83,11 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
         // 若识别为店内服务需求并生成了 ServiceCardDTO，则持久化 WAITER_CALL 事件并实时广播服务员端
         if (response != null && response.getServiceCard() != null) {
             persistAndBroadcastServiceCall(request, response.getServiceCard());
+        }
+
+        // 催单链路：若识别为催单 (RUSH_DISH)，广播 DISH_RUSH 实时事件至 /topic/store/{storeId}/waiters
+        if (isRushDishIntent(request.getMessage(), response)) {
+            broadcastDishRush(request, activeOrders);
         }
 
         return response;
@@ -348,5 +359,66 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
         result.put("message", "服务呼叫已取消");
         result.put("cancelTime", LocalDateTime.now().toString());
         return result;
+    }
+
+    private void assertSessionMember(String sessionId, String openid) {
+        if (diningSessionMemberMapper != null) {
+            Long count = diningSessionMemberMapper.selectCount(
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<DiningSessionMember>()
+                            .eq(DiningSessionMember::getSessionId, sessionId)
+                            .eq(DiningSessionMember::getOpenid, openid));
+            if (count == null || count <= 0) {
+                throw new BusinessException("openid is not a member of this session");
+            }
+        }
+    }
+
+    private boolean isRushDishIntent(String message, CustomerCopilotChatResponse response) {
+        if (message == null) return false;
+        String m = message.trim();
+        boolean keywordMatch = m.contains("催单") || m.contains("催一下") || m.contains("催菜")
+                || m.contains("快点上菜") || m.contains("加急") || m.contains("太慢")
+                || m.contains("还没上") || m.equalsIgnoreCase("RUSH_DISH");
+        boolean responseMatch = response != null && response.getReply() != null
+                && response.getReply().contains("加急催促出餐");
+        return keywordMatch || responseMatch;
+    }
+
+    private void broadcastDishRush(CustomerCopilotChatRequest request, List<WaiterOrderDTO> activeOrders) {
+        try {
+            Long storeId = request.getStoreId() != null ? request.getStoreId() : 1L;
+            String tableNumber = request.getTableNumber() != null ? request.getTableNumber() : "当前桌";
+            Long orderId = null;
+            List<Long> orderIds = new java.util.ArrayList<>();
+            if (activeOrders != null) {
+                for (WaiterOrderDTO o : activeOrders) {
+                    if (o.getId() != null) {
+                        orderIds.add(o.getId());
+                    }
+                }
+                if (!orderIds.isEmpty()) {
+                    orderId = orderIds.get(0);
+                }
+            }
+
+            String timestamp = LocalDateTime.now().toString();
+            WaiterRealtimeEventDTO rushEvent = WaiterRealtimeEventDTO.builder()
+                    .type("DISH_RUSH")
+                    .storeId(storeId)
+                    .tableId(request.getTableId())
+                    .tableNumber(tableNumber)
+                    .sessionId(request.getSessionId())
+                    .orderId(orderId)
+                    .orderIds(orderIds)
+                    .rushCount(1)
+                    .timestamp(timestamp)
+                    .message("🔥 " + tableNumber + " 桌顾客发起了催单！请后厨加急制作")
+                    .build();
+
+            messagingTemplate.convertAndSend("/topic/store/" + storeId + "/waiters", rushEvent);
+            log.info("[CustomerCopilot] Broadcasted DISH_RUSH event for table={}, orderId={}, storeId={}", tableNumber, orderId, storeId);
+        } catch (Exception e) {
+            log.warn("[CustomerCopilot] Failed to broadcast DISH_RUSH event: {}", e.getMessage());
+        }
     }
 }

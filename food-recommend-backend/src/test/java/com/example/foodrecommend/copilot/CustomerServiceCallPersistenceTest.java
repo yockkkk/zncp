@@ -9,6 +9,7 @@ import com.example.foodrecommend.engine.AgentB1CustomerCopilotEngine;
 import com.example.foodrecommend.entity.DiningSession;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.entity.WaiterNotificationEvent;
+import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
 import com.example.foodrecommend.mapper.DiningSessionMapper;
 import com.example.foodrecommend.mapper.StoreTableMapper;
 import com.example.foodrecommend.mapper.WaiterNotificationEventMapper;
@@ -42,6 +43,8 @@ public class CustomerServiceCallPersistenceTest {
     private WaiterNotificationService waiterNotificationService;
     @Mock
     private DiningSessionMapper diningSessionMapper;
+    @Mock
+    private DiningSessionMemberMapper diningSessionMemberMapper;
     @Mock
     private StoreTableMapper storeTableMapper;
     @Mock
@@ -244,4 +247,71 @@ public class CustomerServiceCallPersistenceTest {
         assertEquals("CANCELLED", result.get("status"));
         assertEquals("888", result.get("eventId"));
     }
+
+    @Test
+    @DisplayName("Security: 顾客端会话隔离 - 非就餐会话成员 openid 拒绝调用并抛出 BusinessException")
+    void testChatSessionMemberIsolation_rejectsUnauthorizedOpenid() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("sess_table_999")
+                .openid("unauthorized_stranger_openid")
+                .storeId(1L)
+                .message("帮我查一下这桌账单")
+                .build();
+
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L);
+
+        com.example.foodrecommend.common.BusinessException ex = assertThrows(
+                com.example.foodrecommend.common.BusinessException.class,
+                () -> customerCopilotService.chat(request)
+        );
+        assertTrue(ex.getMessage().contains("openid is not a member of this session"));
+        verifyNoInteractions(copilotEngine);
+    }
+
+    @Test
+    @DisplayName("M1 Feature 6: 顾客催单自然语言指令触发 STOMP DISH_RUSH 广播至 /topic/store/{storeId}/waiters")
+    void testChatUrgeDish_broadcastsDishRushEvent() {
+        CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
+                .sessionId("sess_rush_001")
+                .openid("openid_rush_user")
+                .storeId(1L)
+                .tableId(5L)
+                .tableNumber("B05")
+                .message("催一下菜品，后厨做好了吗？快点上菜")
+                .build();
+
+        DiningSession mockSession = new DiningSession();
+        mockSession.setId("sess_rush_001");
+        mockSession.setStoreId(1L);
+        mockSession.setTableId(5L);
+
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+        when(diningSessionMapper.selectById("sess_rush_001")).thenReturn(mockSession);
+
+        com.example.foodrecommend.dto.WaiterOrderDTO orderDTO = new com.example.foodrecommend.dto.WaiterOrderDTO();
+        orderDTO.setId(777L);
+        orderDTO.setStatus("CONFIRMED");
+        when(waiterNotificationService.listOrdersBySessionId("sess_rush_001")).thenReturn(List.of(orderDTO));
+
+        CustomerCopilotChatResponse mockResponse = CustomerCopilotChatResponse.builder()
+                .intent("ORDER_STATUS_QUERY")
+                .reply("已为您向后厨服务台加急催促出餐，请您稍候片刻~")
+                .build();
+        when(copilotEngine.analyze(any(), any(), any())).thenReturn(mockResponse);
+
+        CustomerCopilotChatResponse actual = customerCopilotService.chat(request);
+        assertNotNull(actual);
+
+        ArgumentCaptor<com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO> rushCaptor =
+                ArgumentCaptor.forClass(com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/store/1/waiters"), rushCaptor.capture());
+
+        com.example.foodrecommend.dto.copilot.WaiterRealtimeEventDTO sent = rushCaptor.getValue();
+        assertEquals("DISH_RUSH", sent.getType());
+        assertEquals("B05", sent.getTableNumber());
+        assertEquals(777L, sent.getOrderId());
+        assertNotNull(sent.getTimestamp());
+        assertTrue(sent.getMessage().contains("催单"));
+    }
 }
+

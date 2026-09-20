@@ -126,28 +126,21 @@
                       <span>{{ widget.title }}</span>
                     </div>
 
-                    <!-- 柱状图/榜单挂件 -->
-                    <div v-if="widget.type === 'BAR_CHART'" class="widget-bar-chart">
-                      <div v-for="(item, i) in widget.data" :key="i" class="bar-chart-row">
-                        <div class="bar-label">
-                          <span class="rank-num">{{ i + 1 }}</span>
-                          <span class="dish-name">{{ item.name }}</span>
-                        </div>
-                        <div class="bar-track">
-                          <div
-                            class="bar-fill"
-                            :style="{ width: getPercentWidth(item.share, widget.data) + '%' }"
-                          />
-                        </div>
-                        <div class="bar-value">
-                          <span class="qty">{{ item.sales }} 份</span>
-                          <span class="amount">¥{{ item.amount }}</span>
-                        </div>
-                      </div>
-                    </div>
+                    <!-- ECharts 交互可视化图表组件 (柱状图/折线图/饼图) -->
+                    <GenerativeChartWidget
+                      v-if="
+                        widget.type === 'BAR_CHART' ||
+                        widget.type === 'LINE_CHART' ||
+                        widget.type === 'PIE_CHART'
+                      "
+                      :widget="widget"
+                    />
 
                     <!-- 标签演化词云/列表 -->
-                    <div v-else-if="widget.type === 'TAG_CLOUD'" class="widget-tag-cloud">
+                    <div
+                      v-else-if="widget.type === 'TAG_CLOUD' || widget.type === 'TAG_PILLS'"
+                      class="widget-tag-cloud"
+                    >
                       <div
                         v-for="(dishItem, dIdx) in widget.data"
                         :key="dIdx"
@@ -313,6 +306,7 @@ import {
   Microphone
 } from '@element-plus/icons-vue'
 import { sendOwnerCopilotChat } from '../../api'
+import GenerativeChartWidget from './GenerativeChartWidget.vue'
 
 const router = useRouter()
 const drawerVisible = ref(false)
@@ -402,14 +396,6 @@ const scrollToBottom = () => {
       chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
     }
   })
-}
-
-const getPercentWidth = (share, list) => {
-  if (!share) {
-    const max = Math.max(...list.map((d) => d.sales || 1))
-    return Math.min(100, Math.round((share / max) * 100))
-  }
-  return Math.min(100, Math.max(15, Number(share) * 2.5))
 }
 
 const initSpeechRecognition = () => {

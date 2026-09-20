@@ -19,6 +19,10 @@
           <el-icon><Bell /></el-icon>
           <span>点单中心</span>
         </el-menu-item>
+        <el-menu-item index="/kitchen">
+          <el-icon><Odometer /></el-icon>
+          <span>后厨 KDS 看板</span>
+        </el-menu-item>
         <el-menu-item index="/waiter/history">
           <el-icon><Clock /></el-icon>
           <span>我的记录</span>
@@ -37,6 +41,10 @@
         <el-menu-item index="/owner/dashboard">
           <el-icon><TrendCharts /></el-icon>
           <span>数据看板</span>
+        </el-menu-item>
+        <el-menu-item index="/kitchen">
+          <el-icon><Odometer /></el-icon>
+          <span>后厨 KDS 看板</span>
         </el-menu-item>
         <el-menu-item index="/owner/dishes">
           <el-icon><Food /></el-icon>
@@ -107,7 +115,8 @@ import {
   User,
   Grid,
   Avatar,
-  StarFilled
+  StarFilled,
+  Odometer
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { ROLE_LABELS } from '../utils/roles'

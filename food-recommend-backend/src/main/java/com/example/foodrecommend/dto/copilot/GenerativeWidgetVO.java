@@ -27,4 +27,10 @@ public class GenerativeWidgetVO implements Serializable {
 
     @Schema(description = "组件数据载荷（JSON对象或数组）")
     private Object data;
+
+    @Schema(description = "ECharts 标准 Option 配置对象")
+    private Object echartsOption;
+
+    @Schema(description = "通用数据导出载荷 (headers, rows)")
+    private Object exportData;
 }

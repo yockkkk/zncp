@@ -418,14 +418,29 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             throw new BusinessException("请先勾选要点的菜品");
         }
 
-        // 相同菜品去重合并份数，防止前端重复行导致重复扣库存
-        java.util.Map<Long, Integer> aggregated = new java.util.LinkedHashMap<>();
+        // 相同菜品去重合并份数，支持多规格独立条目合并与总库存原子扣减
+        java.util.Map<Long, Integer> totalDishQuantities = new java.util.LinkedHashMap<>();
+        java.util.Map<String, CustomerOrderSubmitRequest.Item> mergedItems = new java.util.LinkedHashMap<>();
         for (CustomerOrderSubmitRequest.Item item : request.getItems()) {
             if (item.getDishId() == null) continue;
-            aggregated.merge(item.getDishId(),
-                    item.getQuantity() == null ? 1 : item.getQuantity(), Integer::sum);
+            int q = item.getQuantity() == null ? 1 : item.getQuantity();
+            if (q <= 0) continue;
+            totalDishQuantities.merge(item.getDishId(), q, Integer::sum);
+
+            String spec = item.getSpecification() != null ? item.getSpecification().trim() : "";
+            String key = item.getDishId() + "#" + spec;
+            if (mergedItems.containsKey(key)) {
+                CustomerOrderSubmitRequest.Item existing = mergedItems.get(key);
+                existing.setQuantity(existing.getQuantity() + q);
+            } else {
+                CustomerOrderSubmitRequest.Item copy = new CustomerOrderSubmitRequest.Item();
+                copy.setDishId(item.getDishId());
+                copy.setQuantity(q);
+                copy.setSpecification(spec.isEmpty() ? null : spec);
+                mergedItems.put(key, copy);
+            }
         }
-        if (aggregated.isEmpty()) {
+        if (totalDishQuantities.isEmpty()) {
             throw new BusinessException("请选择有效菜品");
         }
 
@@ -444,21 +459,17 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             menuRecord.setSessionId(current.getId());
             menuRecord.setSourceType("MENU_SELF");
             menuRecord.setTagInputJson("{\"mode\":\"自主选菜(主线)\",\"remark\":\"全量菜单自主点单\"}");
-            menuRecord.setRecommendedDishIds(aggregated.keySet().stream().map(String::valueOf).collect(Collectors.joining(",")));
+            menuRecord.setRecommendedDishIds(totalDishQuantities.keySet().stream().map(String::valueOf).collect(Collectors.joining(",")));
             menuRecord.setAdopted(1);
             menuRecord.setCreateTime(LocalDateTime.now());
             recommendationRecordMapper.insert(menuRecord);
             effectiveRecordId = menuRecord.getId();
         }
 
-        List<CustomerOrderItemDTO> out = new ArrayList<>();
-        java.util.List<java.util.Map<String, Object>> resultDishList = new java.util.ArrayList<>();
-
-
-        for (java.util.Map.Entry<Long, Integer> entry : aggregated.entrySet()) {
+        // 校验菜品状态并原子扣减各菜品总库存
+        for (java.util.Map.Entry<Long, Integer> entry : totalDishQuantities.entrySet()) {
             Long dishId = entry.getKey();
-            int qty = entry.getValue();
-            if (qty <= 0) continue;
+            int totalQty = entry.getValue();
 
             Dish dish = dishService.getById(dishId);
             if (dish == null) {
@@ -467,9 +478,26 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             if (dish.getStatus() == null || dish.getStatus() != 1) {
                 throw new BusinessException("菜品已下架: " + dish.getName());
             }
-            if (dish.getStock() == null || dish.getStock() < qty) {
+            if (dish.getStock() == null || dish.getStock() < totalQty) {
                 throw new BusinessException("菜品【" + dish.getName() + "】库存不足，当前库存: " + (dish.getStock() == null ? 0 : dish.getStock()));
             }
+
+            try {
+                dishService.deductStock(dishId, totalQty);
+            } catch (BusinessException e) {
+                throw new BusinessException("菜品【" + dish.getName() + "】" + e.getMessage());
+            }
+        }
+
+        List<CustomerOrderItemDTO> out = new ArrayList<>();
+        java.util.List<java.util.Map<String, Object>> resultDishList = new java.util.ArrayList<>();
+
+        for (CustomerOrderSubmitRequest.Item item : mergedItems.values()) {
+            Long dishId = item.getDishId();
+            int qty = item.getQuantity();
+            Dish dish = dishService.getById(dishId);
+            String dishName = dish != null ? dish.getName() : "菜品";
+            BigDecimal price = dish != null && dish.getPrice() != null ? dish.getPrice() : BigDecimal.ZERO;
 
             // 写入订单反馈与明细记录
             if (effectiveRecordId != null) {
@@ -482,7 +510,11 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                     feedback.setAdoptedDishId(dishId);
                     feedback.setQuantity(qty);
                     feedback.setRating(5);
-                    feedback.setNote(recordId != null ? "顾客AI配餐选菜点单" : "顾客自主选菜下单(主线)");
+                    String note = recordId != null ? "顾客AI配餐选菜点单" : "顾客自主选菜下单(主线)";
+                    if (item.getSpecification() != null && !item.getSpecification().isEmpty()) {
+                        note += " [" + item.getSpecification() + "]";
+                    }
+                    feedback.setNote(note);
                     feedback.setStatus("PENDING");
                     recommendationFeedbackMapper.insert(feedback);
                 }
@@ -490,21 +522,26 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
 
             CustomerOrderItemDTO dto = new CustomerOrderItemDTO();
             dto.setDishId(dishId);
-            dto.setName(dish.getName());
-            dto.setDishName(dish.getName());
-            dto.setPrice(dish.getPrice());
+            dto.setName(dishName);
+            dto.setDishName(dishName);
+            dto.setPrice(price);
             dto.setQuantity(qty);
-            dto.setImageUrl(dish.getImageUrl());
+            if (dish != null) {
+                dto.setImageUrl(dish.getImageUrl());
+            }
+            dto.setSpecification(item.getSpecification());
             out.add(dto);
 
 
             java.util.Map<String, Object> dishItem = new java.util.HashMap<>();
             dishItem.put("dishId", dishId);
-            dishItem.put("name", dish.getName());
-            dishItem.put("price", dish.getPrice());
+            dishItem.put("name", dishName);
+            dishItem.put("price", price);
             dishItem.put("quantity", qty);
+            if (item.getSpecification() != null) {
+                dishItem.put("specification", item.getSpecification());
+            }
             resultDishList.add(dishItem);
-
         }
 
         if (recordId == null && effectiveRecordId != null) {

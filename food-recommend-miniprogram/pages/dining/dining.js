@@ -293,7 +293,11 @@ Page({
     ],
     currentActionCard: null,
     highlightDishId: null,
-    copilotScrollTarget: 'copilot-bottom-anchor'
+    copilotScrollTarget: 'copilot-bottom-anchor',
+    clarificationContext: null,
+    suggestionChips: ['🔥 招牌推荐', '⏱️ 查后厨进度', '🔔 呼叫服务员', '💧 帮我倒水', '加2份米饭', '帮我减5份五花肉'],
+    dishScrollTarget: '',
+    lastFailedCopilotQuery: ''
   },
 
   async onLoad(options) {
@@ -869,7 +873,7 @@ Page({
     this.updateCartItem(dish, -1)
   },
 
-  updateCartItem(dish, delta) {
+  updateCartItem(dish, delta, spec) {
     const cart = { ...this.data.cart }
     const id = String(dish.id)
     const cur = cart[id] ? cart[id].quantity : 0
@@ -878,11 +882,13 @@ Page({
     if (next <= 0) {
       delete cart[id]
     } else {
+      const existing = cart[id] || {}
       cart[id] = {
         dishId: dish.id,
         name: dish.name,
         price: Number(dish.price || 0),
         imageUrl: dish.imageUrl || '',
+        specification: spec !== undefined ? spec : (existing.specification || dish.specification || ''),
         quantity: Math.min(next, dish.stock || 99)
       }
     }
@@ -1159,12 +1165,15 @@ Page({
     }
     const dish = e.currentTarget.dataset.dish
     if (!dish) return
+    const dishId = dish.dishId || dish.id
     this.updateCartItem({
-      id: dish.dishId,
+      id: dishId,
       name: dish.name,
       price: dish.price,
+      specification: dish.specification || '',
       stock: 99
-    }, 1)
+    }, 1, dish.specification)
+    this.highlightAndScrollToDish(dishId)
     wx.showToast({ title: `已加入点单: ${dish.name}`, icon: 'none' })
   },
 
@@ -1185,6 +1194,7 @@ Page({
         name: r.name,
         price: Number(r.price || 0),
         imageUrl: '',
+        specification: r.specification || '',
         quantity: cur > 0 ? cur : 1
       }
     })
@@ -1222,7 +1232,8 @@ Page({
     try {
       const items = cartList.map(item => ({
         dishId: Number(item.dishId),
-        quantity: item.quantity
+        quantity: item.quantity,
+        specification: item.specification || undefined
       }))
 
       await api.post('/customer/session/order/submit', {
@@ -1499,7 +1510,8 @@ Page({
         dishId: i.dishId,
         dishName: i.name,
         price: i.price,
-        quantity: i.quantity
+        quantity: i.quantity,
+        specification: i.specification || ''
       }))
 
       const res = await api.post('/customer/copilot/chat', {
@@ -1509,8 +1521,19 @@ Page({
         tableId: Number(this.data.tableId) || 1,
         tableNumber: this.data.tableNumber,
         message: query,
-        cart: cartItems
+        cart: cartItems,
+        clarificationContext: this.data.clarificationContext || undefined
       })
+
+      if (res && res.clarificationContext) {
+        this.setData({ clarificationContext: res.clarificationContext })
+      } else {
+        this.setData({ clarificationContext: null })
+      }
+
+      if (res && res.suggestionChips && res.suggestionChips.length > 0) {
+        this.setData({ suggestionChips: res.suggestionChips })
+      }
 
       const reply = res.reply || '已收到您的诉求。'
       const card = res.actionCard || null
@@ -1549,9 +1572,11 @@ Page({
           name: card.dishName || existing.name || '菜品',
           price: Number(card.unitPrice != null ? card.unitPrice : (existing.price || 0)),
           imageUrl: existing.imageUrl || '',
+          specification: card.specification || existing.specification || '',
           quantity: targetQty
         }
         this.recalculateCart(cart)
+        this.highlightAndScrollToDish(card.dishId)
 
         const defaultTrace = isAutoOrder
           ? [
@@ -1570,7 +1595,8 @@ Page({
           // 自动提交点单闭环
           const submitItems = Object.values(cart).filter(i => i.quantity > 0).map(i => ({
             dishId: Number(i.dishId),
-            quantity: i.quantity
+            quantity: i.quantity,
+            specification: i.specification || undefined
           }))
 
           let submitRes = {}
@@ -1601,6 +1627,7 @@ Page({
                 dishId: si.dishId,
                 name: itemInfo.name || card.dishName || '精品菜品',
                 quantity: si.quantity,
+                specification: itemInfo.specification || card.specification || '',
                 price: itemInfo.price != null ? itemInfo.price : Number(card.unitPrice || 0)
               }
             }),
@@ -1621,6 +1648,9 @@ Page({
             actionTrace,
             structuredCard,
             orderBatchCard
+          }
+          if (res.clarificationOptions && res.clarificationOptions.length > 0) {
+            assistantMsg.clarificationOptions = res.clarificationOptions
           }
 
           this.setData({
@@ -1651,6 +1681,9 @@ Page({
           actionTrace,
           structuredCard
         }
+        if (res.clarificationOptions && res.clarificationOptions.length > 0) {
+          assistantMsg.clarificationOptions = res.clarificationOptions
+        }
 
         this.setData({
           copilotMessages: [
@@ -1674,7 +1707,8 @@ Page({
       if (!card && /(提交点单|去下单|并下单|直接下单|帮我下单|立即下单)/.test(query) && this.data.cartCount > 0) {
         const submitItems = this.data.cartList.map(item => ({
           dishId: Number(item.dishId),
-          quantity: item.quantity
+          quantity: item.quantity,
+          specification: item.specification || undefined
         }))
         let submitRes = {}
         try {
@@ -1732,6 +1766,9 @@ Page({
       if (res && res.serviceCard) {
         assistantMsg.serviceCard = res.serviceCard
       }
+      if (res && res.clarificationOptions && res.clarificationOptions.length > 0) {
+        assistantMsg.clarificationOptions = res.clarificationOptions
+      }
 
       this.setData({
         copilotMessages: [
@@ -1743,11 +1780,22 @@ Page({
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
     } catch (err) {
+      const fallbackCard = {
+        type: 'DEGRADATION_FALLBACK',
+        title: '服务暂时繁忙',
+        tip: 'AI 管家遇到网络波动或服务繁忙，您可以重试或通过以下方式继续：',
+        lastQuery: query
+      }
       this.setData({
         copilotMessages: [
           ...this.data.copilotMessages,
-          { role: 'assistant', content: '抱歉，服务繁忙：' + (err.message || '请稍候再试') }
+          {
+            role: 'assistant',
+            content: '抱歉，服务繁忙：' + (err.message || '请稍候再试'),
+            fallbackCard
+          }
         ],
+        lastFailedCopilotQuery: query,
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
@@ -1805,11 +1853,13 @@ Page({
         name: card.dishName || existing.name || '菜品',
         price: Number(card.unitPrice != null ? card.unitPrice : (existing.price || 0)),
         imageUrl: existing.imageUrl || '',
+        specification: card.specification || existing.specification || '',
         quantity: targetQty
       }
     }
 
     this.recalculateCart(cart)
+    this.highlightAndScrollToDish(card.dishId)
 
     this.setData({
       currentActionCard: null,
@@ -1827,6 +1877,64 @@ Page({
 
     setTimeout(() => {
       this.setData({ highlightDishId: null })
+    }, 3500)
+  },
+
+  onSelectClarificationOption(e) {
+    const option = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.option) || ''
+    if (!option) return Promise.resolve()
+    this.setData({ copilotInput: option })
+    return this.sendCopilotMessage()
+  },
+
+  retryLastCopilotMessage(e) {
+    const q = (e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.query) || this.data.lastFailedCopilotQuery
+    if (!q) return Promise.resolve()
+    this.setData({ copilotInput: q })
+    return this.sendCopilotMessage()
+  },
+
+  goToMenuTab() {
+    this.setData({
+      activeTab: 'menu',
+      copilotVisible: false
+    })
+  },
+
+  callWaiter() {
+    this.callWaiterService()
+  },
+
+  highlightAndScrollToDish(dishId) {
+    if (!dishId) return
+    const numDishId = Number(dishId)
+    const categories = this.data.categories || []
+    let targetCatIdx = -1
+
+    for (let c = 0; c < categories.length; c++) {
+      const cat = categories[c]
+      if (cat.dishes && cat.dishes.some(d => Number(d.id || d.dishId) === numDishId)) {
+        targetCatIdx = c
+        break
+      }
+    }
+
+    const updates = {
+      highlightDishId: dishId,
+      dishScrollTarget: `dish-${dishId}`
+    }
+
+    if (targetCatIdx !== -1 && targetCatIdx !== this.data.currentCategoryIndex) {
+      updates.currentCategoryIndex = targetCatIdx
+      updates.currentDishes = (categories[targetCatIdx] && categories[targetCatIdx].dishes) || []
+    }
+
+    this.setData(updates)
+
+    setTimeout(() => {
+      if (this.data.highlightDishId === dishId) {
+        this.setData({ highlightDishId: null })
+      }
     }, 3500)
   },
 

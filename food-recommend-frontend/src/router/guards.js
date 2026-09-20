@@ -33,9 +33,16 @@ export function setupRouterGuards(router) {
 
     // 角色权限检查
     const requiredRole = to.meta.role
-    if (requiredRole && auth.role !== requiredRole) {
-      next(auth.getDefaultPath())
-      return
+    if (requiredRole) {
+      if (Array.isArray(requiredRole)) {
+        if (!requiredRole.includes(auth.role)) {
+          next(auth.getDefaultPath())
+          return
+        }
+      } else if (auth.role !== requiredRole) {
+        next(auth.getDefaultPath())
+        return
+      }
     }
 
     next()

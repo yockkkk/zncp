@@ -63,7 +63,7 @@
       </scroll-view>
 
       <!-- 右侧菜品列表 -->
-      <scroll-view scroll-y class="dish-scroll-area">
+      <scroll-view scroll-y class="dish-scroll-area" scroll-into-view="{{dishScrollTarget}}">
         <view class="dish-list">
           <view id="dish-{{item.id}}" class="dish-card {{highlightDishId == item.id ? 'highlight-pulse' : ''}}" wx:for="{{currentDishes}}" wx:key="id">
             <view class="dish-cover-box">
@@ -275,7 +275,10 @@
         </view>
         <view class="order-item-table">
           <view class="order-item-row" wx:for="{{item.items}}" wx:for-item="dishItem" wx:key="dishId">
-            <text class="order-dish-name">{{dishItem.name}}</text>
+            <view class="order-dish-info">
+              <text class="order-dish-name">{{dishItem.name}}</text>
+              <text class="item-spec-badge" wx:if="{{dishItem.specification}}">{{dishItem.specification}}</text>
+            </view>
             <text class="order-dish-qty">× {{dishItem.quantity}}</text>
             <text class="order-dish-price">¥{{dishItem.price}}</text>
           </view>
@@ -336,7 +339,10 @@
       </view>
       <scroll-view scroll-y class="cart-popup-list">
         <view class="cart-popup-item" wx:for="{{cartList}}" wx:key="dishId">
-          <text class="popup-item-name">{{item.name}}</text>
+          <view class="popup-item-info">
+            <text class="popup-item-name">{{item.name}}</text>
+            <text class="item-spec-badge" wx:if="{{item.specification}}">{{item.specification}}</text>
+          </view>
           <text class="popup-item-price">¥{{item.price}}</text>
           <view class="stepper-box">
             <view class="step-btn minus" data-dish="{{item}}" bindtap="decFromCart">-</view>
@@ -669,6 +675,40 @@
               <text>{{item.content}}</text>
             </view>
 
+            <!-- 规格多轮澄清选项药丸 (Clarification Chips) -->
+            <view class="copilot-clarification-chips" wx:if="{{item.clarificationOptions && item.clarificationOptions.length > 0}}">
+              <view
+                class="clarification-chip"
+                wx:for="{{item.clarificationOptions}}"
+                wx:for-item="option"
+                wx:key="*this"
+                data-option="{{option}}"
+                bindtap="onSelectClarificationOption"
+              >
+                {{option}}
+              </view>
+            </view>
+
+            <!-- 异常降级服务兜底卡片 (Actionable Degradation Card) -->
+            <view class="copilot-fallback-card" wx:if="{{item.fallbackCard}}">
+              <view class="fallback-card-header">
+                <text class="fallback-card-icon">⚠️</text>
+                <text class="fallback-card-title">{{item.fallbackCard.title || '服务暂时繁忙'}}</text>
+              </view>
+              <text class="fallback-card-tip">{{item.fallbackCard.tip}}</text>
+              <view class="fallback-card-actions">
+                <button class="fallback-action-btn retry-btn" bindtap="retryLastCopilotMessage" data-query="{{item.fallbackCard.lastQuery}}">
+                  🔄 重试
+                </button>
+                <button class="fallback-action-btn menu-btn" bindtap="goToMenuTab">
+                  📋 自主选菜
+                </button>
+                <button class="fallback-action-btn waiter-btn" bindtap="callWaiter">
+                  🔔 呼叫服务员
+                </button>
+              </view>
+            </view>
+
             <!-- 结构化卡片（方块徽章 + 标题 + 详细元数据，参考微信图样） -->
             <view class="copilot-structured-card" wx:if="{{item.structuredCard}}">
               <view class="structured-card-badge">{{item.structuredCard.badge || '菜品'}}</view>
@@ -708,7 +748,10 @@
               </view>
               <view class="batch-card-body">
                 <view class="batch-item-row" wx:for="{{item.orderBatchCard.items}}" wx:for-item="bItem" wx:key="index">
-                  <text class="batch-item-name">{{bItem.name || bItem.dishName}}</text>
+                  <view class="batch-item-info">
+                    <text class="batch-item-name">{{bItem.name || bItem.dishName}}</text>
+                    <text class="item-spec-badge" wx:if="{{bItem.specification}}">{{bItem.specification}}</text>
+                  </view>
                   <text class="batch-item-qty">x{{bItem.quantity}}</text>
                   <text class="batch-item-price">¥{{bItem.price}}</text>
                 </view>
@@ -825,23 +868,14 @@
 
       <!-- 底部横向滚动快捷胶囊芯片条 (Quick Chips Capsule Bar，置于输入框上方) -->
       <scroll-view class="copilot-chips-bar" scroll-x="true" enable-flex="true">
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="🔥 招牌推荐">
-          <text class="chip-icon">🔥</text><text>招牌推荐</text>
-        </view>
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="⏱️ 查后厨进度">
-          <text class="chip-icon">⏱️</text><text>查后厨进度</text>
-        </view>
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="🔔 呼叫服务员">
-          <text class="chip-icon">🔔</text><text>呼叫服务员</text>
-        </view>
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="💧 帮我倒水">
-          <text class="chip-icon">💧</text><text>帮我倒水</text>
-        </view>
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="加2份米饭">
-          <text class="chip-icon">➕</text><text>加2份米饭</text>
-        </view>
-        <view class="copilot-chip-capsule" bindtap="sendCopilotPreset" data-text="帮我减5份五花肉">
-          <text class="chip-icon">➖</text><text>减5份五花肉</text>
+        <view
+          class="copilot-chip-capsule"
+          wx:for="{{suggestionChips}}"
+          wx:key="*this"
+          bindtap="sendCopilotPreset"
+          data-text="{{item}}"
+        >
+          <text>{{item}}</text>
         </view>
       </scroll-view>
 

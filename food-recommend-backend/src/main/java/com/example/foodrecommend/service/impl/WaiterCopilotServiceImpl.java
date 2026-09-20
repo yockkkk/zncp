@@ -60,6 +60,75 @@ public class WaiterCopilotServiceImpl implements WaiterCopilotService {
         log.info("Waiter Copilot parsed command: rawText='{}', intent={}", rawText, parsed.getIntent());
 
         switch (parsed.getIntent()) {
+            case "DISH_STATUS_UPDATE": {
+                String tableNumber = parsed.getTableNumber();
+                String dishName = parsed.getDishName();
+                String targetStatus = parsed.getTargetDishStatus();
+                Long waiterId = principal != null ? principal.getUserId() : null;
+
+                if (tableNumber == null || dishName == null || targetStatus == null) {
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("CLARIFICATION_NEEDED")
+                            .executed(false)
+                            .actionType("NONE")
+                            .reply("未能识别完整的桌号或菜品名称，请说明如：'3号桌的小炒肉已上桌' 或 '5号桌退菜红烧肉'。")
+                            .suggestions(List.of("3号桌的小炒肉已上桌", "A01的剁椒鱼头已出餐", "5号桌退菜红烧肉"))
+                            .build();
+                }
+
+                try {
+                    com.example.foodrecommend.dto.WaiterOrderDTO updatedOrder = waiterNotificationService.updateDishStatusByTableAndDish(
+                            storeId, tableNumber, dishName, targetStatus, waiterId);
+
+                    String statusText;
+                    switch (targetStatus) {
+                        case "SERVED":
+                            statusText = "已上桌";
+                            break;
+                        case "READY":
+                            statusText = "出餐完成/待传菜";
+                            break;
+                        case "COOKING":
+                            statusText = "制作中";
+                            break;
+                        case "RETURNED":
+                            statusText = "已退菜并回补库存";
+                            break;
+                        default:
+                            statusText = targetStatus;
+                    }
+
+                    String reply = String.format("已成功将【%s】桌的菜品【%s】状态更新为【%s】！",
+                            tableNumber, dishName, statusText);
+
+                    Map<String, Object> actionCard = new HashMap<>();
+                    actionCard.put("title", "菜品状态流转卡片");
+                    actionCard.put("tableNumber", tableNumber);
+                    actionCard.put("dishName", dishName);
+                    actionCard.put("targetStatus", targetStatus);
+                    actionCard.put("statusText", statusText);
+                    actionCard.put("orderId", updatedOrder.getId());
+                    actionCard.put("orderStatus", updatedOrder.getStatus());
+
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("DISH_STATUS_UPDATE")
+                            .executed(true)
+                            .actionType("DISH_STATUS_UPDATE")
+                            .actionData(actionCard)
+                            .reply(reply)
+                            .suggestions(List.of("查看" + tableNumber + "桌状态", "查看所有待出餐订单", "查看所有待清台桌位"))
+                            .build();
+                } catch (BusinessException be) {
+                    return WaiterCopilotCommandResponse.builder()
+                            .intent("DISH_STATUS_UPDATE")
+                            .executed(false)
+                            .actionType("NONE")
+                            .reply("操作失败：" + be.getMessage())
+                            .suggestions(List.of("查看" + tableNumber + "桌状态", "查看所有待出餐订单"))
+                            .build();
+                }
+            }
+
             case "FILTER_DIRTY_TABLES": {
                 List<StoreTable> dirtyTables = storeTableMapper.selectList(
                         new LambdaQueryWrapper<StoreTable>()

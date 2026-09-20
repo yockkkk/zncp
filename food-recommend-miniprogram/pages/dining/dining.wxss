@@ -3110,5 +3110,117 @@
 }
 
 
+/* 规格标记与明细包裹器 */
+.popup-item-info,
+.order-dish-info,
+.batch-item-info {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
 
+.item-spec-badge {
+  display: inline-block;
+  font-size: 20rpx;
+  color: #0284c7;
+  background: #e0f2fe;
+  border-radius: 8rpx;
+  padding: 2rpx 10rpx;
+  font-weight: 600;
+  vertical-align: middle;
+}
 
+/* 规格澄清药丸选项条 */
+.copilot-clarification-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+.clarification-chip {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1rpx solid #bbf7d0;
+  border-radius: 999rpx;
+  padding: 8rpx 20rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.clarification-chip:active {
+  background: #dcfce7;
+  transform: scale(0.96);
+}
+
+/* 异常降级服务兜底卡片 */
+.copilot-fallback-card {
+  margin-top: 14rpx;
+  background: #fffbeb;
+  border: 1rpx solid #fde68a;
+  border-radius: 18rpx;
+  padding: 16rpx 20rpx;
+}
+
+.fallback-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 8rpx;
+}
+
+.fallback-card-icon {
+  font-size: 28rpx;
+}
+
+.fallback-card-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.fallback-card-tip {
+  font-size: 22rpx;
+  color: #b45309;
+  line-height: 1.4;
+  display: block;
+  margin-bottom: 14rpx;
+}
+
+.fallback-card-actions {
+  display: flex;
+  gap: 12rpx;
+}
+
+.fallback-action-btn {
+  flex: 1;
+  font-size: 22rpx;
+  font-weight: 600;
+  border-radius: 30rpx;
+  height: 56rpx;
+  line-height: 56rpx;
+  padding: 0 12rpx;
+  margin: 0;
+  text-align: center;
+  border: 1rpx solid transparent;
+}
+
+.fallback-action-btn.retry-btn {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fcd34d;
+}
+
+.fallback-action-btn.menu-btn {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+
+.fallback-action-btn.waiter-btn {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+}

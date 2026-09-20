@@ -30,4 +30,10 @@ public interface WaiterNotificationService {
 
     /** 更新点单处理状态（接单、完成上菜等） */
     com.example.foodrecommend.dto.WaiterOrderDTO updateOrderStatus(Long orderId, String newStatus, Long waiterId);
+
+    /** 更新订单中指定菜品的状态（COOKING, READY, SERVED, RETURNED） */
+    com.example.foodrecommend.dto.WaiterOrderDTO updateDishStatus(Long orderId, Long dishId, String status, Long waiterId);
+
+    /** 根据桌号和菜品名称更新菜品状态 */
+    com.example.foodrecommend.dto.WaiterOrderDTO updateDishStatusByTableAndDish(Long storeId, String tableNumber, String dishName, String status, Long waiterId);
 }

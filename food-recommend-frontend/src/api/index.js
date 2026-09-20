@@ -72,6 +72,14 @@ export default api
 export const getWaiterOrders = (params) => api.get('/waiter/orders', { params })
 export const updateWaiterOrderStatus = (id, status) =>
   api.put(`/waiter/orders/${id}/status`, { status })
+export const updateDishStatus = (orderId, dishId, status) =>
+  api.put(`/waiter/orders/${orderId}/items/${dishId}/status`, null, { params: { status } })
+export const updateDishStatusByTableAndDish = (tableNumber, dishName, status, storeId = 1) =>
+  api.put(
+    `/waiter/orders/tables/${encodeURIComponent(tableNumber)}/items/${encodeURIComponent(dishName)}/status`,
+    null,
+    { params: { status, storeId } }
+  )
 
 export const getTables = (params) => api.get('/owner/tables', { params })
 export const getTable = (id) => api.get(`/owner/tables/${id}`)

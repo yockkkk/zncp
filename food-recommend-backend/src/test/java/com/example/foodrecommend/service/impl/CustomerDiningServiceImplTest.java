@@ -1,5 +1,8 @@
 package com.example.foodrecommend.service.impl;
 
+import com.example.foodrecommend.dto.CustomerOrderItemDTO;
+import com.example.foodrecommend.dto.CustomerOrderSubmitRequest;
+import com.example.foodrecommend.dto.CustomerOrderSubmitResponse;
 import com.example.foodrecommend.dto.CustomerRecommendTriggerRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutRequest;
 import com.example.foodrecommend.dto.CustomerSessionCheckoutResponse;
@@ -20,7 +23,10 @@ import com.example.foodrecommend.mapper.CustomerGlobalProfileMapper;
 import com.example.foodrecommend.mapper.DiningSessionMapper;
 import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
 import com.example.foodrecommend.mapper.RecommendationRecordMapper;
+import com.example.foodrecommend.mapper.RecommendationFeedbackMapper;
 import com.example.foodrecommend.mapper.StoreTableMapper;
+import com.example.foodrecommend.entity.Dish;
+import com.example.foodrecommend.service.DishService;
 import com.example.foodrecommend.security.PrivacyCryptoService;
 import com.example.foodrecommend.service.CustomerRateLimitService;
 import com.example.foodrecommend.service.CustomerSessionLockService;
@@ -46,6 +52,7 @@ import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.lenient;
@@ -65,6 +72,8 @@ class CustomerDiningServiceImplTest {
     @Mock private RecommendService recommendService;
     @Mock private WaiterNotificationService waiterNotificationService;
     @Mock private RecommendationRecordMapper recommendationRecordMapper;
+    @Mock private RecommendationFeedbackMapper recommendationFeedbackMapper;
+    @Mock private DishService dishService;
     @Mock private PrivacyCryptoService privacyCryptoService;
     @Mock private CustomerRateLimitService customerRateLimitService;
     @Mock private CustomerSessionLockService customerSessionLockService;
@@ -672,5 +681,120 @@ class CustomerDiningServiceImplTest {
         assertThat(response.getSessionStatus()).isEqualTo("PAID");
         assertThat(response.getTableStatus()).isEqualTo(2);
     }
+
+    @Test
+    void submitOrder_capturesSpecificationAndDeductsStockAtomically() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_spec_order");
+        session.setStoreId(1L);
+        session.setTableId(10L);
+        session.setStatus("ACTIVE");
+
+        StoreTable table = new StoreTable();
+        table.setId(10L);
+        table.setStoreId(1L);
+        table.setTableNumber("T10");
+        table.setStatus(1);
+        table.setCurrentSessionId("sess_spec_order");
+
+        when(diningSessionMapper.selectById("sess_spec_order")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+        when(storeTableMapper.selectById(10L)).thenReturn(table);
+
+        Dish dish1 = new Dish();
+        dish1.setId(101L);
+        dish1.setName("小炒肉");
+        dish1.setPrice(new java.math.BigDecimal("38.00"));
+        dish1.setStock(20);
+        dish1.setStatus(1);
+
+        Dish dish2 = new Dish();
+        dish2.setId(102L);
+        dish2.setName("柠檬水");
+        dish2.setPrice(new java.math.BigDecimal("12.00"));
+        dish2.setStock(15);
+        dish2.setStatus(1);
+
+        when(dishService.getById(101L)).thenReturn(dish1);
+        when(dishService.getById(102L)).thenReturn(dish2);
+
+        CustomerOrderSubmitRequest.Item item1 = new CustomerOrderSubmitRequest.Item();
+        item1.setDishId(101L);
+        item1.setQuantity(2);
+        item1.setSpecification("微辣");
+
+        CustomerOrderSubmitRequest.Item item2 = new CustomerOrderSubmitRequest.Item();
+        item2.setDishId(102L);
+        item2.setQuantity(1);
+        item2.setSpecification("去冰, 常温");
+
+        CustomerOrderSubmitRequest request = new CustomerOrderSubmitRequest();
+        request.setSessionId("sess_spec_order");
+        request.setOpenid("openid-1");
+        request.setItems(List.of(item1, item2));
+
+        CustomerOrderSubmitResponse response = service.submitOrder(request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getItemCount()).isEqualTo(2);
+        assertThat(response.getTotalQuantity()).isEqualTo(3);
+        assertThat(response.getTotalAmount()).isEqualByComparingTo(new java.math.BigDecimal("88.00"));
+
+        // 验证 specification 正确传递到 CustomerOrderItemDTO
+        assertThat(response.getItems()).hasSize(2);
+        CustomerOrderItemDTO outItem1 = response.getItems().stream()
+                .filter(i -> i.getDishId().equals(101L)).findFirst().orElseThrow();
+        assertThat(outItem1.getSpecification()).isEqualTo("微辣");
+        assertThat(outItem1.getQuantity()).isEqualTo(2);
+
+        CustomerOrderItemDTO outItem2 = response.getItems().stream()
+                .filter(i -> i.getDishId().equals(102L)).findFirst().orElseThrow();
+        assertThat(outItem2.getSpecification()).isEqualTo("去冰, 常温");
+        assertThat(outItem2.getQuantity()).isEqualTo(1);
+
+        // 验证原子库存扣减
+        verify(dishService).deductStock(101L, 2);
+        verify(dishService).deductStock(102L, 1);
+
+        // 验证广播给服务员
+        verify(waiterNotificationService).publishCustomerOrder(eq(session), eq(table), any(), eq(response.getItems()));
+    }
+
+    @Test
+    void submitOrder_insufficientStock_throwsBusinessException() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_nostock");
+        session.setStoreId(1L);
+        session.setTableId(10L);
+        session.setStatus("ACTIVE");
+
+        when(diningSessionMapper.selectById("sess_nostock")).thenReturn(session);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+
+        Dish dish = new Dish();
+        dish.setId(101L);
+        dish.setName("限量烤鸭");
+        dish.setPrice(new java.math.BigDecimal("128.00"));
+        dish.setStock(1);
+        dish.setStatus(1);
+        when(dishService.getById(101L)).thenReturn(dish);
+
+        CustomerOrderSubmitRequest.Item item = new CustomerOrderSubmitRequest.Item();
+        item.setDishId(101L);
+        item.setQuantity(3);
+
+        CustomerOrderSubmitRequest request = new CustomerOrderSubmitRequest();
+        request.setSessionId("sess_nostock");
+        request.setOpenid("openid-1");
+        request.setItems(List.of(item));
+
+        assertThatThrownBy(() -> service.submitOrder(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("库存不足");
+
+        verify(dishService, never()).deductStock(any(), anyInt());
+        verifyNoInteractions(waiterNotificationService);
+    }
 }
+
 

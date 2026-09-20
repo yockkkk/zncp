@@ -114,11 +114,12 @@ public class OwnerBiServiceImpl implements OwnerBiService {
         boolean matchReview = msg.contains("评论") || msg.contains("评价") || msg.contains("口碑") || msg.contains("风味") || msg.contains("差评") || msg.contains("好评") || msg.contains("标签");
         boolean matchRevenue = msg.contains("营收") || msg.contains("营业额") || msg.contains("销售额") || msg.contains("实收") || msg.contains("跑单") || msg.contains("损失") || msg.contains("对账");
         boolean matchChef = msg.contains("主厨") || msg.contains("建议") || msg.contains("改良") || msg.contains("后厨") || msg.contains("配方") || msg.contains("预警") || msg.contains("异常");
-        boolean matchTable = msg.contains("桌") || msg.contains("台") || msg.contains("就餐") || msg.contains("待清理") || msg.contains("空闲") || msg.contains("翻台");
+        boolean matchTurnover = msg.contains("翻台") || msg.contains("周转") || msg.contains("走势") || msg.contains("趋势") || (msg.contains("折线") && !msg.contains("销量"));
+        boolean matchTable = !matchTurnover && (msg.contains("桌台") || msg.contains("台位") || msg.contains("待清理") || msg.contains("空闲") || (msg.contains("桌") && !msg.contains("翻台")));
         boolean matchWaiter = msg.contains("服务员") || msg.contains("员工") || msg.contains("阿强") || msg.contains("小李") || msg.contains("业绩") || msg.contains("提成");
 
         // 若店主问题为复合长句或未匹配任何明显词，则激活综合经营看板（TopDishes + Review + Revenue）
-        if (!matchSales && !matchReview && !matchRevenue && !matchChef && !matchTable && !matchWaiter) {
+        if (!matchSales && !matchReview && !matchRevenue && !matchChef && !matchTable && !matchTurnover && !matchWaiter) {
             matchSales = true;
             matchReview = true;
         }
@@ -128,6 +129,7 @@ public class OwnerBiServiceImpl implements OwnerBiService {
         StoreRevenueSummaryVO revenueSummary = null;
         ChefAdvisoriesVO advisories = null;
         TablePanoramaVO tablePanorama = null;
+        TableTurnoverVO tableTurnover = null;
         WaiterPerformanceVO waiterPerf = null;
 
         // 调度工具 1: query_top_dishes_by_sales
@@ -146,31 +148,59 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .status("SUCCESS")
                     .build());
 
-            // 生成式 UI: 条形图 / 榜单
-            List<Map<String, Object>> chartItems = new ArrayList<>();
-            for (var d : topDishes.getItems()) {
-                chartItems.add(Map.of(
-                        "name", d.getDishName(),
-                        "sales", d.getSalesCount(),
-                        "amount", d.getGrossAmount(),
-                        "category", d.getCategory(),
-                        "share", d.getSalesSharePercent()
-                ));
-            }
-            widgets.add(GenerativeWidgetVO.builder()
-                    .id("widget_top_dishes")
-                    .type("BAR_CHART")
-                    .title("畅销菜品出餐量 TOP 5")
-                    .data(Map.of("items", chartItems))
-                    .build());
+            if (topDishes != null && topDishes.getItems() != null) {
+                // 生成式 UI: 条形图 / 榜单 / ECharts 选项与导出数据集
+                List<Map<String, Object>> chartItems = new ArrayList<>();
+                for (var d : topDishes.getItems()) {
+                    chartItems.add(Map.of(
+                            "name", d.getDishName(),
+                            "sales", d.getSalesCount(),
+                            "amount", d.getGrossAmount(),
+                            "category", d.getCategory(),
+                            "share", d.getSalesSharePercent()
+                    ));
+                }
 
-            deepLinks.add(DeepLinkVO.builder()
-                    .title("前往菜品管理查看全部菜品")
-                    .description("按销量降序查阅在售菜单及配方详情")
-                    .path("/owner/dishes")
-                    .query(Map.of("highlightId", topDishes.getItems().isEmpty() ? 1L : topDishes.getItems().get(0).getDishId()))
-                    .icon("Food")
-                    .build());
+                List<String> dishNames = chartItems.stream().map(m -> String.valueOf(m.get("name"))).toList();
+                List<Object> salesCounts = chartItems.stream().map(m -> m.get("sales")).toList();
+                Map<String, Object> barEchartsOption = Map.of(
+                        "tooltip", Map.of("trigger", "axis", "axisPointer", Map.of("type", "shadow")),
+                        "grid", Map.of("left", "3%", "right", "4%", "bottom", "8%", "containLabel", true),
+                        "xAxis", Map.of("type", "category", "data", dishNames, "axisLabel", Map.of("interval", 0, "rotate", 15)),
+                        "yAxis", Map.of("type", "value", "name", "出餐量(份)"),
+                        "series", List.of(Map.of(
+                                "name", "销量(份)",
+                                "type", "bar",
+                                "data", salesCounts,
+                                "itemStyle", Map.of("color", "#409EFF", "borderRadius", List.of(4, 4, 0, 0))
+                        ))
+                );
+                List<List<Object>> exportRows = new ArrayList<>();
+                for (var m : chartItems) {
+                    exportRows.add(List.of(m.get("name"), m.get("sales"), m.get("amount"), m.get("category"), m.get("share") + "%"));
+                }
+                Map<String, Object> barExportData = Map.of(
+                        "headers", List.of("菜品名称", "出餐量(份)", "销售额(元)", "品类", "销售占比"),
+                        "rows", exportRows
+                );
+
+                widgets.add(GenerativeWidgetVO.builder()
+                        .id("widget_top_dishes")
+                        .type("BAR_CHART")
+                        .title("畅销菜品出餐量 TOP 5")
+                        .data(Map.of("items", chartItems))
+                        .echartsOption(barEchartsOption)
+                        .exportData(barExportData)
+                        .build());
+
+                deepLinks.add(DeepLinkVO.builder()
+                        .title("前往菜品管理查看全部菜品")
+                        .description("按销量降序查阅在售菜单及配方详情")
+                        .path("/owner/dishes")
+                        .query(Map.of("highlightId", topDishes.getItems().isEmpty() ? 1L : topDishes.getItems().get(0).getDishId()))
+                        .icon("Food")
+                        .build());
+            }
         }
 
         // 调度工具 2: query_dish_review_evolution
@@ -189,43 +219,45 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .status("SUCCESS")
                     .build());
 
-            // 生成式 UI: 标签胶囊
-            List<Map<String, Object>> evoCards = new ArrayList<>();
-            for (var d : evolution.getDishes()) {
-                List<Map<String, Object>> pills = new ArrayList<>();
-                if (d.getDynamicTags() != null) {
-                    for (var tag : d.getDynamicTags()) {
-                        pills.add(Map.of(
-                                "name", tag.getTagName(),
-                                "weight", tag.getDecayedWeight(),
-                                "polarity", tag.getPolarity()
-                        ));
+            if (evolution != null && evolution.getDishes() != null) {
+                // 生成式 UI: 标签胶囊
+                List<Map<String, Object>> evoCards = new ArrayList<>();
+                for (var d : evolution.getDishes()) {
+                    List<Map<String, Object>> pills = new ArrayList<>();
+                    if (d.getDynamicTags() != null) {
+                        for (var tag : d.getDynamicTags()) {
+                            pills.add(Map.of(
+                                    "name", tag.getTagName(),
+                                    "weight", tag.getDecayedWeight(),
+                                    "polarity", tag.getPolarity()
+                            ));
+                        }
                     }
+                    evoCards.add(Map.of(
+                            "dishId", d.getDishId(),
+                            "dishName", d.getDishName(),
+                            "status", d.getStatus(),
+                            "accumulating", d.getAccumulating(),
+                            "statusText", d.getAccumulatingStatusText(),
+                            "avgRating", d.getAverageRating(),
+                            "tags", pills
+                    ));
                 }
-                evoCards.add(Map.of(
-                        "dishId", d.getDishId(),
-                        "dishName", d.getDishName(),
-                        "status", d.getStatus(),
-                        "accumulating", d.getAccumulating(),
-                        "statusText", d.getAccumulatingStatusText(),
-                        "avgRating", d.getAverageRating(),
-                        "tags", pills
-                ));
-            }
-            widgets.add(GenerativeWidgetVO.builder()
-                    .id("widget_tag_pills")
-                    .type("TAG_PILLS")
-                    .title("菜品动态口碑画像与标签演化")
-                    .data(Map.of("dishes", evoCards))
-                    .build());
+                widgets.add(GenerativeWidgetVO.builder()
+                        .id("widget_tag_pills")
+                        .type("TAG_PILLS")
+                        .title("菜品动态口碑画像与标签演化")
+                        .data(Map.of("dishes", evoCards))
+                        .build());
 
-            deepLinks.add(DeepLinkVO.builder()
-                    .title("深入口碑演化看板")
-                    .description("查看动态风味多维雷达图与未过滤真实评论")
-                    .path("/owner/dashboard")
-                    .query(Map.of("focusSection", "advisory"))
-                    .icon("DataLine")
-                    .build());
+                deepLinks.add(DeepLinkVO.builder()
+                        .title("深入口碑演化看板")
+                        .description("查看动态风味多维雷达图与未过滤真实评论")
+                        .path("/owner/dashboard")
+                        .query(Map.of("focusSection", "advisory"))
+                        .icon("DataLine")
+                        .build());
+            }
         }
 
         // 调度工具 3: query_chef_advisories (当提问涉及或发现负向激增异常时触发)
@@ -244,7 +276,8 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .status("SUCCESS")
                     .build());
 
-            if (advisories.getTotalAdvisories() > 0) {
+            if (advisories != null && advisories.getTotalAdvisories() != null && advisories.getTotalAdvisories() > 0 
+                    && advisories.getAdvisories() != null && !advisories.getAdvisories().isEmpty()) {
                 var firstAdv = advisories.getAdvisories().get(0);
                 widgets.add(GenerativeWidgetVO.builder()
                     .id("widget_chef_advisory")
@@ -285,25 +318,27 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .status("SUCCESS")
                     .build());
 
-            widgets.add(GenerativeWidgetVO.builder()
-                    .id("widget_revenue_kpi")
-                    .type("METRIC_CARD_GROUP")
-                    .title("全店财务对账与损耗大盘")
-                    .data(Map.of("cards", List.of(
-                            Map.of("label", "总销售额(出餐)", "value", "¥" + revenueSummary.getGrossSales(), "status", "success"),
-                            Map.of("label", "实收营业额(到账)", "value", "¥" + revenueSummary.getActualPaidRevenue(), "status", "primary"),
-                            Map.of("label", "异常清台损失", "value", "¥" + revenueSummary.getAbnormalLoss(), "sub", revenueSummary.getAbnormalLossCount() + "笔异常", "status", "danger"),
-                            Map.of("label", "损耗率", "value", revenueSummary.getLossRate() + "%", "status", "warning")
-                    )))
-                    .build());
+            if (revenueSummary != null) {
+                widgets.add(GenerativeWidgetVO.builder()
+                        .id("widget_revenue_kpi")
+                        .type("METRIC_CARD_GROUP")
+                        .title("全店财务对账与损耗大盘")
+                        .data(Map.of("cards", List.of(
+                                Map.of("label", "总销售额(出餐)", "value", "¥" + revenueSummary.getGrossSales(), "status", "success"),
+                                Map.of("label", "实收营业额(到账)", "value", "¥" + revenueSummary.getActualPaidRevenue(), "status", "primary"),
+                                Map.of("label", "异常清台损失", "value", "¥" + revenueSummary.getAbnormalLoss(), "sub", revenueSummary.getAbnormalLossCount() + "笔异常", "status", "danger"),
+                                Map.of("label", "损耗率", "value", revenueSummary.getLossRate() + "%", "status", "warning")
+                        )))
+                        .build());
 
-            deepLinks.add(DeepLinkVO.builder()
-                    .title("查看异常清台审计日志")
-                    .description("核对王浩逃单(¥117)与张晓婷换桌未结(¥60)详细记录")
-                    .path("/owner/tables")
-                    .query(Map.of("activeTab", "abnormal", "status", 2))
-                    .icon("Document")
-                    .build());
+                deepLinks.add(DeepLinkVO.builder()
+                        .title("查看异常清台审计日志")
+                        .description("核对王浩逃单(¥117)与张晓婷换桌未结(¥60)详细记录")
+                        .path("/owner/tables")
+                        .query(Map.of("activeTab", "abnormal", "status", 2))
+                        .icon("Document")
+                        .build());
+            }
         }
 
         // 调度工具 5: query_table_panorama
@@ -322,25 +357,91 @@ public class OwnerBiServiceImpl implements OwnerBiService {
                     .status("SUCCESS")
                     .build());
 
-            widgets.add(GenerativeWidgetVO.builder()
-                    .id("widget_table_status")
-                    .type("TABLE_STATUS_BADGE")
-                    .title("餐桌全景实时监控")
-                    .data(Map.of(
-                            "total", tablePanorama.getTotalTables(),
-                            "idle", tablePanorama.getIdleCount(),
-                            "occupied", tablePanorama.getOccupiedCount(),
-                            "dirty", tablePanorama.getDirtyCount()
-                    ))
+            if (tablePanorama != null) {
+                widgets.add(GenerativeWidgetVO.builder()
+                        .id("widget_table_status")
+                        .type("TABLE_STATUS_BADGE")
+                        .title("餐桌全景实时监控")
+                        .data(Map.of(
+                                "total", tablePanorama.getTotalTables(),
+                                "idle", tablePanorama.getIdleCount(),
+                                "occupied", tablePanorama.getOccupiedCount(),
+                                "dirty", tablePanorama.getDirtyCount()
+                        ))
+                        .build());
+
+                deepLinks.add(DeepLinkVO.builder()
+                        .title("管理桌台与生成桌码")
+                        .description("查看桌台实时状态或指派清台")
+                        .path("/owner/tables")
+                        .query(Map.of("status", 2))
+                        .icon("Aim")
+                        .build());
+            }
+        }
+
+        // 调度工具 7: query_table_turnover_rate (餐桌翻台率与周转走势)
+        if (matchTurnover) {
+            long t0 = System.currentTimeMillis();
+            tableTurnover = toolRegistry.queryTableTurnoverRate(storeId, null, null);
+            long cost = System.currentTimeMillis() - t0;
+
+            thoughtSteps.add(ThoughtStepVO.builder()
+                    .step(stepIndex++)
+                    .title("调用语义工具: query_table_turnover_rate")
+                    .description("核算全店综合日翻台率、平均就餐时长及近7天走势折线数据")
+                    .toolName("query_table_turnover_rate")
+                    .toolArguments(Map.of("storeId", storeId))
+                    .executionDurationMs(cost)
+                    .status("SUCCESS")
                     .build());
 
-            deepLinks.add(DeepLinkVO.builder()
-                    .title("管理桌台与生成桌码")
-                    .description("查看桌台实时状态或指派清台")
-                    .path("/owner/tables")
-                    .query(Map.of("status", 2))
-                    .icon("Aim")
-                    .build());
+            if (tableTurnover != null && tableTurnover.getDailyTrend() != null) {
+                List<String> dates = tableTurnover.getDailyTrend().stream().map(m -> String.valueOf(m.get("date"))).toList();
+                List<Object> rates = tableTurnover.getDailyTrend().stream().map(m -> m.get("turnoverRate")).toList();
+                Map<String, Object> lineEchartsOption = Map.of(
+                        "tooltip", Map.of("trigger", "axis"),
+                        "grid", Map.of("left", "3%", "right", "4%", "bottom", "8%", "containLabel", true),
+                        "xAxis", Map.of("type", "category", "data", dates),
+                        "yAxis", Map.of("type", "value", "name", "翻台率(次/天)"),
+                        "series", List.of(Map.of(
+                                "name", "日翻台率",
+                                "type", "line",
+                                "smooth", true,
+                                "data", rates,
+                                "itemStyle", Map.of("color", "#67C23A"),
+                                "areaStyle", Map.of("color", "rgba(103, 194, 58, 0.15)")
+                        ))
+                );
+                List<List<Object>> trendRows = new ArrayList<>();
+                for (var m : tableTurnover.getDailyTrend()) {
+                    trendRows.add(List.of(m.get("date"), m.get("turnoverRate"), m.get("tableCount"), m.get("sessionCount")));
+                }
+                Map<String, Object> lineExportData = Map.of(
+                        "headers", List.of("日期", "翻台率(次/天)", "餐桌总数", "接待客流批次"),
+                        "rows", trendRows
+                );
+
+                widgets.add(GenerativeWidgetVO.builder()
+                        .id("widget_turnover_trend")
+                        .type("LINE_CHART")
+                        .title("全店餐桌翻台率走势 (近7天)")
+                        .data(Map.of(
+                                "turnoverRate", tableTurnover.getTurnoverRate(),
+                                "avgMinutes", tableTurnover.getAverageDiningMinutes(),
+                                "peakTimeWindow", tableTurnover.getPeakTimeWindow()
+                        ))
+                        .echartsOption(lineEchartsOption)
+                        .exportData(lineExportData)
+                        .build());
+
+                deepLinks.add(DeepLinkVO.builder()
+                        .title("前往餐桌全景视图")
+                        .description("查看餐桌就餐与清台实时状态")
+                        .path("/owner/tables")
+                        .icon("Grid")
+                        .build());
+            }
         }
 
         // 调度工具 6: query_waiter_performance
@@ -411,9 +512,16 @@ public class OwnerBiServiceImpl implements OwnerBiService {
         if (revenueSummary != null) {
             narrativeBuilder.append("#### 💰 财务对账核算\n");
             narrativeBuilder.append(String.format("- **全店总出餐销售额**：**¥%.2f**（服务员上菜总流水）\n", revenueSummary.getGrossSales()));
-            narrativeBuilder.append(String.format("- **实收营业额**：**¥%.2f**（扣除跑单损耗后实际到账）\n", revenueSummary.getActualPaidRevenue()));
             narrativeBuilder.append(String.format("- **异常损耗**：**¥%.2f**（%d 笔逃单/换桌未结，损耗率 %.2f%%）\n\n",
                     revenueSummary.getAbnormalLoss(), revenueSummary.getAbnormalLossCount(), revenueSummary.getLossRate()));
+        }
+
+        if (tableTurnover != null) {
+            narrativeBuilder.append("#### 🔄 餐桌翻台率与周转走势\n");
+            narrativeBuilder.append(String.format("- **综合日翻台率**：**%.1f 次/天**（全店 %d 张桌，累计接待 %d 批次）\n",
+                    tableTurnover.getTurnoverRate(), tableTurnover.getTotalTables(), tableTurnover.getTotalSessions()));
+            narrativeBuilder.append(String.format("- **平均用餐时长**：%d 分钟/桌 | **晚市高峰时段**：%s\n\n",
+                    tableTurnover.getAverageDiningMinutes(), tableTurnover.getPeakTimeWindow()));
         }
 
         narrativeBuilder.append("💡 **经营协同提示**：您可以点击下方深链卡片，一键直达对应管理模块并自动应用筛选条件。");

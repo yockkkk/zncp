@@ -42,4 +42,13 @@ public class WaiterRecommendationEventDTO {
     private String selfServiceTip;
     /** 提醒消息摘要 */
     private String message;
+    /** 标识库存是否已在下单阶段原子扣减 */
+    private Boolean stockDeducted;
+    /** 菜品状态更新事件字段 */
+    private Long dishId;
+    private String dishName;
+    private String previousStatus;
+    private String newStatus;
+    private String timestamp;
+    private String eventType;
 }

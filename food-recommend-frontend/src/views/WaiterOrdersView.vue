@@ -6,23 +6,21 @@
         <span class="sub-title">实时接收各桌顾客在手机端选择并通知的菜品点单</span>
       </div>
       <div class="action-buttons">
+        <el-tag :type="isConnected ? 'success' : 'info'" effect="plain" class="ws-status">
+          {{ isConnected ? '🟢 实时同步中' : '⚪ 连接中...' }}
+        </el-tag>
         <el-button :loading="loading" icon="Refresh" @click="fetchOrders">刷新点单</el-button>
       </div>
     </div>
 
     <!-- 状态过滤 Tab -->
-    <el-radio-group
-      v-model="currentStatus"
-      class="status-filters"
-      size="large"
-      @change="filterOrders"
-    >
-      <el-radio-button label="ALL">全部 ({{ orders.length }})</el-radio-button>
-      <el-radio-button label="PENDING">待备菜 ({{ pendingCount }})</el-radio-button>
-      <el-radio-button label="CONFIRMED">制作中 ({{ confirmedCount }})</el-radio-button>
-      <el-radio-button label="SERVED">就餐中 ({{ servedCount }})</el-radio-button>
-      <el-radio-button label="COMPLETED">已完成 ({{ completedCount }})</el-radio-button>
-      <el-radio-button label="CANCELLED">已取消 ({{ cancelledCount }})</el-radio-button>
+    <el-radio-group v-model="currentStatus" class="status-filters" size="large">
+      <el-radio-button value="ALL">全部 ({{ orders.length }})</el-radio-button>
+      <el-radio-button value="PENDING">待备菜 ({{ pendingCount }})</el-radio-button>
+      <el-radio-button value="CONFIRMED">制作中 ({{ confirmedCount }})</el-radio-button>
+      <el-radio-button value="SERVED">就餐中 ({{ servedCount }})</el-radio-button>
+      <el-radio-button value="COMPLETED">已完成 ({{ completedCount }})</el-radio-button>
+      <el-radio-button value="CANCELLED">已取消 ({{ cancelledCount }})</el-radio-button>
     </el-radio-group>
 
     <!-- 点单卡片列表 -->
@@ -33,13 +31,25 @@
         v-for="order in filteredOrders"
         :key="order.id"
         class="order-card"
-        :class="{ 'card-pending': order.status === 'PENDING' }"
+        :class="{
+          'card-pending': order.status === 'PENDING',
+          'card-rushed': isRushed(order.id)
+        }"
         shadow="hover"
       >
         <template #header>
           <div class="card-header">
             <div class="table-info">
               <span class="table-badge">{{ order.tableNumber || '#' + order.tableId }} 桌</span>
+              <el-tag
+                v-if="isRushed(order.id)"
+                type="danger"
+                effect="dark"
+                size="small"
+                class="rush-badge"
+              >
+                🔥 加急催单
+              </el-tag>
               <span class="order-time">{{ formatTime(order.createTime) }}</span>
             </div>
             <el-tag :type="getStatusType(order.status)" effect="dark" round>
@@ -51,14 +61,64 @@
         <!-- 菜品列表 -->
         <div class="items-container">
           <div v-for="item in order.items" :key="item.dishId" class="item-row">
-            <span class="item-name">{{ item.name }}</span>
-            <span class="item-meta">
-              <span v-if="item.price" class="item-price">¥{{ item.price }}</span>
+            <div class="item-main">
+              <span class="item-name">{{ item.name }}</span>
               <span class="item-qty">× {{ item.quantity }}</span>
               <span v-if="item.price" class="item-subtotal"
                 >¥{{ (item.price * item.quantity).toFixed(2) }}</span
               >
-            </span>
+            </div>
+            <div class="item-actions">
+              <el-tag
+                :type="getDishStatusType(item.dishStatus)"
+                size="small"
+                effect="plain"
+                class="dish-tag"
+              >
+                {{ getDishStatusText(item.dishStatus) }}
+              </el-tag>
+              <div
+                v-if="order.status !== 'CANCELLED' && order.status !== 'COMPLETED'"
+                class="dish-ops"
+              >
+                <el-button
+                  v-if="!item.dishStatus || item.dishStatus === 'PENDING'"
+                  type="primary"
+                  link
+                  size="small"
+                  @click="handleUpdateDish(order.id, item.dishId, 'COOKING')"
+                >
+                  开做
+                </el-button>
+                <el-button
+                  v-else-if="item.dishStatus === 'COOKING'"
+                  type="warning"
+                  link
+                  size="small"
+                  @click="handleUpdateDish(order.id, item.dishId, 'READY')"
+                >
+                  出餐
+                </el-button>
+                <el-button
+                  v-else-if="item.dishStatus === 'READY'"
+                  type="success"
+                  link
+                  size="small"
+                  @click="handleUpdateDish(order.id, item.dishId, 'SERVED')"
+                >
+                  上桌
+                </el-button>
+                <el-button
+                  v-if="item.dishStatus !== 'RETURNED' && item.dishStatus !== 'SERVED'"
+                  type="danger"
+                  link
+                  size="small"
+                  @click="handleReturnDish(order, item)"
+                >
+                  退菜
+                </el-button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -116,13 +176,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { getWaiterOrders, updateWaiterOrderStatus } from '../api'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { getWaiterOrders, updateWaiterOrderStatus, updateDishStatus } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRealtimeOrders } from '../composables/useRealtimeOrders'
 
 const loading = ref(false)
 const orders = ref([])
 const currentStatus = ref('ALL')
+
+const { isConnected, isRushed, subscribe, connect } = useRealtimeOrders()
+let unsubscribe = null
 
 const pendingCount = computed(() => orders.value.filter((o) => o.status === 'PENDING').length)
 const confirmedCount = computed(() => orders.value.filter((o) => o.status === 'CONFIRMED').length)
@@ -178,6 +242,70 @@ const handleCancelOrder = async (orderId) => {
   }
 }
 
+const getDishStatusType = (status) => {
+  switch (status) {
+    case 'COOKING':
+      return 'primary'
+    case 'READY':
+      return 'warning'
+    case 'SERVED':
+      return 'success'
+    case 'RETURNED':
+      return 'danger'
+    case 'PENDING':
+    default:
+      return 'info'
+  }
+}
+
+const getDishStatusText = (status) => {
+  switch (status) {
+    case 'COOKING':
+      return '制作中'
+    case 'READY':
+      return '待上菜'
+    case 'SERVED':
+      return '已上桌'
+    case 'RETURNED':
+      return '已退菜'
+    case 'PENDING':
+    default:
+      return '待制作'
+  }
+}
+
+const handleUpdateDish = async (orderId, dishId, status) => {
+  try {
+    await updateDishStatus(orderId, dishId, status)
+    ElMessage.success('菜品状态已更新')
+    fetchOrders()
+  } catch (err) {
+    ElMessage.error(err.message || '更新菜品状态失败')
+  }
+}
+
+const handleReturnDish = async (order, item) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要为【${order.tableNumber || '#' + order.tableId} 桌】退点菜品【${item.name} × ${item.quantity}】吗？退菜后将释放库存。`,
+      '退菜二次确认',
+      {
+        confirmButtonText: '确定退菜',
+        cancelButtonText: '暂不退菜',
+        type: 'warning',
+        confirmButtonClass: 'el-button--danger'
+      }
+    )
+    await updateDishStatus(order.id, item.dishId, 'RETURNED')
+    ElMessage.success(`菜品【${item.name}】已成功退菜`)
+    fetchOrders()
+  } catch (err) {
+    if (err !== 'cancel') {
+      ElMessage.error(err.message || '退菜操作失败')
+    }
+  }
+}
+
 const getStatusType = (status) => {
   switch (status) {
     case 'PENDING':
@@ -224,6 +352,22 @@ const formatTime = (timeStr) => {
 
 onMounted(() => {
   fetchOrders()
+  connect()
+  unsubscribe = subscribe((_event, eventType) => {
+    if (
+      ['CUSTOMER_ORDER', 'DISH_RUSH', 'DISH_STATUS_CHANGED', 'ORDER_STATUS_UPDATE'].includes(
+        eventType
+      )
+    ) {
+      fetchOrders()
+    }
+  })
+})
+
+onUnmounted(() => {
+  if (unsubscribe) {
+    unsubscribe()
+  }
 })
 </script>
 
@@ -248,12 +392,20 @@ onMounted(() => {
   margin-top: 4px;
   display: block;
 }
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ws-status {
+  font-size: 12px;
+}
 .status-filters {
   margin-bottom: 20px;
 }
 .orders-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
   gap: 20px;
 }
 .order-card {
@@ -263,48 +415,98 @@ onMounted(() => {
 .order-card.card-pending {
   border-left: 4px solid #e6a23c;
 }
+.order-card.card-rushed {
+  border: 2px solid #f56c6c;
+  box-shadow: 0 0 12px rgba(245, 108, 108, 0.35);
+  animation: pulse-border 2s infinite;
+}
+@keyframes pulse-border {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.4);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(245, 108, 108, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 108, 108, 0);
+  }
+}
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
+.table-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .table-badge {
   font-size: 18px;
   font-weight: bold;
   color: #303133;
-  margin-right: 12px;
+}
+.rush-badge {
+  animation: blink-rush 1.2s infinite;
+}
+@keyframes blink-rush {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
 }
 .order-time {
   font-size: 13px;
   color: #909399;
 }
 .items-container {
-  padding: 10px 0;
-  max-height: 240px;
+  padding: 8px 0;
+  max-height: 280px;
   overflow-y: auto;
 }
 .item-row {
   display: flex;
   justify-content: space-between;
-  padding: 8px 0;
+  align-items: center;
+  padding: 10px 0;
   border-bottom: 1px dashed #ebeef5;
   font-size: 14px;
 }
 .item-row:last-child {
   border-bottom: none;
 }
+.item-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
 .item-name {
   color: #303133;
   font-weight: 500;
 }
-.item-meta {
-  display: flex;
-  gap: 12px;
-  color: #606266;
-}
 .item-qty {
   font-weight: bold;
   color: #e6a23c;
+}
+.item-subtotal {
+  font-size: 12px;
+  color: #909399;
+}
+.item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dish-tag {
+  font-size: 11px;
+}
+.dish-ops {
+  display: flex;
+  align-items: center;
 }
 .card-footer {
   margin-top: 14px;

@@ -35,7 +35,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -161,8 +163,16 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         event.setSessionId(session.getId());
         event.setOpenid(effectiveOpenid);
         event.setRecordId(recordId);
+        if (items != null) {
+            items.forEach(it -> {
+                if (it.getDishStatus() == null || it.getDishStatus().trim().isEmpty()) {
+                    it.setDishStatus("PENDING");
+                }
+            });
+        }
         event.setItems(items);
         event.setStatus("PENDING");
+        event.setStockDeducted(true);
         if (items != null) {
             int qty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
             BigDecimal total = items.stream()
@@ -382,13 +392,16 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
         // 4. 业务联动：CONFIRMED 阶段（扣减库存、原子回填 waiterId 到 record 与 feedback）
         if ("CONFIRMED".equals(upperStatus)) {
-            // 扣减库存
-            if (payload != null && payload.getItems() != null && dishService != null) {
-                for (CustomerOrderItemDTO item : payload.getItems()) {
-                    if (item.getDishId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
-                        dishService.deductStock(item.getDishId(), item.getQuantity());
+            // 扣减库存（若下单阶段已扣减则不重复扣减）
+            if (payload != null && !Boolean.TRUE.equals(payload.getStockDeducted())) {
+                if (payload.getItems() != null && dishService != null) {
+                    for (CustomerOrderItemDTO item : payload.getItems()) {
+                        if (item.getDishId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
+                            dishService.deductStock(item.getDishId(), item.getQuantity());
+                        }
                     }
                 }
+                payload.setStockDeducted(true);
             }
 
             Long recordId = payload != null ? payload.getRecordId() : null;
@@ -445,10 +458,9 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             }
         }
 
-        // 5. 业务联动：CANCELLED 阶段（若前序已 CONFIRMED 则回补库存，并将 feedback 标记为 CANCELLED）
+        // 5. 业务联动：CANCELLED 阶段（若前序已扣库存或处于 CONFIRMED 则回补库存，并将 feedback 标记为 CANCELLED）
         if ("CANCELLED".equals(upperStatus)) {
-            if ("CONFIRMED".equals(currentStatus)) {
-                // 只有已确认制作的订单取消才需要回补库存（PENDING 订单此前未扣库存）
+            if ("CONFIRMED".equals(currentStatus) || (payload != null && Boolean.TRUE.equals(payload.getStockDeducted()))) {
                 if (payload != null && payload.getItems() != null && dishService != null) {
                     for (CustomerOrderItemDTO item : payload.getItems()) {
                         if (item.getDishId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
@@ -527,6 +539,11 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
             List<CustomerOrderItemDTO> items = payload.getItems();
             if (items != null) {
+                items.forEach(it -> {
+                    if (it.getDishStatus() == null || it.getDishStatus().trim().isEmpty()) {
+                        it.setDishStatus("PENDING");
+                    }
+                });
                 dto.setItemCount(items.size());
                 int totalQty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
                 BigDecimal totalAmount = items.stream()
@@ -609,5 +626,240 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         } catch (Exception e) {
             throw new BusinessException("服务员通知事件序列化失败");
         }
+    }
+
+    @Override
+    @Transactional
+    public WaiterOrderDTO updateDishStatus(Long orderId, Long dishId, String status, Long waiterId) {
+        if (orderId == null) {
+            throw new BusinessException("订单ID不能为空");
+        }
+        if (dishId == null) {
+            throw new BusinessException("菜品ID不能为空");
+        }
+        if (status == null || status.trim().isEmpty()) {
+            throw new BusinessException("菜品目标状态不能为空");
+        }
+        String targetStatus = status.trim().toUpperCase();
+        if (!List.of("PENDING", "COOKING", "READY", "SERVED", "RETURNED").contains(targetStatus)) {
+            throw new BusinessException("非法菜品状态: " + targetStatus);
+        }
+
+        synchronized (("order_dish_lock_" + orderId).intern()) {
+            WaiterNotificationEvent event = notificationEventMapper.selectById(orderId);
+            if (event == null) {
+                throw new BusinessException("点单记录不存在: " + orderId);
+            }
+            WaiterRecommendationEventDTO payload;
+            try {
+                payload = objectMapper.readValue(event.getPayloadJson(), WaiterRecommendationEventDTO.class);
+            } catch (Exception e) {
+                throw new BusinessException("订单明细解析失败: " + e.getMessage());
+            }
+
+            List<CustomerOrderItemDTO> items = payload.getItems();
+            if (items == null || items.isEmpty()) {
+                throw new BusinessException("订单菜品明细为空");
+            }
+
+            CustomerOrderItemDTO targetItem = null;
+            for (CustomerOrderItemDTO it : items) {
+                if (it.getDishId() != null && it.getDishId().equals(dishId)) {
+                    targetItem = it;
+                    break;
+                }
+            }
+
+            if (targetItem == null) {
+                throw new BusinessException("订单中未找到菜品ID为 " + dishId + " 的菜品");
+            }
+
+            String previousStatus = targetItem.getDishStatus();
+            if (previousStatus == null || previousStatus.trim().isEmpty()) {
+                previousStatus = "PENDING";
+            }
+            previousStatus = previousStatus.toUpperCase();
+
+            if ("RETURNED".equals(previousStatus)) {
+                throw new BusinessException("菜品【" + targetItem.getName() + "】已退菜，不可修改状态");
+            }
+
+            if ("CANCELLED".equalsIgnoreCase(event.getStatus()) && !"RETURNED".equals(targetStatus)) {
+                throw new BusinessException("订单已取消，无法修改菜品状态");
+            }
+            if ("COMPLETED".equalsIgnoreCase(event.getStatus())) {
+                throw new BusinessException("订单已结账完成，无法修改菜品状态");
+            }
+
+            // 更新单品状态
+            targetItem.setDishStatus(targetStatus);
+
+            // 如果变为 RETURNED，执行退菜回补库存
+            if ("RETURNED".equals(targetStatus)) {
+                int returnQty = targetItem.getQuantity() != null ? targetItem.getQuantity() : 1;
+                if (dishService != null) {
+                    dishService.restoreStock(dishId, returnQty);
+                    log.info("单品退菜成功，回补菜品 {} (id={}) 库存 {} 份", targetItem.getName(), dishId, returnQty);
+                }
+                // 同步反馈表状态
+                if (payload.getRecordId() != null && recommendationFeedbackMapper != null) {
+                    try {
+                        LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                        fbWrapper.eq(RecommendationFeedback::getRecordId, payload.getRecordId());
+                        fbWrapper.eq(RecommendationFeedback::getAdoptedDishId, dishId);
+                        fbWrapper.set(RecommendationFeedback::getStatus, "CANCELLED");
+                        recommendationFeedbackMapper.update(null, fbWrapper);
+                    } catch (Exception ignored) {}
+                }
+            }
+
+            boolean orderStatusChanged = false;
+
+            // 检查是否所有未退菜品均已上桌 (SERVED)
+            List<CustomerOrderItemDTO> activeItems = items.stream()
+                    .filter(i -> !"RETURNED".equalsIgnoreCase(i.getDishStatus()))
+                    .toList();
+
+            if (!activeItems.isEmpty() && activeItems.stream().allMatch(i -> "SERVED".equalsIgnoreCase(i.getDishStatus()))) {
+                // 所有非退菜品均已上桌 -> 订单自动流转为 SERVED
+                if (!"SERVED".equalsIgnoreCase(event.getStatus()) && !"COMPLETED".equalsIgnoreCase(event.getStatus())) {
+                    event.setStatus("SERVED");
+                    payload.setStatus("SERVED");
+                    orderStatusChanged = true;
+                    if (waiterId != null) {
+                        event.setWaiterId(waiterId);
+                    }
+                    if (payload.getRecordId() != null && recommendationFeedbackMapper != null) {
+                        LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                        fbWrapper.eq(RecommendationFeedback::getRecordId, payload.getRecordId());
+                        fbWrapper.set(RecommendationFeedback::getStatus, "SERVED");
+                        if (waiterId != null) {
+                            fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
+                        }
+                        recommendationFeedbackMapper.update(null, fbWrapper);
+                    }
+                }
+            } else if (activeItems.isEmpty()) {
+                // 所有菜品均已退菜 -> 订单流转为 CANCELLED
+                if (!"CANCELLED".equalsIgnoreCase(event.getStatus())) {
+                    event.setStatus("CANCELLED");
+                    payload.setStatus("CANCELLED");
+                    orderStatusChanged = true;
+                }
+            } else if ("PENDING".equalsIgnoreCase(event.getStatus()) && ("COOKING".equalsIgnoreCase(targetStatus) || "READY".equalsIgnoreCase(targetStatus))) {
+                // 订单仍处于待备菜，有菜品开始制作或出餐 -> 订单自动流转为 CONFIRMED (制作中)
+                event.setStatus("CONFIRMED");
+                payload.setStatus("CONFIRMED");
+                orderStatusChanged = true;
+                if (waiterId != null) {
+                    event.setWaiterId(waiterId);
+                }
+                if (payload.getRecordId() != null && recommendationFeedbackMapper != null) {
+                    LambdaUpdateWrapper<RecommendationFeedback> fbWrapper = new LambdaUpdateWrapper<>();
+                    fbWrapper.eq(RecommendationFeedback::getRecordId, payload.getRecordId());
+                    fbWrapper.set(RecommendationFeedback::getStatus, "CONFIRMED");
+                    if (waiterId != null) {
+                        fbWrapper.set(RecommendationFeedback::getWaiterId, waiterId);
+                    }
+                    recommendationFeedbackMapper.update(null, fbWrapper);
+                }
+            }
+
+            // 保存更新
+            try {
+                event.setPayloadJson(objectMapper.writeValueAsString(payload));
+                notificationEventMapper.updateById(event);
+            } catch (Exception e) {
+                throw new BusinessException("更新订单菜品明细失败: " + e.getMessage());
+            }
+
+            // 广播 DISH_STATUS_CHANGED 事件
+            try {
+                Map<String, Object> broadcastMap = new HashMap<>();
+                broadcastMap.put("type", "DISH_STATUS_CHANGED");
+                broadcastMap.put("eventType", "DISH_STATUS_CHANGED");
+                broadcastMap.put("orderId", orderId);
+                broadcastMap.put("tableNumber", payload.getTableNumber());
+                broadcastMap.put("tableId", payload.getTableId());
+                broadcastMap.put("dishId", dishId);
+                broadcastMap.put("dishName", targetItem.getName());
+                broadcastMap.put("previousStatus", previousStatus);
+                broadcastMap.put("newStatus", targetStatus);
+                broadcastMap.put("orderStatus", event.getStatus());
+                broadcastMap.put("timestamp", LocalDateTime.now().toString());
+                messagingTemplate.convertAndSend("/topic/store/" + event.getStoreId() + "/waiters", broadcastMap);
+            } catch (Exception e) {
+                log.warn("Failed to broadcast DISH_STATUS_CHANGED: {}", e.getMessage());
+            }
+
+            // 如果订单状态自动发生了流转，同步广播 ORDER_STATUS_UPDATE
+            if (orderStatusChanged) {
+                try {
+                    WaiterRecommendationEventDTO updateNotice = new WaiterRecommendationEventDTO();
+                    updateNotice.setType("ORDER_STATUS_UPDATE");
+                    updateNotice.setOrderId(orderId);
+                    updateNotice.setStoreId(event.getStoreId());
+                    updateNotice.setStatus(event.getStatus());
+                    updateNotice.setTableNumber(payload.getTableNumber());
+                    updateNotice.setTableId(payload.getTableId());
+                    if (waiterId != null) {
+                        updateNotice.setWaiterId(waiterId);
+                    }
+                    messagingTemplate.convertAndSend("/topic/store/" + event.getStoreId() + "/waiters", updateNotice);
+                } catch (Exception e) {
+                    log.warn("Failed to broadcast ORDER_STATUS_UPDATE on dish status change: {}", e.getMessage());
+                }
+            }
+
+            return toOrderDTO(event);
+        }
+    }
+
+    @Override
+    @Transactional
+    public WaiterOrderDTO updateDishStatusByTableAndDish(Long storeId, String tableNumber, String dishName, String status, Long waiterId) {
+        if (tableNumber == null || tableNumber.trim().isEmpty()) {
+            throw new BusinessException("桌号不能为空");
+        }
+        if (dishName == null || dishName.trim().isEmpty()) {
+            throw new BusinessException("菜品名称不能为空");
+        }
+        Long targetStoreId = storeId != null ? storeId : 1L;
+        String cleanTable = tableNumber.trim();
+        String cleanDish = dishName.trim();
+
+        // 查找该桌活动订单 (PENDING, CONFIRMED, SERVED)
+        List<WaiterNotificationEvent> activeOrders = notificationEventMapper.selectList(
+                new LambdaQueryWrapper<WaiterNotificationEvent>()
+                        .eq(WaiterNotificationEvent::getStoreId, targetStoreId)
+                        .eq(WaiterNotificationEvent::getEventType, TYPE_CUSTOMER_ORDER)
+                        .in(WaiterNotificationEvent::getStatus, List.of("PENDING", "CONFIRMED", "SERVED"))
+                        .orderByDesc(WaiterNotificationEvent::getId)
+                        .last("LIMIT 50"));
+
+        for (WaiterNotificationEvent ev : activeOrders) {
+            if (ev.getPayloadJson() == null) continue;
+            try {
+                WaiterRecommendationEventDTO p = objectMapper.readValue(ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                // 检查桌号是否匹配
+                boolean tableMatch = false;
+                if (p.getTableNumber() != null && (p.getTableNumber().equalsIgnoreCase(cleanTable)
+                        || p.getTableNumber().replaceAll("[号桌]", "").equalsIgnoreCase(cleanTable.replaceAll("[号桌]", "")))) {
+                    tableMatch = true;
+                }
+                if (!tableMatch) continue;
+
+                if (p.getItems() != null) {
+                    for (CustomerOrderItemDTO item : p.getItems()) {
+                        if (item.getName() != null && (item.getName().equalsIgnoreCase(cleanDish)
+                                || item.getName().contains(cleanDish) || cleanDish.contains(item.getName()))) {
+                            return updateDishStatus(ev.getId(), item.getDishId(), status, waiterId);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        throw new BusinessException("未找到桌台【" + tableNumber + "】包含菜品【" + dishName + "】的未完成订单");
     }
 }

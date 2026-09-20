@@ -89,6 +89,20 @@ const routes = [
       }
     ]
   },
+  // 后厨 KDS 看板路由 (Feature 11)
+  {
+    path: '/kitchen',
+    component: () => import('../layouts/MainLayout.vue'),
+    meta: { role: ['WAITER', 'OWNER'] },
+    children: [
+      {
+        path: '',
+        name: 'kitchen-kds',
+        component: () => import('../views/KitchenKdsView.vue'),
+        meta: { title: '后厨 KDS 看板', role: ['WAITER', 'OWNER'] }
+      }
+    ]
+  },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',

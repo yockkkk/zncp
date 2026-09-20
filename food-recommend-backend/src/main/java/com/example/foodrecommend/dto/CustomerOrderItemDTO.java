@@ -17,6 +17,11 @@ public class CustomerOrderItemDTO {
     private BigDecimal price;
     private Integer quantity;
     private String imageUrl;
+    private String specification;
+    /**
+     * 菜品单项流转状态: PENDING (待备菜) / COOKING (制作中) / READY (出餐完成/待传菜) / SERVED (已上桌) / RETURNED (已退菜)
+     */
+    private String dishStatus = "PENDING";
 
     public String getDishName() {
         return dishName != null ? dishName : name;
@@ -39,5 +44,8 @@ public class CustomerOrderItemDTO {
             this.dishName = name;
         }
     }
-}
 
+    public String getDishStatus() {
+        return dishStatus != null && !dishStatus.trim().isEmpty() ? dishStatus : "PENDING";
+    }
+}

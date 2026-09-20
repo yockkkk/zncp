@@ -133,4 +133,55 @@ class WaiterCommandParserTest {
         WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "帮我修改菜品价格");
         assertEquals("OUT_OF_SCOPE_FALLBACK", cmd.getIntent());
     }
+
+    @Test
+    @DisplayName("Feature 10: 解析3号桌的小炒肉已上桌 -> DISH_STATUS_UPDATE SERVED")
+    void testParseDishStatusServed() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "3号桌的小炒肉已上桌");
+        assertEquals("DISH_STATUS_UPDATE", cmd.getIntent());
+        assertEquals("A03", cmd.getTableNumber());
+        assertEquals(3L, cmd.getTableId());
+        assertEquals("小炒肉", cmd.getDishName());
+        assertEquals("SERVED", cmd.getTargetDishStatus());
+    }
+
+    @Test
+    @DisplayName("Feature 10: 解析A01的剁椒鱼头已出餐 -> DISH_STATUS_UPDATE READY")
+    void testParseDishStatusReady() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "A01的剁椒鱼头已出餐");
+        assertEquals("DISH_STATUS_UPDATE", cmd.getIntent());
+        assertEquals("A01", cmd.getTableNumber());
+        assertEquals("剁椒鱼头", cmd.getDishName());
+        assertEquals("READY", cmd.getTargetDishStatus());
+    }
+
+    @Test
+    @DisplayName("Feature 10: 解析2号桌牛肉制作中 -> DISH_STATUS_UPDATE COOKING")
+    void testParseDishStatusCooking() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "2号桌牛肉制作中");
+        assertEquals("DISH_STATUS_UPDATE", cmd.getIntent());
+        assertEquals("A02", cmd.getTableNumber());
+        assertEquals(2L, cmd.getTableId());
+        assertEquals("牛肉", cmd.getDishName());
+        assertEquals("COOKING", cmd.getTargetDishStatus());
+    }
+
+    @Test
+    @DisplayName("Feature 10: 解析5号桌退菜红烧肉 -> DISH_STATUS_UPDATE RETURNED")
+    void testParseDishStatusReturned() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "5号桌退菜红烧肉");
+        assertEquals("DISH_STATUS_UPDATE", cmd.getIntent());
+        assertEquals("A05", cmd.getTableNumber());
+        assertEquals(5L, cmd.getTableId());
+        assertEquals("红烧肉", cmd.getDishName());
+        assertEquals("RETURNED", cmd.getTargetDishStatus());
+    }
+
+    @Test
+    @DisplayName("Feature 10: 解析模糊退菜未提供菜品 -> CLARIFICATION_NEEDED")
+    void testParseDishStatusClarificationNeeded() {
+        WaiterCommandParser.ParsedCommand cmd = parser.parse(1L, "退菜");
+        assertEquals("CLARIFICATION_NEEDED", cmd.getIntent());
+        assertTrue(cmd.getClarifyPrompt().contains("未能识别退菜的桌号与菜品"));
+    }
 }
