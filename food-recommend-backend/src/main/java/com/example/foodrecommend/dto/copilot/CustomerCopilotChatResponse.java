@@ -38,4 +38,7 @@ public class CustomerCopilotChatResponse implements Serializable {
 
     /** 具身服务卡片（当呼叫服务员、倒水、纸巾、餐具、打包等产生店内服务协助时填充） */
     private ServiceCardDTO serviceCard;
+
+    /** 智能推荐卡片（健康饮食关怀、招牌组合搭配推荐） */
+    private RecommendationCardDTO recommendationCard;
 }

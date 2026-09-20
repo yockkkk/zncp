@@ -1766,6 +1766,9 @@ Page({
       if (res && res.serviceCard) {
         assistantMsg.serviceCard = res.serviceCard
       }
+      if (res && res.recommendationCard) {
+        assistantMsg.recommendationCard = res.recommendationCard
+      }
       if (res && res.clarificationOptions && res.clarificationOptions.length > 0) {
         assistantMsg.clarificationOptions = res.clarificationOptions
       }
@@ -1878,6 +1881,26 @@ Page({
     setTimeout(() => {
       this.setData({ highlightDishId: null })
     }, 3500)
+  },
+
+  onAddRecommendedDish(e) {
+    if (!this._isTableAndPartyConfirmed()) {
+      this.showTableAndPartyModal()
+      wx.showToast({ title: '请先选桌并确认就餐人数', icon: 'none' })
+      return
+    }
+    const ds = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    if (!ds.dishId) return
+    const dish = {
+      id: Number(ds.dishId),
+      name: ds.name || '推荐菜品',
+      price: Number(ds.price || 0),
+      imageUrl: ds.imageUrl || '',
+      stock: 99
+    }
+    this.updateCartItem(dish, 1)
+    this.highlightAndScrollToDish(dish.id)
+    wx.showToast({ title: '已加购: ' + dish.name, icon: 'success' })
   },
 
   onSelectClarificationOption(e) {

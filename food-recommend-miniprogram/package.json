@@ -1,9 +1,9 @@
 {
   "name": "food-recommend-miniprogram",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "main": "app.js",
   "scripts": {
-    "test": "node utils/waiterSocket.test.cjs && node utils/customerIdentity.test.cjs && node pages/dining/dining.test.cjs && node pages/dining/dining_action_trace.test.cjs && node pages/dining/service_card_lifecycle_adversarial.test.cjs && node pages/dining/dining_m1_features.test.cjs && node pages/dining/dining_m1_stress_challenger.test.cjs && node pages/index/index.test.cjs && node pages/order-history/order_history.test.cjs && node pages/order-history/order_history_adversarial.test.cjs && node pages/review/review.test.cjs && node pages/review/review.adversarial.test.cjs",
+    "test": "node utils/waiterSocket.test.cjs && node utils/customerIdentity.test.cjs && node pages/dining/dining.test.cjs && node pages/dining/dining_action_trace.test.cjs && node pages/dining/dining_health_advisory.test.cjs && node pages/dining/service_card_lifecycle_adversarial.test.cjs && node pages/dining/dining_m1_features.test.cjs && node pages/dining/dining_m1_stress_challenger.test.cjs && node pages/index/index.test.cjs && node pages/order-history/order_history.test.cjs && node pages/order-history/order_history_adversarial.test.cjs && node pages/review/review.test.cjs && node pages/review/review.adversarial.test.cjs",
     "lint": "eslint . --max-warnings 0",
     "preview": "node preview.cjs",
     "upload": "node upload.cjs"

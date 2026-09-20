@@ -32,5 +32,8 @@ public enum CustomerCopilotIntent {
     OUT_OF_SCOPE_FALLBACK,
 
     /** 已下单拦截防卫（顾客意图减少已提交后厨的菜品，转为退菜申请） */
-    SUBMITTED_ORDER_GUARD
+    SUBMITTED_ORDER_GUARD,
+
+    /** 健康禁忌与特殊体质就餐咨询（肚子不舒服、肠胃炎、阑尾炎、胃痛、痛风、感冒、孕妇、清淡等） */
+    HEALTH_DIETARY_ADVISORY
 }

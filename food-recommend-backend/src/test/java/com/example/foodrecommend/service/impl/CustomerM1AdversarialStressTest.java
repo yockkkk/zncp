@@ -116,6 +116,7 @@ public class CustomerM1AdversarialStressTest {
         session.setId("sess_spec_success");
         session.setStoreId(1L);
         session.setTableId(10L);
+        session.setPartySize(2);
         session.setStatus("ACTIVE");
 
         when(diningSessionMapper.selectById("sess_spec_success")).thenReturn(session);
@@ -123,6 +124,7 @@ public class CustomerM1AdversarialStressTest {
 
         StoreTable table = new StoreTable();
         table.setId(10L);
+        table.setStoreId(1L);
         table.setTableNumber("T10");
         table.setStatus(1);
         when(storeTableMapper.selectById(10L)).thenReturn(table);
@@ -170,10 +172,18 @@ public class CustomerM1AdversarialStressTest {
         session.setId("sess_spec_overrun");
         session.setStoreId(1L);
         session.setTableId(10L);
+        session.setPartySize(2);
         session.setStatus("ACTIVE");
 
         when(diningSessionMapper.selectById("sess_spec_overrun")).thenReturn(session);
         when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
+
+        StoreTable table = new StoreTable();
+        table.setId(10L);
+        table.setStoreId(1L);
+        table.setTableNumber("T10");
+        table.setStatus(1);
+        when(storeTableMapper.selectById(10L)).thenReturn(table);
 
         Dish dish101 = new Dish();
         dish101.setId(101L);

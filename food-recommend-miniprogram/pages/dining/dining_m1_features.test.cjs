@@ -244,6 +244,7 @@ test('[M1-F4] Dish Highlight & Category Auto-Scroll: switches category and sets 
 test('[M1-F4] adoptAiDish triggers highlightAndScrollToDish', () => {
   let highlightedId = null
   const page = createPageInstance(loadDiningPage({}), {
+    isTableAndPartyConfirmed: true,
     categories: [
       { id: 1, category: '热炒', dishes: [{ id: 301, name: '宫保鸡丁' }] }
     ],

@@ -709,6 +709,46 @@
               </view>
             </view>
 
+            <!-- 智能推荐与健康饮食卡片 (Recommendation Card with 1-click Add to Cart) -->
+            <view class="copilot-recommendation-card" wx:if="{{item.recommendationCard}}">
+              <view class="rec-card-header">
+                <text class="rec-card-badge">{{item.recommendationCard.type === 'HEALTH_ADVISORY' ? '健康专选' : '主厨精选'}}</text>
+                <text class="rec-card-title">{{item.recommendationCard.title}}</text>
+              </view>
+              <view class="rec-card-tips">
+                <view class="rec-tip-row health" wx:if="{{item.recommendationCard.healthTip}}">
+                  <text class="tip-icon">💡</text>
+                  <text class="tip-text">{{item.recommendationCard.healthTip}}</text>
+                </view>
+                <view class="rec-tip-row avoid" wx:if="{{item.recommendationCard.avoidTip}}">
+                  <text class="tip-icon">🚫</text>
+                  <text class="tip-text">{{item.recommendationCard.avoidTip}}</text>
+                </view>
+              </view>
+              <view class="rec-dishes-list" wx:if="{{item.recommendationCard.items && item.recommendationCard.items.length > 0}}">
+                <view class="rec-dish-item" wx:for="{{item.recommendationCard.items}}" wx:for-item="dItem" wx:key="dishId">
+                  <view class="rec-dish-info">
+                    <view class="rec-dish-name-row">
+                      <text class="rec-dish-name">{{dItem.name}}</text>
+                      <text class="rec-dish-tag" wx:if="{{dItem.tag}}">{{dItem.tag}}</text>
+                    </view>
+                    <text class="rec-dish-reason" wx:if="{{dItem.reason}}">{{dItem.reason}}</text>
+                    <text class="rec-dish-price">¥{{dItem.price}}</text>
+                  </view>
+                  <button
+                    class="rec-dish-add-btn"
+                    bindtap="onAddRecommendedDish"
+                    data-dish-id="{{dItem.dishId}}"
+                    data-name="{{dItem.name}}"
+                    data-price="{{dItem.price}}"
+                    data-image-url="{{dItem.imageUrl}}"
+                  >
+                    + 加购
+                  </button>
+                </view>
+              </view>
+            </view>
+
             <!-- 结构化卡片（方块徽章 + 标题 + 详细元数据，参考微信图样） -->
             <view class="copilot-structured-card" wx:if="{{item.structuredCard}}">
               <view class="structured-card-badge">{{item.structuredCard.badge || '菜品'}}</view>

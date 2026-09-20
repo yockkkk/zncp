@@ -61,6 +61,12 @@ public class AgentB1CustomerCopilotEngine {
             return serviceResponse;
         }
 
+        // 2.6 检查健康与特殊体质/身体不适咨询 (HEALTH_DIETARY_ADVISORY)
+        CustomerCopilotChatResponse healthResponse = checkHealthDietaryAdvisory(userMsg, availableDishes);
+        if (healthResponse != null) {
+            return healthResponse;
+        }
+
         // 3. 尝试使用 LLM 进行意图与槽位抽取（降级保护）
         CustomerCopilotChatResponse llmResponse = tryLlmAnalyze(request, availableDishes, activeOrders);
         if (llmResponse != null) {
@@ -402,6 +408,15 @@ public class AgentB1CustomerCopilotEngine {
             return ambiguityCheck;
         }
 
+        // 9.5 泛就餐咨询与主厨营养搭配推荐 ("怎么吃", "今天吃什么", "吃点啥好", "吃什么", "有什么好吃的")
+        boolean isGeneralDiningInquiry = msg.contains("怎么吃") || msg.contains("吃什么") || msg.contains("今天吃啥")
+                || msg.contains("吃点啥") || msg.contains("不知道吃什么") || msg.contains("吃啥") || msg.contains("怎么点")
+                || msg.contains("有什么好吃的") || msg.contains("吃点什么") || msg.contains("怎么配") || msg.contains("搭配")
+                || msg.equals("吃") || msg.equals("吃饭");
+        if (isGeneralDiningInquiry) {
+            return handleGeneralDiningConsultation(msg, availableDishes);
+        }
+
         // 10. 匹配菜品进行购物车变动 (CART_MUTATION)
         boolean isReduction = msg.contains("减") || msg.contains("少") || msg.contains("不要") || msg.contains("退") || msg.contains("撤") || msg.contains("取消") || msg.contains("-");
         boolean isAddition = (msg.contains("加") || msg.contains("添") || msg.contains("来") || msg.contains("要") || msg.contains("点") || msg.contains("吃") || msg.contains("+"))
@@ -552,17 +567,34 @@ public class AgentB1CustomerCopilotEngine {
 
             List<Dish> filtered = filterDishesByQuery(msg, availableDishes);
             List<String> recs = new ArrayList<>();
+            List<RecommendationCardDTO.Item> cardItems = new ArrayList<>();
             for (Dish d : filtered) {
                 if (recs.size() < 3) {
                     recs.add(d.getName() + " (¥" + d.getPrice() + ")");
+                    cardItems.add(RecommendationCardDTO.Item.builder()
+                            .dishId(d.getId())
+                            .name(d.getName())
+                            .price(d.getPrice() != null ? d.getPrice() : BigDecimal.ZERO)
+                            .imageUrl(d.getImageUrl() != null ? d.getImageUrl() : "")
+                            .tag(d.getTaste() != null ? d.getTaste() : (d.getCategory() != null ? d.getCategory() : "精选"))
+                            .reason(d.getDescription() != null && !d.getDescription().isEmpty() ? d.getDescription() : "主厨精选风味")
+                            .build());
                 }
             }
             String topRec = !filtered.isEmpty() ? filtered.get(0).getName() : "招牌菜";
             String dimensionDesc = describeRecommendationDimension(msg);
 
+            RecommendationCardDTO recCard = RecommendationCardDTO.builder()
+                    .type("RECOMMENDATION")
+                    .title("🌟 " + dimensionDesc.replace("【", "").replace("】", "") + "推荐")
+                    .healthTip("为您精选本店好评菜品，点击卡片即可直接加入购物车。")
+                    .items(cardItems)
+                    .build();
+
             return CustomerCopilotChatResponse.builder()
                     .reply("为您精选" + dimensionDesc + "推荐：" + String.join("、", recs) + "。您可以直接告诉我“来一份" + topRec + "”加入购物车哦~")
                     .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
+                    .recommendationCard(recCard)
                     .suggestionChips(filtered.stream().limit(3).map(d -> "来一份" + d.getName()).toList())
                     .build();
         }
@@ -571,7 +603,7 @@ public class AgentB1CustomerCopilotEngine {
         return CustomerCopilotChatResponse.builder()
                 .reply("您好！我是您的就餐管家。您可以直接吩咐我选菜配餐、加减购物车份数、呼叫服务员或查看订单出餐进度。请问有什么可以帮您？")
                 .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
-                .suggestionChips(List.of("推荐招牌菜", "减1份五花肉", "查看购物车", "呼叫服务员"))
+                .suggestionChips(List.of("我肚子不舒服怎么吃", "推荐招牌菜", "今天吃什么", "呼叫服务员"))
                 .build();
     }
 
@@ -963,7 +995,7 @@ public class AgentB1CustomerCopilotEngine {
             body.put("model", config.getModel());
             body.put("messages", List.of(
                     Map.of("role", "system", "content", "You are an intelligent restaurant customer copilot. Extract user intent into JSON: " +
-                            "{\"intent\":\"CART_MUTATION|CART_QUERY|RECOMMENDATION_QUERY|DISH_INQUIRY|ORDER_STATUS_QUERY|CHECKOUT_QUERY|SERVICE_ASSISTANCE|REVIEW_FEEDBACK|CLARIFICATION_NEEDED|OUT_OF_SCOPE_FALLBACK\"," +
+                            "{\"intent\":\"CART_MUTATION|CART_QUERY|RECOMMENDATION_QUERY|DISH_INQUIRY|ORDER_STATUS_QUERY|CHECKOUT_QUERY|SERVICE_ASSISTANCE|REVIEW_FEEDBACK|CLARIFICATION_NEEDED|OUT_OF_SCOPE_FALLBACK|HEALTH_DIETARY_ADVISORY\"," +
                             "\"reply\":\"chinese reply\",\"candidateDish\":\"dish name\",\"delta\":0,\"missingSlot\":\"TEMPERATURE|SPICE_LEVEL|DISH_CHOICE\"}"),
                     Map.of("role", "user", "content", request.getMessage())
             ));
@@ -995,6 +1027,13 @@ public class AgentB1CustomerCopilotEngine {
                                 log.info("[CustomerCopilot-LLM] Resolved intent={}, reply={}, candidateDish={}, delta={}",
                                         intent, reply, candidateDish, delta);
 
+                                if ("HEALTH_DIETARY_ADVISORY".equalsIgnoreCase(intent)) {
+                                    CustomerCopilotChatResponse healthResp = checkHealthDietaryAdvisory(request.getMessage(), dishes);
+                                    if (healthResp != null) {
+                                        return healthResp;
+                                    }
+                                }
+
                                 CustomerCopilotChatResponse actionResp = buildLlmActionResponse(
                                         intent, reply, candidateDish, delta, request, dishes, activeOrders);
                                 if (actionResp != null) {
@@ -1014,10 +1053,17 @@ public class AgentB1CustomerCopilotEngine {
                                     return null;
                                 }
 
+                                if ("RECOMMENDATION_QUERY".equalsIgnoreCase(intent)) {
+                                    CustomerCopilotChatResponse comboResp = handleGeneralDiningConsultation(request.getMessage(), dishes);
+                                    if (comboResp != null) {
+                                        return comboResp;
+                                    }
+                                }
+
                                 return CustomerCopilotChatResponse.builder()
                                         .intent(intent)
                                         .reply(reply)
-                                        .suggestionChips(List.of("推荐招牌菜", "减1份五花肉", "呼叫服务员"))
+                                        .suggestionChips(List.of("推荐招牌菜", "我肚子不舒服怎么吃", "呼叫服务员"))
                                         .build();
                             }
                         }
@@ -1266,6 +1312,416 @@ public class AgentB1CustomerCopilotEngine {
                 .actionTrace(actionTrace)
                 .serviceCard(serviceCard)
                 .suggestionChips(List.of("加水", "拿餐具", "要纸巾", "买单"))
+                .build();
+    }
+
+    /**
+     * 识别健康禁忌与特殊体质/身体不适就餐咨询 (HEALTH_DIETARY_ADVISORY)
+     * 覆盖：肚子不舒服、阑尾炎、肠胃炎、胃痛、腹泻、发烧、感冒、咽喉痛、上火、痛风、高血压、糖尿病、孕妇、不能吃辣等
+     */
+    private CustomerCopilotChatResponse checkHealthDietaryAdvisory(String msg, List<Dish> availableDishes) {
+        if (msg == null || msg.trim().isEmpty()) return null;
+
+        boolean isAppendicitis = msg.contains("阑尾") || msg.contains("盲肠") || msg.contains("右下腹");
+        boolean isGastro = (msg.contains("肚子") && (msg.contains("不舒服") || msg.contains("难受") || msg.contains("疼") || msg.contains("痛") || msg.contains("胀")))
+                || msg.contains("腹泻") || msg.contains("拉肚子") || msg.contains("拉稀") || msg.contains("肠胃")
+                || msg.contains("胃疼") || msg.contains("胃痛") || msg.contains("胃胀") || msg.contains("胃不舒服")
+                || msg.contains("胃难受") || msg.contains("胃炎") || msg.contains("胃溃疡") || msg.contains("消化不良")
+                || msg.contains("反酸") || msg.contains("积食") || msg.contains("嗳气")
+                || (msg.contains("不舒服") && (msg.contains("怎么吃") || msg.contains("吃什么") || msg.contains("推荐") || msg.contains("吃点啥")));
+        boolean isColdFever = msg.contains("感冒") || msg.contains("发烧") || msg.contains("发热") || msg.contains("咳嗽")
+                || msg.contains("咽喉") || msg.contains("喉咙") || msg.contains("嗓子") || msg.contains("上火")
+                || msg.contains("口腔溃疡") || msg.contains("牙疼") || msg.contains("牙痛");
+        boolean isGout = msg.contains("痛风") || msg.contains("尿酸");
+        boolean isHyper = msg.contains("高血压") || msg.contains("血压高") || msg.contains("糖尿病") || msg.contains("血糖高")
+                || msg.contains("控糖") || msg.contains("三高") || msg.contains("少盐");
+        boolean isPregnant = msg.contains("孕妇") || msg.contains("怀孕") || msg.contains("孕期") || msg.contains("哺乳") || msg.contains("坐月子");
+        boolean isNoSpicy = (msg.contains("不能吃辣") || msg.contains("吃不了辣") || msg.contains("一点辣") || msg.contains("不吃辣") || msg.contains("怕辣"))
+                && !msg.contains("加辣") && !msg.contains("多辣");
+
+        if (!isAppendicitis && !isGastro && !isColdFever && !isGout && !isHyper && !isPregnant && !isNoSpicy) {
+            return null;
+        }
+
+        // 1. 阑尾炎专项处理 (Appendicitis Guard & Care)
+        if (isAppendicitis) {
+            String reply = "【🩺 健康关怀与就医提示】\n" +
+                    "若您正处于急性阑尾炎发作期或伴有右下腹剧痛、发热、恶心等症状，请立即就医并遵医嘱禁食禁水，切勿强行进食加重肠道负担！\n" +
+                    "若处于慢性期或手术恢复阶段，饮食原则应严格遵循：极清淡、软烂易消化、少油少盐、少渣无粗纤维。\n" +
+                    "🚫 严格禁忌：坚决避开辛辣刺激（辣椒/花椒/大蒜）、高脂油腻（五花肉/油炸/红烧）、生冷生食及硬质干粮。\n" +
+                    "为您在当前菜单中优选温和清淡菜品：";
+
+            List<Dish> suitable = filterDishesForAppendicitis(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "🩺 阑尾炎恢复期·清淡温润专选",
+                    "急性发作期请立即就医禁食；恢复期宜清淡温热、软烂易消化、少油少渣。",
+                    "严禁辛辣刺激、高脂油腻、生冷冷饮及坚硬粗渣食品。",
+                    reply,
+                    suitable,
+                    "温润易消化，减轻肠道消化负担"
+            );
+        }
+
+        // 2. 肠胃不适与胃疼/腹泻 (Gastrointestinal Care)
+        if (isGastro) {
+            String reply = "【🩺 肠胃呵护饮食建议】\n" +
+                    "肚子不适或肠胃消化较弱时，胃肠道黏膜较为脆弱。建议选择温热、软烂、清润少油的流质或半流质食物（如热汤面、清炒蔬菜、清淡蛋汤或蒸肉），给肠胃减负并温和养胃。\n" +
+                    "🚫 饮食禁忌：避开麻辣辛辣、油炸油腻、生冷冰饮、过酸过甜食品及浓茶咖啡。\n" +
+                    "为您在当前菜单中优选养胃清润菜品：";
+
+            List<Dish> suitable = filterDishesForGastro(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "🩺 肠胃呵护·暖胃温和易消化",
+                    "建议进食温和软烂、少油少盐食品，多喝温开水，减轻肠胃消化负担。",
+                    "忌麻辣辛辣、油腻油炸、生冷冰饮及过酸过甜刺激。",
+                    reply,
+                    suitable,
+                    "少油少盐清淡暖胃，软烂好吸收"
+            );
+        }
+
+        // 3. 感冒发烧与咽痛上火 (Cold, Fever, Sore Throat)
+        if (isColdFever) {
+            String reply = "【💡 清润降火饮食关怀】\n" +
+                    "感冒、发烧或上火咽痛期间，体内代谢加快且咽喉黏膜充血。饮食宜清淡多汁、富含维生素与优质蛋白质，帮助补充能量与水分并清热解毒。\n" +
+                    "🚫 饮食禁忌：忌食辛辣油炸、过咸烧烤、过甜厚重菜品。\n" +
+                    "为您在当前菜单中推荐清润温和菜品：";
+
+            List<Dish> suitable = filterDishesForColdFever(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "💡 清润降火·营养温和推荐",
+                    "多喝温水，宜食多汁清爽、高蛋白少油菜品，帮助身体舒缓恢复。",
+                    "避开辛辣刺激、高温油炸与重油重盐食物。",
+                    reply,
+                    suitable,
+                    "清淡少盐富含营养，清润舒缓咽喉"
+            );
+        }
+
+        // 4. 痛风与高尿酸 (Gout Care)
+        if (isGout) {
+            String reply = "【🥗 低嘌呤健康饮食指导】\n" +
+                    "痛风或尿酸偏高时，需严格控制外源性嘌呤摄入。建议选择新鲜清炒时蔬、鸡蛋、素食面点等低嘌呤食材，并多饮用温开水促进尿酸排泄。\n" +
+                    "🚫 严格禁忌：严禁海鲜水产、动物内脏、浓肉汤、烧烤及含酒精饮品。\n" +
+                    "为您在当前菜单中优选低嘌呤健康菜品：";
+
+            List<Dish> suitable = filterDishesForGout(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "🥗 低嘌呤·清爽健康轻选",
+                    "严格控制嘌呤摄入，多喝温水促进代谢，荤腥油腻减量。",
+                    "严禁海鲜、动物内脏、浓高汤、烧烤与酒精。",
+                    reply,
+                    suitable,
+                    "低嘌呤植物营养，清爽低负担"
+            );
+        }
+
+        // 5. 高血压与糖尿病三高 (Hypertension & Diabetes)
+        if (isHyper) {
+            String reply = "【🥗 低盐控糖慢碳指导】\n" +
+                    "高血压或控糖人群宜坚持“低盐低油、高纤慢碳、优质蛋白”原则。建议以新鲜绿叶时蔬、清蒸瘦肉、清淡面食为主。\n" +
+                    "🚫 饮食禁忌：避免重盐重酱、高糖甜点甜饮、油炸肥腻红肉。\n" +
+                    "为您在当前菜单中优选清淡低钠菜品：";
+
+            List<Dish> suitable = filterDishesForHypertension(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "🥗 低盐低糖·慢碳营养专选",
+                    "少油少盐少糖，多摄入膳食纤维与优质白肉蛋白。",
+                    "避开红烧重油、糖醋甜酱、腌制重盐及高糖饮品。",
+                    reply,
+                    suitable,
+                    "少盐低脂营养均衡，平稳血糖血压"
+            );
+        }
+
+        // 6. 孕产妇与哺乳期 (Maternal Care)
+        if (isPregnant) {
+            String reply = "【🌸 孕产期温和营养关怀】\n" +
+                    "孕产期需注重食材全熟卫生与全面营养补充，推荐温和少油、富含蛋白质与维生素的清蒸、蒸煮及家常温热菜品。\n" +
+                    "🚫 饮食禁忌：坚决禁食生冷刺身、半熟蛋、辛辣过咸食物及酒精咖啡因。\n" +
+                    "为您在当前菜单中优选母婴适宜健康菜品：";
+
+            List<Dish> suitable = filterDishesForPregnant(availableDishes);
+            return buildHealthAdvisoryResponse(
+                    "HEALTH_ADVISORY",
+                    "🌸 孕产关怀·温和营养精选",
+                    "确保全熟卫生，均衡摄取蛋白质与矿物质，少油少刺激。",
+                    "严禁生冷刺身、未全熟食品、过辣过咸及含酒精饮品。",
+                    reply,
+                    suitable,
+                    "全熟温和高营养，健康安心"
+            );
+        }
+
+        // 7. 完全不辣 / 怕辣 (No Spicy)
+        String reply = "【🌿 原汁原味·完全不辣精选】\n" +
+                "为您从当前菜单中剔除所有带辣、红油与辛辣菜品，精选咸鲜清爽、原汁原味的招牌美味：";
+        List<Dish> suitable = filterDishesForNoSpicy(availableDishes);
+        return buildHealthAdvisoryResponse(
+                "HEALTH_ADVISORY",
+                "🌿 鲜香原味·完全不辣专选",
+                "100% 不含辣椒与刺激香辛料，老少皆宜。",
+                "排除所有川湘麻辣、微辣与辛辣菜品。",
+                reply,
+                suitable,
+                "鲜香清爽完全不辣，口感柔和"
+        );
+    }
+
+    /**
+     * 处理“怎么吃/今天吃什么/吃点啥好/怎么搭配”泛就餐咨询
+     */
+    private CustomerCopilotChatResponse handleGeneralDiningConsultation(String msg, List<Dish> availableDishes) {
+        if (availableDishes == null || availableDishes.isEmpty()) {
+            return CustomerCopilotChatResponse.builder()
+                    .reply("为您推荐本店热销招牌菜品，您可以浏览菜单挑选心仪美味~")
+                    .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
+                    .suggestionChips(List.of("推荐招牌菜", "清淡不辣的菜", "呼叫服务员"))
+                    .build();
+        }
+
+        // 荤素搭配：精选 1荤 + 1素 + 1主食/汤面
+        Dish meatDish = availableDishes.stream()
+                .filter(d -> d.getCategory() != null && (d.getCategory().contains("家常") || d.getCategory().contains("米饭") || d.getCategory().contains("粤菜") || d.getCategory().contains("高蛋白")))
+                .max((a, b) -> Integer.compare(a.getSales() != null ? a.getSales() : 0, b.getSales() != null ? b.getSales() : 0))
+                .orElse(availableDishes.get(0));
+
+        Dish vegDish = availableDishes.stream()
+                .filter(d -> (d.getCategory() != null && d.getCategory().contains("素")) || (d.getName() != null && (d.getName().contains("时蔬") || d.getName().contains("蔬菜"))))
+                .findFirst()
+                .orElse(null);
+
+        Dish stapleDish = availableDishes.stream()
+                .filter(d -> (d.getCategory() != null && d.getCategory().contains("面")) || (d.getName() != null && d.getName().contains("面")))
+                .findFirst()
+                .orElse(null);
+
+        List<Dish> comboList = new ArrayList<>();
+        if (meatDish != null) comboList.add(meatDish);
+        if (vegDish != null && !comboList.contains(vegDish)) comboList.add(vegDish);
+        if (stapleDish != null && !comboList.contains(stapleDish)) comboList.add(stapleDish);
+
+        if (comboList.isEmpty()) {
+            comboList = availableDishes.stream().limit(3).toList();
+        }
+
+        List<RecommendationCardDTO.Item> items = new ArrayList<>();
+        List<String> chips = new ArrayList<>();
+        List<String> itemDescs = new ArrayList<>();
+
+        for (Dish d : comboList) {
+            String tag = (d.getCategory() != null ? d.getCategory() : "特色美味");
+            String reason = (d.getDescription() != null && !d.getDescription().isEmpty()) ? d.getDescription() : "主厨推荐搭配";
+            items.add(RecommendationCardDTO.Item.builder()
+                    .dishId(d.getId())
+                    .name(d.getName())
+                    .price(d.getPrice() != null ? d.getPrice() : BigDecimal.ZERO)
+                    .imageUrl(d.getImageUrl() != null ? d.getImageUrl() : "")
+                    .tag(tag)
+                    .reason(reason)
+                    .build());
+            chips.add("来一份" + d.getName());
+            itemDescs.add("【" + d.getName() + "】(¥" + d.getPrice() + ")");
+        }
+
+        chips.add("换一批推荐");
+        chips.add("呼叫服务员");
+
+        String reply = "🌟 为您精选科学营养的【一荤一素一主食】主厨搭配方案：\n" +
+                String.join("、", itemDescs) + "。\n" +
+                "荤素搭配、营养均衡。您可以直接点击卡片加购，或告诉我“来一份" + comboList.get(0).getName() + "”~";
+
+        RecommendationCardDTO card = RecommendationCardDTO.builder()
+                .type("BALANCED_COMBO")
+                .title("🌟 今日就餐·主厨精选营养搭配")
+                .healthTip("建议荤素搭配，摄入充足膳食纤维与优质蛋白质，饱腹又健康。")
+                .items(items)
+                .build();
+
+        return CustomerCopilotChatResponse.builder()
+                .reply(reply)
+                .intent(CustomerCopilotIntent.RECOMMENDATION_QUERY.name())
+                .recommendationCard(card)
+                .suggestionChips(chips)
+                .build();
+    }
+
+    private List<Dish> filterDishesForAppendicitis(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        List<Dish> list = dishes.stream()
+                .filter(d -> !isSpicy(d) && !isHeavyGreasy(d))
+                .sorted((a, b) -> Integer.compare(getMildDigestibleScore(b), getMildDigestibleScore(a)))
+                .limit(3)
+                .toList();
+        if (list.isEmpty()) {
+            return dishes.stream().filter(d -> !isSpicy(d)).limit(3).toList();
+        }
+        return list;
+    }
+
+    private List<Dish> filterDishesForGastro(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        List<Dish> list = dishes.stream()
+                .filter(d -> !isSpicy(d) && !isHeavyGreasy(d))
+                .sorted((a, b) -> Integer.compare(getMildDigestibleScore(b), getMildDigestibleScore(a)))
+                .limit(3)
+                .toList();
+        if (list.isEmpty()) {
+            return dishes.stream().filter(d -> !isSpicy(d)).limit(3).toList();
+        }
+        return list;
+    }
+
+    private List<Dish> filterDishesForColdFever(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        return dishes.stream()
+                .filter(d -> !isSpicy(d) && !isHeavyGreasy(d))
+                .sorted((a, b) -> {
+                    String nameA = a.getName() != null ? a.getName() : "";
+                    String nameB = b.getName() != null ? b.getName() : "";
+                    int scoreA = (nameA.contains("汤") || nameA.contains("面") || nameA.contains("蔬") ? 30 : 0) + (a.getTaste() != null && a.getTaste().contains("清淡") ? 20 : 0);
+                    int scoreB = (nameB.contains("汤") || nameB.contains("面") || nameB.contains("蔬") ? 30 : 0) + (b.getTaste() != null && b.getTaste().contains("清淡") ? 20 : 0);
+                    return Integer.compare(scoreB, scoreA);
+                })
+                .limit(3)
+                .toList();
+    }
+
+    private List<Dish> filterDishesForGout(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        return dishes.stream()
+                .filter(d -> {
+                    String name = d.getName() != null ? d.getName() : "";
+                    String cat = d.getCategory() != null ? d.getCategory() : "";
+                    boolean isSeafoodOrMeatBroth = name.contains("鱼") || name.contains("虾") || name.contains("蟹")
+                            || name.contains("肉") || name.contains("排骨") || name.contains("牛") || name.contains("内脏")
+                            || cat.contains("川湘");
+                    return !isSeafoodOrMeatBroth && !isSpicy(d);
+                })
+                .limit(3)
+                .toList();
+    }
+
+    private List<Dish> filterDishesForHypertension(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        return dishes.stream()
+                .filter(d -> !isSpicy(d) && !isHeavyGreasy(d))
+                .filter(d -> d.getTaste() == null || !d.getTaste().contains("甜"))
+                .limit(3)
+                .toList();
+    }
+
+    private List<Dish> filterDishesForPregnant(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        return dishes.stream()
+                .filter(d -> !isSpicy(d) && (d.getCategory() == null || !d.getCategory().contains("冷")))
+                .limit(3)
+                .toList();
+    }
+
+    private List<Dish> filterDishesForNoSpicy(List<Dish> dishes) {
+        if (dishes == null || dishes.isEmpty()) return Collections.emptyList();
+        return dishes.stream()
+                .filter(d -> !isSpicy(d))
+                .sorted((a, b) -> Integer.compare(b.getSales() != null ? b.getSales() : 0, a.getSales() != null ? a.getSales() : 0))
+                .limit(3)
+                .toList();
+    }
+
+    private boolean isSpicy(Dish d) {
+        if (d == null) return false;
+        String name = d.getName() != null ? d.getName() : "";
+        String taste = d.getTaste() != null ? d.getTaste() : "";
+        String cat = d.getCategory() != null ? d.getCategory() : "";
+        String desc = d.getDescription() != null ? d.getDescription() : "";
+        String tags = d.getTags() != null ? d.getTags() : "";
+        String all = (name + " " + taste + " " + cat + " " + desc + " " + tags).toLowerCase();
+        return all.contains("辣") || all.contains("椒") || all.contains("水煮") || all.contains("火锅")
+                || all.contains("麻婆") || all.contains("咖喱") || all.contains("毛血旺") || all.contains("水煮鱼");
+    }
+
+    private boolean isHeavyGreasy(Dish d) {
+        if (d == null) return false;
+        String name = d.getName() != null ? d.getName() : "";
+        String taste = d.getTaste() != null ? d.getTaste() : "";
+        String desc = d.getDescription() != null ? d.getDescription() : "";
+        String all = (name + " " + taste + " " + desc).toLowerCase();
+        return all.contains("五花肉") || all.contains("红烧") || all.contains("炸") || all.contains("烤")
+                || all.contains("肥") || all.contains("排骨") || all.contains("牛排") || all.contains("香锅");
+    }
+
+    private int getMildDigestibleScore(Dish d) {
+        if (d == null) return 0;
+        int score = 0;
+        String name = d.getName() != null ? d.getName() : "";
+        String cat = d.getCategory() != null ? d.getCategory() : "";
+        String taste = d.getTaste() != null ? d.getTaste() : "";
+
+        if (name.contains("面") || name.contains("粥") || cat.contains("面")) score += 50;
+        if (name.contains("时蔬") || name.contains("青菜") || name.contains("蔬菜") || cat.contains("素")) score += 40;
+        if (name.contains("蛋") || name.contains("蒸") || cat.contains("儿童")) score += 35;
+        if (taste.contains("清淡") || taste.contains("原味")) score += 30;
+        if (cat.contains("减脂") || cat.contains("粤菜")) score += 20;
+        if (d.getSales() != null) score += Math.min(20, d.getSales() / 10);
+        return score;
+    }
+
+    private CustomerCopilotChatResponse buildHealthAdvisoryResponse(
+            String cardType,
+            String cardTitle,
+            String healthTip,
+            String avoidTip,
+            String headerReply,
+            List<Dish> dishes,
+            String defaultReason) {
+
+        List<RecommendationCardDTO.Item> items = new ArrayList<>();
+        List<String> dishNames = new ArrayList<>();
+        List<String> chips = new ArrayList<>();
+
+        if (dishes != null && !dishes.isEmpty()) {
+            for (Dish d : dishes) {
+                String tag = (d.getTaste() != null && !d.getTaste().isEmpty()) ? d.getTaste() : "清淡温和";
+                String reason = (d.getDescription() != null && !d.getDescription().isEmpty()) ? d.getDescription() : defaultReason;
+                items.add(RecommendationCardDTO.Item.builder()
+                        .dishId(d.getId())
+                        .name(d.getName())
+                        .price(d.getPrice() != null ? d.getPrice() : BigDecimal.ZERO)
+                        .imageUrl(d.getImageUrl() != null ? d.getImageUrl() : "")
+                        .tag(tag)
+                        .reason(reason)
+                        .build());
+                dishNames.add("【" + d.getName() + "】(¥" + d.getPrice() + ")");
+                chips.add("来一份" + d.getName());
+            }
+        }
+
+        chips.add("倒一杯温水");
+        chips.add("呼叫服务员");
+
+        String fullReply = headerReply;
+        if (!dishNames.isEmpty()) {
+            fullReply += "\n" + String.join("、", dishNames) + "。\n您可以直接点击下方卡片加入购物车，或告诉我“来一份" + dishes.get(0).getName() + "”~";
+        }
+
+        RecommendationCardDTO card = RecommendationCardDTO.builder()
+                .type(cardType)
+                .title(cardTitle)
+                .healthTip(healthTip)
+                .avoidTip(avoidTip)
+                .items(items)
+                .build();
+
+        return CustomerCopilotChatResponse.builder()
+                .reply(fullReply)
+                .intent(CustomerCopilotIntent.HEALTH_DIETARY_ADVISORY.name())
+                .recommendationCard(card)
+                .suggestionChips(chips)
                 .build();
     }
 }
