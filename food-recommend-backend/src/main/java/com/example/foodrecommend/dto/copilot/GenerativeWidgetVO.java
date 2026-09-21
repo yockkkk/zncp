@@ -19,7 +19,7 @@ public class GenerativeWidgetVO implements Serializable {
     @Schema(description = "组件唯一ID", example = "widget_top_dishes_bar")
     private String id;
 
-    @Schema(description = "组件类型: METRIC_CARD_GROUP | BAR_CHART | TAG_PILLS | ADVISORY_ALERT | TABLE_STATUS_BADGE", example = "BAR_CHART")
+    @Schema(description = "组件类型: METRIC_CARD_GROUP | BAR_CHART | LINE_CHART | PIE_CHART | AREA_CHART | HBAR_CHART | DONUT_CHART | ROSE_CHART | RADAR_CHART | DUAL_AXIS_CHART | TAG_PILLS | ADVISORY_ALERT | TABLE_STATUS_BADGE", example = "BAR_CHART")
     private String type;
 
     @Schema(description = "组件标题", example = "近期热销菜品出餐量 TOP 5")

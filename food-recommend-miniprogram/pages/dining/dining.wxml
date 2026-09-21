@@ -103,118 +103,329 @@
     </view>
   </view>
 
-  <!-- ==================== Tab 2: AI 智能配餐 (Line 2) ==================== -->
+  <!-- ==================== Tab 2: AI 智能配餐 (Line 2: 智能推荐线) ==================== -->
   <view class="tab-content ai-view" wx:if="{{activeTab === 'ai'}}">
-    <!-- 安全边界提示 -->
-    <view class="alert-band" wx:if="{{globalAvoids.length || globalAllergens.length || globalDiseases.length}}">
-      <text class="alert-title">🛡️ 已识别安全边界与禁忌</text>
-      <view class="chip-row">
-        <text class="chip danger" wx:for="{{globalAllergens}}" wx:key="*this">过敏 {{item}}</text>
-        <text class="chip warning" wx:for="{{globalDiseases}}" wx:key="*this">禁忌 {{item}}</text>
-        <text class="chip" wx:for="{{globalAvoids}}" wx:key="*this">忌口 {{item}}</text>
+    <!-- 生成中动效卡片 -->
+    <view class="ai-generating-card" wx:if="{{generating}}">
+      <view class="gen-pulse-halo">
+        <text class="gen-halo-icon">✨</text>
+      </view>
+      <view class="gen-info-box">
+        <text class="gen-title">AI 正在综合搭配本桌菜单…</text>
+        <text class="gen-desc">深度权衡全员口味、安全红线禁忌与预算方案，请稍候几秒钟。</text>
       </view>
     </view>
 
-    <!-- 生成中状态 -->
-    <view class="gen-panel" wx:if="{{generating}}">
-      <text class="gen-spinner">⏳</text>
-      <view class="gen-main">
-        <text class="panel-title">AI 正在为这桌综合搭配菜单…</text>
-        <text class="panel-copy">正在权衡大家的口味偏好、过敏禁忌与预算方案，请稍候几秒钟。</text>
+    <!-- 1. 顶置对话与就餐需求录入舱 (Hero Chat & Input Zone) -->
+    <view class="hero-chat-card custom-note-drawer" wx:if="{{!generating}}">
+      <view class="hero-chat-header">
+        <view class="hero-chat-title-wrap">
+          <view class="hero-ai-badge">🤖</view>
+          <view class="hero-chat-titles">
+            <text class="hero-chat-title">AI 智能配餐助手</text>
+            <text class="hero-chat-sub">直接说出或输入就餐需求，AI 自动理解并智能配置</text>
+          </view>
+        </view>
       </view>
-    </view>
 
-    <!-- 偏好输入面板 -->
-    <view class="input-panel" wx:if="{{!generating}}">
-      <text class="panel-title">告诉 AI 这一桌想怎么吃</text>
-      <view class="record-box" wx:if="{{voiceSupported}}">
-        <button class="record-btn {{listening ? 'active' : ''}}" bindtouchstart="startRecord" bindtouchend="stopRecord" bindtouchcancel="stopRecord" disabled="{{submitting || !sessionId}}">
-          {{listening ? '松开发送' : '按住说话'}}
+      <!-- 语音录制交互条 -->
+      <view class="ai-voice-section" wx:if="{{voiceSupported}}">
+        <button
+          class="ai-voice-btn {{listening ? 'is-listening' : ''}}"
+          bindtouchstart="startRecord"
+          bindtouchend="stopRecord"
+          bindtouchcancel="stopRecord"
+          disabled="{{submitting || !sessionId}}"
+        >
+          <text class="ai-mic-icon">{{listening ? '🔴' : '🎙️'}}</text>
+          <text class="ai-voice-label">{{listening ? '正在倾听需求... 松开发送' : '按住说话 录入就餐需求与偏好'}}</text>
+          <view class="ai-soundwave" wx:if="{{listening}}">
+            <view class="wave-col w1"></view>
+            <view class="wave-col w2"></view>
+            <view class="wave-col w3"></view>
+            <view class="wave-col w4"></view>
+          </view>
         </button>
-        <text class="record-hint">{{listening ? '正在聆听你的偏好...' : '可长按语音，或直接在下方输入文字'}}</text>
       </view>
-      <textarea
-        class="voice-text"
-        value="{{voiceText}}"
-        maxlength="500"
-        bindinput="onVoiceInput"
-        placeholder="例如：我们3个人，有花生过敏，想吃酸辣一点，预算实惠。"
-      ></textarea>
-      <view class="action-row">
-        <button class="ghost-btn" bindtap="clearVoice" disabled="{{submitting}}">清空</button>
-        <button class="primary-btn compact" bindtap="submitVoiceText" loading="{{submitting}}" disabled="{{!sessionId || !voiceText}}">更新偏好</button>
+
+      <!-- 文本输入框 -->
+      <view class="ai-input-wrapper">
+        <textarea
+          class="ai-textarea"
+          value="{{voiceText}}"
+          maxlength="500"
+          bindinput="onVoiceInput"
+          placeholder="例如：“4个人同学聚餐，想吃点川菜微辣，不要香菜，人均60元左右”..."
+          placeholder-class="ai-placeholder"
+        ></textarea>
+        <view class="ai-char-count" wx:if="{{voiceText.length > 0}}">{{voiceText.length}}/500</view>
+      </view>
+
+      <!-- 灵感快捷意图气泡 -->
+      <view class="ai-quick-chips-wrapper">
+        <view class="quick-chips-label">💡 快捷灵感：</view>
+        <scroll-view class="ai-chips-scroll" scroll-x="true" enable-flex="true">
+          <view
+            class="ai-quick-chip"
+            wx:for="{{aiQuickChips}}"
+            wx:key="*this"
+            data-chip="{{item}}"
+            bindtap="appendAiQuickChip"
+          >
+            + {{item}}
+          </view>
+        </scroll-view>
+      </view>
+
+      <!-- 操作按钮条 -->
+      <view class="ai-action-bar">
+        <button class="ai-ghost-btn" bindtap="clearVoice" disabled="{{submitting || !voiceText}}">
+          <text class="btn-icon">🗑️</text>
+          <text>清空</text>
+        </button>
+        <button
+          class="ai-submit-btn {{(!sessionId || !voiceText) ? 'btn-disabled' : ''}}"
+          bindtap="submitVoiceText"
+          loading="{{submitting}}"
+          disabled="{{!sessionId || !voiceText}}"
+        >
+          <text class="btn-icon">⚡</text>
+          <text>识别并融合</text>
+        </button>
       </view>
     </view>
 
-    <!-- AI 已听懂偏好面板 -->
-    <view class="tags-panel" wx:if="{{hasTags && !generating}}">
-      <view class="panel-header-row">
-        <text class="panel-title" style="margin-bottom:0">AI 已收录的就餐需求</text>
-        <text class="reset-link" bindtap="resetPreferences">清空重录</text>
-      </view>
-      <view class="summary-grid">
-        <view class="summary-item" wx:if="{{accumulatedTags.peopleCount}}">
-          <text class="summary-label">人数</text>
-          <text class="summary-value">{{accumulatedTags.peopleCount}}</text>
+    <!-- 2. 抽屉式精细偏好定制卡片 (Collapsible Matrix Drawer) -->
+    <view class="matrix-card collapsible-matrix-card" wx:if="{{!generating}}">
+      <!-- 紧凑概览条 / 折叠点击条 -->
+      <view class="collapsible-header-bar" bindtap="toggleOptionsDrawer">
+        <view class="collapsible-header-main">
+          <view class="collapsible-title-line">
+            <text class="collapsible-title">⚙️ 场景·预算·偏好选项卡</text>
+            <text class="drawer-toggle-badge {{showOptionsDrawer ? 'is-open' : ''}}">{{showOptionsDrawer ? '收起选项 ▴' : '展开精细定制 ▾'}}</text>
+          </view>
+          <!-- 收起时展示紧凑选维胶囊，一目了然 -->
+          <view class="mini-summary-pill-row">
+            <text class="mini-pill">👥 {{selectedPeople}}人</text>
+            <text class="mini-pill scene">🎉 {{selectedScene}}</text>
+            <text class="mini-pill budget">💰 {{customBudget ? ('¥' + customBudget) : selectedBudget}}</text>
+            <text class="mini-pill" wx:if="{{selectedTastes.length}}">🌶️ {{selectedTastes[0]}}{{selectedTastes.length > 1 ? ('+' + (selectedTastes.length - 1)) : ''}}</text>
+            <text class="mini-pill danger" wx:if="{{selectedAvoids.length}}">🛡️ {{selectedAvoids[0]}}{{selectedAvoids.length > 1 ? ('+' + (selectedAvoids.length - 1)) : ''}}</text>
+          </view>
         </view>
-        <view class="summary-item" wx:if="{{accumulatedTags.diningScene}}">
-          <text class="summary-label">场景</text>
-          <text class="summary-value">{{accumulatedTags.diningScene}}</text>
-        </view>
-        <view class="summary-item" wx:if="{{accumulatedTags.budgetLevel}}">
-          <text class="summary-label">预算</text>
-          <text class="summary-value">{{accumulatedTags.budgetLevel}}</text>
+        <view class="matrix-reset-btn" catchtap="resetPreferences">
+          <text class="reset-icon">🔄</text>
+          <text class="reset-txt">重置</text>
         </view>
       </view>
-      <view class="chip-row">
-        <text class="chip" wx:for="{{accumulatedTags.tastePreferences}}" wx:key="*this">{{item}}</text>
-        <text class="chip danger" wx:for="{{accumulatedTags.allergens}}" wx:key="*this">过敏 {{item}}</text>
-        <text class="chip warning" wx:for="{{accumulatedTags.diseases}}" wx:key="*this">禁忌 {{item}}</text>
-        <text class="chip" wx:for="{{accumulatedTags.avoidIngredients}}" wx:key="*this">不吃 {{item}}</text>
-      </view>
-    </view>
 
-    <!-- 生成/重配按钮面板 -->
-    <view class="recommend-panel" wx:if="{{sessionId && !generating}}">
-      <view>
-        <text class="panel-title">{{hasTags ? '随时可生成专属菜单' : '不知道吃啥？让 AI 帮您搭配'}}</text>
-        <text class="panel-copy">{{hasTags ? 'AI 将根据上述收录的偏好与红线智能组装菜单。' : '直接点击，AI 将结合本店人气口碑与招牌好菜为您搭配。'}}</text>
-      </view>
-      <view class="recommend-actions">
-        <button class="primary-btn" bindtap="triggerRecommend" loading="{{generating}}">{{hasTags ? '生成菜单' : '让 AI 推荐套餐'}}</button>
-        <button class="secondary-btn" bindtap="resetPreferences" wx:if="{{hasTags}}">清空重设</button>
-      </view>
-    </view>
-
-    <!-- AI 推荐结果展示 -->
-    <view class="result-panel" wx:if="{{result}}">
-      <view class="panel-header-row">
-        <text class="panel-title" style="margin-bottom:0">AI 推荐的组合菜单</text>
-        <button class="mini-all-btn" size="mini" bindtap="adoptAllAiDishes">一键加入点单</button>
-      </view>
-      <text class="script" wx:if="{{result.openingScript}}">“{{result.openingScript}}”</text>
-      <view class="ai-dish-list">
-        <view class="ai-dish-card" wx:for="{{result.recommendations}}" wx:key="dishId">
-          <view class="ai-dish-main">
-            <view class="ai-dish-row">
-              <text class="ai-dish-name">{{item.name}}</text>
-              <text class="ai-dish-price">¥{{item.price}}</text>
-            </view>
-            <text class="ai-dish-reason">{{item.reason}}</text>
-            <view class="ai-dish-meta">
-              <text class="mini-badge">推荐分 {{item.score}}</text>
-              <text class="mini-badge" wx:if="{{item.calories}}">{{item.calories}} kcal</text>
+      <!-- 抽屉展开体 (仅在展开时展现) -->
+      <view class="matrix-drawer-body" wx:if="{{showOptionsDrawer}}">
+        <!-- 1. 就餐人数分段器 -->
+        <view class="matrix-section">
+          <view class="section-title-row">
+            <text class="section-badge">1</text>
+            <text class="section-name">就餐人数</text>
+            <text class="section-current">已选：{{selectedPeople}} 人</text>
+          </view>
+          <view class="people-segmented-bar">
+            <view
+              class="people-segment-item {{selectedPeople === item.val ? 'active' : ''}}"
+              wx:for="{{PEOPLE_OPTIONS}}"
+              wx:key="val"
+              data-val="{{item.val}}"
+              bindtap="onSelectPeople"
+            >
+              <text class="segment-label">{{item.label}}</text>
             </view>
           </view>
-          <view class="ai-dish-action">
-            <button class="adopt-btn" size="mini" bindtap="adoptAiDish" data-dish="{{item}}">
-              + 选入
+        </view>
+
+        <!-- 2. 就餐场景选项卡网格 -->
+        <view class="matrix-section">
+          <view class="section-title-row">
+            <text class="section-badge">2</text>
+            <text class="section-name">就餐场景</text>
+            <text class="section-current">已选：{{selectedScene}}</text>
+          </view>
+          <view class="scene-card-grid">
+            <view
+              class="scene-grid-item {{selectedScene === item.val ? 'active' : ''}}"
+              wx:for="{{SCENE_OPTIONS}}"
+              wx:key="val"
+              data-val="{{item.val}}"
+              bindtap="onSelectScene"
+            >
+              <text class="scene-item-icon">{{item.icon}}</text>
+              <view class="scene-item-text">
+                <text class="scene-name">{{item.label}}</text>
+                <text class="scene-desc">{{item.desc}}</text>
+              </view>
+              <text class="scene-check" wx:if="{{selectedScene === item.val}}">✓</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 3. 预算定位选项卡与自定义输入 -->
+        <view class="matrix-section">
+          <view class="section-title-row">
+            <text class="section-badge">3</text>
+            <text class="section-name">预算定位</text>
+            <text class="section-current">已选：{{customBudget ? ('自定义 ¥' + customBudget) : selectedBudget}}</text>
+          </view>
+          <view class="budget-capsule-grid">
+            <view
+              class="budget-capsule-item {{(!customBudget && selectedBudget === item.val) ? 'active' : ''}}"
+              wx:for="{{BUDGET_OPTIONS}}"
+              wx:key="val"
+              data-val="{{item.val}}"
+              bindtap="onSelectBudget"
+            >
+              <text class="budget-icon">{{item.icon}}</text>
+              <view class="budget-meta">
+                <text class="budget-title">{{item.label}}</text>
+                <text class="budget-sub">{{item.sub}}</text>
+              </view>
+            </view>
+          </view>
+          <!-- 自定义预算输入框 -->
+          <view class="custom-budget-row">
+            <text class="custom-budget-hint">或输入具体预算：</text>
+            <view class="custom-budget-field {{customBudget ? 'has-val' : ''}}">
+              <text class="budget-currency-prefix">¥</text>
+              <input
+                class="custom-budget-input"
+                type="text"
+                value="{{customBudget}}"
+                placeholder="如: 人均50 或 整桌300"
+                placeholder-class="budget-placeholder"
+                bindinput="onCustomBudgetInput"
+              />
+              <text class="budget-clear-btn" wx:if="{{customBudget}}" catchtap="clearCustomBudget">✕</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 4. 口味偏好 (多选) -->
+        <view class="matrix-section">
+          <view class="section-title-row">
+            <text class="section-badge">4</text>
+            <text class="section-name">口味倾向 (可多选)</text>
+          </view>
+          <view class="multi-chip-row">
+            <view
+              class="filter-chip-item {{selectedTastes.includes(item) ? 'active' : ''}}"
+              wx:for="{{TASTE_OPTIONS}}"
+              wx:key="*this"
+              data-val="{{item}}"
+              bindtap="onToggleTaste"
+            >
+              <text class="chip-check" wx:if="{{selectedTastes.includes(item)}}">✓</text>
+              <text class="chip-name">{{item}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 5. 安全红线与忌口 (多选) -->
+        <view class="matrix-section">
+          <view class="section-title-row">
+            <text class="section-badge danger">5</text>
+            <text class="section-name">避忌与安全红线 (可多选)</text>
+          </view>
+          <view class="multi-chip-row">
+            <view
+              class="filter-chip-item avoid-chip {{selectedAvoids.includes(item) ? 'active' : ''}}"
+              wx:for="{{AVOID_OPTIONS}}"
+              wx:key="*this"
+              data-val="{{item}}"
+              bindtap="onToggleAvoid"
+            >
+              <text class="chip-check" wx:if="{{selectedAvoids.includes(item)}}">🛡️</text>
+              <text class="chip-name">{{item}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 底部收起条 -->
+        <view class="drawer-collapse-bar" bindtap="toggleOptionsDrawer">
+          <text class="drawer-collapse-btn">▲ 收起选项卡</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 3. 核心决策区：生成专属菜单呼出卡 (Primary Action CTA) -->
+    <view class="ai-cta-card" wx:if="{{sessionId && !generating}}">
+      <view class="cta-summary-pill-row">
+        <text class="cta-pill">{{selectedPeople}} 人就餐</text>
+        <text class="cta-pill highlight">场景: {{selectedScene}}</text>
+        <text class="cta-pill">预算: {{customBudget ? ('¥' + customBudget) : selectedBudget}}</text>
+        <text class="cta-pill taste" wx:if="{{selectedTastes.length}}">{{selectedTastes[0]}}{{selectedTastes.length > 1 ? (' +' + (selectedTastes.length - 1)) : ''}}</text>
+      </view>
+      <view class="cta-info">
+        <text class="cta-title">✨ 配餐矩阵已配置，随时生成菜单</text>
+        <text class="cta-subtitle">AI 将融合本桌 {{selectedPeople}} 人画像、{{selectedScene}} 场景与安全红线深度配菜</text>
+      </view>
+      <button class="cta-primary-btn" bindtap="triggerRecommend" loading="{{generating}}">
+        <text class="cta-btn-icon">⚡</text>
+        <text class="cta-btn-txt">生成专属菜单</text>
+      </button>
+    </view>
+
+    <!-- 推荐结果展示区 (AI Sommelier Result) -->
+    <view class="ai-result-section" wx:if="{{result}}">
+      <view class="result-header-bar">
+        <view class="result-title-wrap">
+          <text class="result-section-title">👨‍🍳 AI 精选推荐方案</text>
+          <text class="result-count-tag" wx:if="{{result.recommendations && result.recommendations.length > 0}}">共 {{result.recommendations.length}} 道搭配</text>
+        </view>
+        <button class="result-adopt-all-btn" bindtap="adoptAllAiDishes">
+          <text class="btn-icon">🛒</text>
+          <text>一键加入点单</text>
+        </button>
+      </view>
+
+      <!-- 主厨引言语录 -->
+      <view class="sommelier-quote-card" wx:if="{{result.openingScript}}">
+        <text class="quote-mark left">“</text>
+        <text class="quote-content">{{result.openingScript}}</text>
+        <text class="quote-mark right">”</text>
+      </view>
+
+      <!-- 菜品列表 -->
+      <view class="ai-dish-list">
+        <view class="ai-dish-card" wx:for="{{result.recommendations}}" wx:key="dishId">
+          <view class="dish-main-info">
+            <view class="dish-name-price-row">
+              <text class="dish-name">{{item.name}}</text>
+              <view class="dish-price-tag">
+                <text class="currency">¥</text>
+                <text class="price-val">{{item.price}}</text>
+              </view>
+            </view>
+            <view class="dish-reason-row" wx:if="{{item.reason}}">
+              <text class="reason-icon">💡</text>
+              <text class="dish-reason-txt">{{item.reason}}</text>
+            </view>
+            <view class="dish-meta-row">
+              <text class="dish-score-badge" wx:if="{{item.score}}">🎯 推荐度 {{item.score}}分</text>
+              <text class="dish-cal-badge" wx:if="{{item.calories}}">🔥 {{item.calories}} kcal</text>
+            </view>
+          </view>
+          <view class="dish-action-col">
+            <button
+              class="dish-adopt-btn {{cart[item.dishId || item.id] && cart[item.dishId || item.id].quantity > 0 ? 'is-in-cart' : ''}}"
+              bindtap="adoptAiDish"
+              data-dish="{{item}}"
+            >
+              <text wx:if="{{cart[item.dishId || item.id] && cart[item.dishId || item.id].quantity > 0}}">已选 {{cart[item.dishId || item.id].quantity}}</text>
+              <text wx:else>+ 选入</text>
             </button>
           </view>
         </view>
       </view>
     </view>
-    <view class="bottom-padding"></view>
+    <!-- 充足底部垫高，防止被悬浮购物车和AI管家遮挡 -->
+    <view class="ai-bottom-spacer"></view>
   </view>
 
   <!-- ==================== Tab 3: 我的桌单 (Line 3: 实时状态追踪) ==================== -->
@@ -669,8 +880,8 @@
           </view>
           <view class="copilot-msg-content-wrap">
             <view class="copilot-msg-bubble {{item.role}}">
-              <!-- 助手消息：优先渲染 Markdown 解析出的富文本；打字机阶段（html 未生成）回退纯文本 -->
-              <rich-text wx:if="{{item.role === 'assistant' && item.html}}" class="copilot-rich-bubble" nodes="{{item.html}}"></rich-text>
+              <!-- 助手消息：优先渲染 Markdown 解析出的富文本；打字机阶段（html/contentHtml 均未生成）回退纯文本 -->
+              <rich-text wx:if="{{item.role === 'assistant' && (item.html || item.contentHtml)}}" class="copilot-rich-bubble" nodes="{{item.html || item.contentHtml}}"></rich-text>
               <text wx:else>{{item.content}}</text>
               <!-- 打字机光标：仅在渐进输出期间展示 -->
               <text wx:if="{{item.typing}}" class="copilot-type-cursor"></text>
@@ -891,7 +1102,7 @@
               <view class="copilot-thinking-dot dot-2"></view>
               <view class="copilot-thinking-dot dot-3"></view>
             </view>
-            <text class="copilot-thinking-text">智能体正在思考…</text>
+            <text class="copilot-thinking-text">{{copilotThinkingText}}</text>
           </view>
         </view>
 

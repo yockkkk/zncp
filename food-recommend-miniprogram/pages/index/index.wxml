@@ -272,7 +272,7 @@
           </view>
           <view class="copilot-msg-bubble">
             <!-- 助手消息走富文本渲染（markdown 已由 mdParser 转为安全 HTML） -->
-            <rich-text wx:if="{{item.role === 'assistant' && item.html}}" nodes="{{item.html}}"></rich-text>
+            <rich-text wx:if="{{item.role === 'assistant' && (item.html || item.contentHtml)}}" nodes="{{item.html || item.contentHtml}}"></rich-text>
             <text wx:else>{{item.content}}</text>
             <text class="typing-cursor" wx:if="{{item.typing}}">▌</text>
           </view>
@@ -290,7 +290,7 @@
               <view class="thinking-dot d2"></view>
               <view class="thinking-dot d3"></view>
             </view>
-            <text class="thinking-text">智能体正在思考…</text>
+            <text class="thinking-text">{{copilotThinkingText}}</text>
           </view>
         </view>
 

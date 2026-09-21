@@ -249,6 +249,7 @@ import { ElNotification, ElMessage } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import { sendWaiterCopilotCommand, streamCopilotSSE } from '../../api'
 import { renderMarkdown } from '../../utils/markdown'
+import { pickThinkingPhrases, phraseForTool } from '../../utils/thinkingPhrases'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -345,19 +346,21 @@ const scrollToBottom = () => {
   })
 }
 
-/* ================= 等待态「思考中」轮播文案（服务员语境） ================= */
-const thinkingTexts = ['正在读取桌台与订单…', '正在核对后厨进度…', '正在整理回复…']
-const thinkingText = ref(thinkingTexts[0])
+/* ================= 等待态「思考中」轮播文案（场景化文案池） ================= */
+// 当前轮播文案池，由 startThinkingRotation(phrases) 按提问场景注入
+const thinkingTexts = ref(pickThinkingPhrases(''))
+const thinkingText = ref(thinkingTexts.value[0])
 let thinkingTimer = null
 
-const startThinkingRotation = () => {
+const startThinkingRotation = (phrases) => {
   stopThinkingRotation()
-  thinkingText.value = thinkingTexts[0]
+  thinkingTexts.value = Array.isArray(phrases) && phrases.length ? phrases : pickThinkingPhrases('')
+  thinkingText.value = thinkingTexts.value[0]
   let idx = 0
   // 每 1.8s 轮播一条等待文案，响应返回或组件卸载时清除
   thinkingTimer = setInterval(() => {
-    idx = (idx + 1) % thinkingTexts.length
-    thinkingText.value = thinkingTexts[idx]
+    idx = (idx + 1) % thinkingTexts.value.length
+    thinkingText.value = thinkingTexts.value[idx]
   }, 1800)
 }
 
@@ -380,26 +383,24 @@ const safeMarkdownPrefix = (text) => {
 }
 
 /* ============ 自适应打字机（借鉴 aichat 模板 createTypewriter） ============ */
-// 16ms tick（~60fps），按缓冲积压量动态调速：积压大时加速追赶，避免延迟累积
+// 16ms tick（~60fps），按缓冲积压量动态调速：积压越多每 tick 吐字越多，但永不一次性全吐
 const createAdaptiveTypewriter = () => {
   let buffer = ''
   let timer = null
   let callback = null
   const TICK_INTERVAL = 16
-  const MAX_BUFFER = 100
+  // 缓冲积压每 80 字提升 1 字/tick，每 tick 上限 4 字（约 250 字/秒，600 字约 2.4 秒打完）
+  const SPEED_DIVISOR = 80
+  const MAX_CHARS_PER_TICK = 4
 
   function start(cb) {
     callback = cb
     timer = setInterval(() => {
       if (buffer.length > 0 && callback) {
-        let count
-        if (buffer.length > MAX_BUFFER) {
-          count = buffer.length // 一次性全吐追赶
-        } else if (buffer.length > 50) count = 15
-        else if (buffer.length > 20) count = 8
-        else if (buffer.length > 8) count = 4
-        else count = 2
-        count = Math.min(count, buffer.length)
+        const count = Math.min(
+          MAX_CHARS_PER_TICK,
+          Math.max(1, Math.ceil(buffer.length / SPEED_DIVISOR))
+        )
         const text = buffer.slice(0, count)
         buffer = buffer.slice(count)
         callback(text)
@@ -575,8 +576,8 @@ const sendMessage = async (isVoice = false) => {
   })
   inputPrompt.value = ''
   loading.value = true
-  // 启动「思考中」轮播文案
-  startThinkingRotation()
+  // 启动「思考中」轮播文案（按服务指令场景选择文案池）
+  startThinkingRotation(pickThinkingPhrases(query))
   scrollToBottom()
 
   // 流式路径：先推入空助手消息占位，thought 帧即推即亮，message 帧驱动自适应打字机
@@ -626,6 +627,11 @@ const sendMessage = async (isVoice = false) => {
         const step = chunk.content
         if (step && typeof step === 'object') {
           assistantMsg.thoughtSteps.push(step)
+          // 真实工具名命中映射时，立即把等待文案切为该工具语义
+          const toolPhrase = phraseForTool(step.toolName)
+          if (toolPhrase) {
+            thinkingText.value = toolPhrase
+          }
           scrollToBottom()
         }
       } else if (chunk.type === 'message') {

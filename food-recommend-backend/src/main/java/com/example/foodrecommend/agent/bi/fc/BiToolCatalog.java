@@ -49,8 +49,13 @@ public final class BiToolCatalog {
                     "顾客全局画像分布：饮食生活方式、忌口食材、过敏原、疾病、口味标签分布统计。",
                     "{}"),
             new ToolDef("render_chart",
-                    "生成可视化图表（对比/趋势/占比时才调用）。data 必须逐字引用你刚通过查询工具拿到的真实数据点，严禁编造。",
-                    "{\"type\":\"bar|line|pie 必填\",\"title\":\"图表标题\",\"data\":\"[{\\\"name\\\":\\\"农家小炒肉\\\",\\\"value\\\":12},...] 1-50 个点\",\"x_label\":\"可选\",\"y_label\":\"可选\",\"series_name\":\"可选\"}"),
+                    "生成可视化图表（对比/趋势/占比时才调用）。data/categories/indicators 必须逐字引用你刚通过查询工具拿到的真实数据点，严禁编造。选型：占比构成→pie/donut/rose；时间趋势→line/area；排行榜→hbar；多维指标对比→radar；份数与金额等多指标并存→dual_axis；简单少量对比→bar。",
+                    "{\"type\":\"bar|line|pie|area|hbar|donut|rose|radar|dual_axis 必填\",\"title\":\"图表标题\","
+                    + "\"data\":\"单系列用：[{\\\"name\\\":\\\"农家小炒肉\\\",\\\"value\\\":12},...] 1-50 个点\","
+                    + "\"categories\":\"dual_axis 用：类目名数组，如 [\\\"红烧牛肉\\\",\\\"农家小炒肉\\\"] 1-50 个\","
+                    + "\"indicators\":\"radar 用：[{\\\"name\\\":\\\"出餐份数\\\",\\\"max\\\":50},...] 2-8 个维度\","
+                    + "\"series\":\"多系列用：[{\\\"name\\\":\\\"份数\\\",\\\"type\\\":\\\"bar\\\",\\\"data\\\":[12,5]}]（dual_axis 2-3 个，type=bar|line；radar 1-4 个且用 values 代替 data）；长度必须与 categories/indicators 对齐\","
+                    + "\"x_label\":\"可选\",\"y_label\":\"可选\",\"series_name\":\"可选\"}"),
             new ToolDef("navigate",
                     "提供跳转管理页面的深链卡片（用户问在哪看/带我去/打开看板，或答案有对应管理页时调用）。",
                     "{\"page\":\"analytics|dishes|tables|users|dish-reputation|records|dashboard 必填\",\"reason\":\"一句话说明为什么推荐去这个页面\",\"params\":\"可选，预填筛选参数对象\"}"),

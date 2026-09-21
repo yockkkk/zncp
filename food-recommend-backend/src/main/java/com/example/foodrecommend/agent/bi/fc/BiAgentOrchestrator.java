@@ -75,6 +75,22 @@ public class BiAgentOrchestrator {
             "query_session_stats", "query_revenue_summary", "query_waiter_performance",
             "query_table_panorama", "query_abnormal_clear_logs", "query_customer_profiles");
 
+    /** 单系列图表类型（沿用 data:[{name,value}] 协议，1-50 点） */
+    private static final Set<String> SINGLE_SERIES_TYPES =
+            Set.of("bar", "line", "pie", "area", "hbar", "donut", "rose");
+    /** 多系列图表类型：radar 用 indicators+series，dual_axis 用 categories+series */
+    private static final Set<String> MULTI_SERIES_TYPES = Set.of("radar", "dual_axis");
+    /** 多系列总点数上限（所有 series 数据长度之和） */
+    private static final int MULTI_SERIES_POINT_CAP = 200;
+    /** 图表主题主色（与前端 ECharts 主题一致） */
+    private static final String PRIMARY_COLOR = "#409EFF";
+    private static final String LINE_COLOR = "#67C23A";
+    /** render_chart 的 type -> 前端组件枚举名映射 */
+    private static final Map<String, String> WIDGET_TYPES = Map.of(
+            "bar", "BAR_CHART", "line", "LINE_CHART", "pie", "PIE_CHART",
+            "area", "AREA_CHART", "hbar", "HBAR_CHART", "donut", "DONUT_CHART",
+            "rose", "ROSE_CHART", "radar", "RADAR_CHART", "dual_axis", "DUAL_AXIS_CHART");
+
     /** 会话记忆由 CopilotMemoryService（DB 持久化）负责，本类仅保留工具执行状态 */
 
     public OwnerCopilotChatResponse run(OwnerCopilotChatRequest request) {
@@ -494,15 +510,26 @@ public class BiAgentOrchestrator {
         }
     }
 
-    /** render_chart：构造 ECharts 组件；数据点必须能在本轮工具结果中找到（防编造） */
+    /**
+     * render_chart：构造 ECharts 组件；数据点/类目/指标必须能在本轮工具结果中找到（防编造红线）。
+     * 支持 10 种类型：单系列 bar/line/pie/area/hbar/donut/rose，多系列 radar/dual_axis。
+     */
     private ToolExecution renderChart(JsonNode args, List<String> queryTraces) {
         String type = optText(args, "type");
         String title = optText(args, "title");
-        JsonNode data = args.path("data");
-        if (!Set.of("bar", "line", "pie").contains(type)) {
-            return err("type 必须为 bar/line/pie");
+        if (type == null || (!SINGLE_SERIES_TYPES.contains(type) && !MULTI_SERIES_TYPES.contains(type))) {
+            return err("type 必须为 bar/line/pie/area/hbar/donut/rose/radar/dual_axis 之一");
         }
         if (title == null || title.trim().isEmpty()) return err("title 必填");
+        String allTraces = String.join("\n", queryTraces);
+        if ("radar".equals(type)) return renderRadarChart(title, args, allTraces);
+        if ("dual_axis".equals(type)) return renderDualAxisChart(title, args, allTraces);
+        return renderSingleSeriesChart(type, title, args, allTraces);
+    }
+
+    /** 单系列图表：bar/line/pie/area/hbar/donut/rose，协议 data:[{name,value}]（1-50 点） */
+    private ToolExecution renderSingleSeriesChart(String type, String title, JsonNode args, String allTraces) {
+        JsonNode data = args.path("data");
         if (!data.isArray() || data.isEmpty() || data.size() > 50) {
             return err("data 必须为 1-50 个 {name,value} 的数组");
         }
@@ -513,12 +540,14 @@ public class BiAgentOrchestrator {
             if (!n.hasNonNull("name") || !n.hasNonNull("value") || !n.get("value").isNumber()) {
                 return err("data 每项必须为 {name, value(number)}");
             }
+            if (!isFiniteNumber(n.get("value"))) {
+                return err("data 中的 value 必须为有限数字（不允许 NaN/Infinity/字符串）");
+            }
             names.add(n.get("name").asText());
             values.add(n.get("value").numberValue());
             rows.add(List.of(n.get("name").asText(), n.get("value").numberValue()));
         }
         // 防编造校验：每个 name 必须出现在本轮查询工具返回的 JSON 中
-        String allTraces = String.join("\n", queryTraces);
         for (String name : names) {
             if (!allTraces.contains(name)) {
                 return err("图表数据点【" + name + "】未出现在任何工具返回结果中，疑似编造，已拒绝渲染。"
@@ -526,45 +555,267 @@ public class BiAgentOrchestrator {
             }
         }
 
-        String widgetType = "bar".equals(type) ? "BAR_CHART" : "line".equals(type) ? "LINE_CHART" : "PIE_CHART";
+        String seriesName = optText(args, "series_name") != null ? optText(args, "series_name") : title;
+        String yLabel = optText(args, "y_label") != null ? optText(args, "y_label") : "数值";
+        boolean isPieFamily = "pie".equals(type) || "donut".equals(type) || "rose".equals(type);
         Map<String, Object> echartsOption;
-        if ("pie".equals(type)) {
+        if (isPieFamily) {
             List<Map<String, Object>> pieData = new ArrayList<>();
             for (int i = 0; i < names.size(); i++) {
                 pieData.add(Map.of("name", names.get(i), "value", values.get(i)));
             }
+            Map<String, Object> series = new LinkedHashMap<>();
+            series.put("name", seriesName);
+            series.put("type", "pie");
+            if ("donut".equals(type)) {
+                series.put("radius", List.of("45%", "68%"));
+            } else if ("rose".equals(type)) {
+                series.put("roseType", "radius");
+                series.put("radius", List.of("15%", "70%"));
+            } else {
+                series.put("radius", "62%");
+            }
+            series.put("data", pieData);
             echartsOption = Map.of(
                     "tooltip", Map.of("trigger", "item"),
                     "legend", Map.of("orient", "vertical", "left", "left"),
-                    "series", List.of(Map.of("name", optText(args, "series_name") != null ? optText(args, "series_name") : title,
-                            "type", "pie", "radius", "62%", "data", pieData)));
+                    "series", List.of(series));
+        } else if ("hbar".equals(type)) {
+            // 横向条形（排行榜）：类目在 y 轴，数值在 x 轴，柱条右侧圆角
+            echartsOption = Map.of(
+                    "tooltip", Map.of("trigger", "axis", "axisPointer", Map.of("type", "shadow")),
+                    "grid", Map.of("left", "3%", "right", "6%", "bottom", "8%", "containLabel", true),
+                    "xAxis", Map.of("type", "value", "name", yLabel),
+                    "yAxis", Map.of("type", "category", "data", names,
+                            "axisLabel", Map.of("interval", 0)),
+                    "series", List.of(Map.of(
+                            "name", seriesName, "type", "bar", "data", values,
+                            "itemStyle", Map.of("color", PRIMARY_COLOR, "borderRadius", List.of(0, 4, 4, 0)))));
         } else {
+            boolean isLine = "line".equals(type) || "area".equals(type);
+            Map<String, Object> series = new LinkedHashMap<>();
+            series.put("name", seriesName);
+            series.put("type", isLine ? "line" : "bar");
+            series.put("smooth", isLine);
+            series.put("data", values);
+            series.put("itemStyle", Map.of("color", isLine ? LINE_COLOR : PRIMARY_COLOR));
+            if ("area".equals(type)) {
+                // 面积渐变用纯 JSON 对象表达（等价 echarts.graphic.LinearGradient，避免函数导致无法序列化）
+                series.put("areaStyle", Map.of(
+                        "opacity", 0.35,
+                        "color", Map.of(
+                                "type", "linear", "x", 0, "y", 0, "x2", 0, "y2", 1,
+                                "colorStops", List.of(
+                                        Map.of("offset", 0, "color", "rgba(64,158,255,0.55)"),
+                                        Map.of("offset", 1, "color", "rgba(64,158,255,0.05)")))));
+            }
             echartsOption = Map.of(
                     "tooltip", Map.of("trigger", "axis", "axisPointer", Map.of("type", "shadow")),
                     "grid", Map.of("left", "3%", "right", "4%", "bottom", "8%", "containLabel", true),
                     "xAxis", Map.of("type", "category", "data", names,
                             "axisLabel", Map.of("interval", 0, "rotate", 15)),
-                    "yAxis", Map.of("type", "value", "name",
-                            optText(args, "y_label") != null ? optText(args, "y_label") : "数值"),
-                    "series", List.of(Map.of(
-                            "name", optText(args, "series_name") != null ? optText(args, "series_name") : title,
-                            "type", type,
-                            "smooth", "line".equals(type),
-                            "data", values,
-                            "itemStyle", Map.of("color", "line".equals(type) ? "#67C23A" : "#409EFF"))));
+                    "yAxis", Map.of("type", "value", "name", yLabel),
+                    "series", List.of(series));
         }
+
+        List<Object> headers = new ArrayList<>();
+        headers.add(optText(args, "x_label") != null ? optText(args, "x_label") : "名称");
+        headers.add(optText(args, "y_label") != null ? optText(args, "y_label") : "数值");
+        return buildWidget(WIDGET_TYPES.get(type), title,
+                Map.of("points", rows), echartsOption, headers, rows, names.size());
+    }
+
+    /** 多系列雷达图：indicators:[{name,max}]（2-8）+ series:[{name,values}]（1-4，长度对齐） */
+    private ToolExecution renderRadarChart(String title, JsonNode args, String allTraces) {
+        JsonNode indicators = args.path("indicators");
+        if (!indicators.isArray() || indicators.size() < 2 || indicators.size() > 8) {
+            return err("radar 需要 indicators 为 2-8 个 {name,max} 的数组");
+        }
+        List<String> indNames = new ArrayList<>();
+        List<Map<String, Object>> radarIndicator = new ArrayList<>();
+        for (JsonNode ind : indicators) {
+            if (!ind.hasNonNull("name") || ind.get("name").asText("").trim().isEmpty()) {
+                return err("indicators 每项必须含非空 name");
+            }
+            Double max = isFiniteNumber(ind.get("max")) ? ind.get("max").doubleValue() : null;
+            if (max == null) return err("indicators 每项的 max 必须为有限数字");
+            String n = ind.get("name").asText();
+            indNames.add(n);
+            radarIndicator.add(Map.of("name", n, "max", max));
+            // 防编造校验：指标名必须出现在本轮工具返回结果中
+            if (!allTraces.contains(n)) {
+                return err("雷达图指标【" + n + "】未出现在任何工具返回结果中，疑似编造，已拒绝渲染。"
+                        + "请重新基于真实查询结果调用 render_chart。");
+            }
+        }
+
+        JsonNode seriesNode = args.path("series");
+        if (!seriesNode.isArray() || seriesNode.isEmpty() || seriesNode.size() > 4) {
+            return err("radar 需要 series 为 1-4 个 {name,values} 的数组");
+        }
+        List<Map<String, Object>> radarData = new ArrayList<>();
+        List<String> seriesNames = new ArrayList<>();
+        List<List<Object>> seriesValues = new ArrayList<>();
+        int totalPoints = 0;
+        for (JsonNode s : seriesNode) {
+            String sname = s.path("name").asText("").trim();
+            if (sname.isEmpty()) return err("series 每项必须含 name");
+            // series name 采用宽松校验：可能是"份数""销售额"这类聚合列名，
+            // 若工具返回文本中确实不存在该字面词则不拦截，避免误拒（数值仍严格校验）。
+            JsonNode vals = s.path("values");
+            if (!vals.isArray() || vals.size() != indNames.size()) {
+                return err("series【" + sname + "】的 values 长度必须等于 indicators 长度(" + indNames.size() + ")");
+            }
+            List<Object> vlist = new ArrayList<>();
+            for (JsonNode v : vals) {
+                if (!isFiniteNumber(v)) return err("series【" + sname + "】的数值必须为有限数字（不允许 NaN/Infinity/字符串）");
+                vlist.add(v.numberValue());
+            }
+            totalPoints += vlist.size();
+            seriesNames.add(sname);
+            seriesValues.add(vlist);
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", sname);
+            one.put("value", vlist);
+            one.put("areaStyle", Map.of("opacity", 0.15));
+            radarData.add(one);
+        }
+        if (totalPoints > MULTI_SERIES_POINT_CAP) {
+            return err("多系列总点数不得超过 " + MULTI_SERIES_POINT_CAP + "（当前 " + totalPoints + "）");
+        }
+
+        Map<String, Object> echartsOption = new LinkedHashMap<>();
+        echartsOption.put("tooltip", Map.of("trigger", "item"));
+        echartsOption.put("legend", Map.of("orient", "vertical", "left", "left"));
+        echartsOption.put("radar", Map.of("indicator", radarIndicator));
+        echartsOption.put("series", List.of(Map.of("type", "radar", "data", radarData)));
+
+        List<List<Object>> rows = new ArrayList<>();
+        for (int i = 0; i < indNames.size(); i++) {
+            List<Object> row = new ArrayList<>();
+            row.add(indNames.get(i));
+            for (List<Object> sv : seriesValues) row.add(sv.get(i));
+            rows.add(row);
+        }
+        List<Object> headers = new ArrayList<>();
+        headers.add("指标");
+        headers.addAll(seriesNames);
+        return buildWidget(WIDGET_TYPES.get("radar"), title,
+                Map.of("indicators", indNames, "series", radarData), echartsOption, headers, rows, totalPoints);
+    }
+
+    /** 双轴组合图：categories:[...]（1-50）+ series:[{name,type:'bar'|'line',data:[...]}]（2-3，长度对齐） */
+    private ToolExecution renderDualAxisChart(String title, JsonNode args, String allTraces) {
+        JsonNode cats = args.path("categories");
+        if (!cats.isArray() || cats.isEmpty() || cats.size() > 50) {
+            return err("dual_axis 需要 categories 为 1-50 个字符串的数组");
+        }
+        List<String> categories = new ArrayList<>();
+        for (JsonNode c : cats) {
+            String name = c.asText("").trim();
+            if (name.isEmpty()) return err("categories 每项必须为非空字符串");
+            categories.add(name);
+            // 防编造校验：类目名必须出现在本轮工具返回结果中
+            if (!allTraces.contains(name)) {
+                return err("图表类目【" + name + "】未出现在任何工具返回结果中，疑似编造，已拒绝渲染。"
+                        + "请重新基于真实查询结果调用 render_chart。");
+            }
+        }
+
+        JsonNode seriesNode = args.path("series");
+        if (!seriesNode.isArray() || seriesNode.size() < 2 || seriesNode.size() > 3) {
+            return err("dual_axis 需要 series 为 2-3 个 {name,type,data} 的数组");
+        }
+        List<Map<String, Object>> echartsSeries = new ArrayList<>();
+        List<String> seriesNames = new ArrayList<>();
+        List<List<Object>> seriesValues = new ArrayList<>();
+        int totalPoints = 0;
+        for (int idx = 0; idx < seriesNode.size(); idx++) {
+            JsonNode s = seriesNode.get(idx);
+            String sname = s.path("name").asText("").trim();
+            if (sname.isEmpty()) return err("series 每项必须含 name");
+            // series name 宽松校验：聚合列名（份数/销售额）可能不出现在工具文本中，不拦截。
+            String stype = s.path("type").asText("").trim();
+            if (!"bar".equals(stype) && !"line".equals(stype)) {
+                return err("series【" + sname + "】的 type 必须为 bar 或 line");
+            }
+            JsonNode vals = s.path("data");
+            if (!vals.isArray() || vals.size() != categories.size()) {
+                return err("series【" + sname + "】的 data 长度必须等于 categories 长度(" + categories.size() + ")");
+            }
+            List<Object> vlist = new ArrayList<>();
+            for (JsonNode v : vals) {
+                if (!isFiniteNumber(v)) return err("series【" + sname + "】的数值必须为有限数字（不允许 NaN/Infinity/字符串）");
+                vlist.add(v.numberValue());
+            }
+            totalPoints += vlist.size();
+            seriesNames.add(sname);
+            seriesValues.add(vlist);
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", sname);
+            one.put("type", stype);
+            one.put("data", vlist);
+            // 第 1 个系列挂左轴，第 2 个挂右轴，第 3 个（如有）回到左轴用折线
+            one.put("yAxisIndex", idx == 1 ? 1 : 0);
+            if ("line".equals(stype)) one.put("smooth", true);
+            one.put("itemStyle", Map.of("color", idx == 1 ? LINE_COLOR : PRIMARY_COLOR));
+            echartsSeries.add(one);
+        }
+        if (totalPoints > MULTI_SERIES_POINT_CAP) {
+            return err("多系列总点数不得超过 " + MULTI_SERIES_POINT_CAP + "（当前 " + totalPoints + "）");
+        }
+
+        Map<String, Object> echartsOption = new LinkedHashMap<>();
+        echartsOption.put("tooltip", Map.of("trigger", "axis", "axisPointer", Map.of("type", "cross")));
+        echartsOption.put("legend", Map.of("top", 0));
+        echartsOption.put("grid", Map.of("left", "3%", "right", "4%", "bottom", "8%", "containLabel", true));
+        echartsOption.put("xAxis", List.of(Map.of("type", "category", "data", categories,
+                "axisLabel", Map.of("interval", 0, "rotate", 18))));
+        echartsOption.put("yAxis", List.of(
+                Map.of("type", "value", "name", seriesNames.get(0)),
+                Map.of("type", "value", "name", seriesNames.get(1))));
+        echartsOption.put("series", echartsSeries);
+
+        List<List<Object>> rows = new ArrayList<>();
+        for (int i = 0; i < categories.size(); i++) {
+            List<Object> row = new ArrayList<>();
+            row.add(categories.get(i));
+            for (List<Object> sv : seriesValues) row.add(sv.get(i));
+            rows.add(row);
+        }
+        List<Object> headers = new ArrayList<>();
+        headers.add("类目");
+        headers.addAll(seriesNames);
+        List<Map<String, Object>> payloadSeries = new ArrayList<>();
+        for (int i = 0; i < seriesNames.size(); i++) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("name", seriesNames.get(i));
+            one.put("type", echartsSeries.get(i).get("type"));
+            one.put("data", seriesValues.get(i));
+            payloadSeries.add(one);
+        }
+        return buildWidget(WIDGET_TYPES.get("dual_axis"), title,
+                Map.of("categories", categories, "series", payloadSeries), echartsOption, headers, rows, totalPoints);
+    }
+
+    /** 统一装配 GenerativeWidgetVO（exportData 为 {headers, rows} 通用导出载荷） */
+    private ToolExecution buildWidget(String widgetType, String title, Object payload,
+                                      Map<String, Object> echartsOption,
+                                      List<Object> headers, List<List<Object>> rows, int pointCount) {
         GenerativeWidgetVO widget = GenerativeWidgetVO.builder()
                 .id("widget_chart_" + UUID.randomUUID().toString().substring(0, 6))
                 .type(widgetType)
                 .title(title.trim())
-                .data(Map.of("points", rows))
+                .data(payload)
                 .echartsOption(echartsOption)
-                .exportData(Map.of(
-                        "headers", List.of(optText(args, "x_label") != null ? optText(args, "x_label") : "名称",
-                                optText(args, "y_label") != null ? optText(args, "y_label") : "数值"),
-                        "rows", rows))
+                .exportData(Map.of("headers", headers, "rows", rows))
                 .build();
-        return new ToolExecution("{\"chartRendered\":true,\"points\":" + names.size() + "}", null, widget, null, null);
+        return new ToolExecution("{\"chartRendered\":true,\"points\":" + pointCount + "}", null, widget, null, null);
+    }
+
+    /** 是否为有限数值节点；非数字或 NaN/Infinity 返回 false（用于拒绝非法数值，保留原数值类型用于导出） */
+    private boolean isFiniteNumber(JsonNode node) {
+        return node != null && node.isNumber() && Double.isFinite(node.doubleValue());
     }
 
     // =========================================================================

@@ -62,6 +62,38 @@ test('parseMarkdown renders headings as strong with inline font size', () => {
   assert.match(html, /<strong[^>]*font-size:\s*16px[^>]*>本周新品<\/strong>/)
 })
 
+test('parseMarkdown renders images with safe http(s) url', () => {
+  const html = parseMarkdown('![招牌五花肉](https://cdn.example.com/a.png)')
+  assert.match(html, /<img[^>]*src="https:\/\/cdn\.example\.com\/a\.png"/)
+  assert.match(html, /alt="招牌五花肉"/)
+  assert.match(html, /max-width:100%/)
+})
+
+test('parseMarkdown renders links as colored span without anchor tag', () => {
+  const html = parseMarkdown('点击[查看完整菜单](https://example.com/menu)了解详情')
+  assert.match(html, /<span[^>]*color:#2563eb[^>]*>查看完整菜单<\/span>/)
+  assert.doesNotMatch(html, /<a[\s>]/)
+  assert.doesNotMatch(html, /\]\(https:\/\/example\.com\/menu\)/)
+})
+
+test('parseMarkdown rejects javascript: protocol and degrades to plain text', () => {
+  const linkHtml = parseMarkdown('[点我](javascript:alert(1))')
+  assert.doesNotMatch(linkHtml, /<span/)
+  assert.doesNotMatch(linkHtml, /<a[\s>]/)
+  assert.match(linkHtml, /javascript:alert\(1\)/)
+
+  const imgHtml = parseMarkdown('![图](javascript:alert(1))')
+  assert.doesNotMatch(imgHtml, /<img/)
+  assert.match(imgHtml, /!\[图\]/)
+})
+
+test('parseMarkdown does not let link rule swallow image syntax', () => {
+  const html = parseMarkdown('![图](https://a.com/b.png)')
+  assert.match(html, /<img[^>]*src="https:\/\/a\.com\/b\.png"/)
+  assert.doesNotMatch(html, /<span/)
+  assert.doesNotMatch(html, /!\[图\]/)
+})
+
 test('parseMarkdown degrades gracefully for empty and invalid inputs', () => {
   assert.equal(typeof parseMarkdown(''), 'string')
   assert.doesNotThrow(() => parseMarkdown(''))

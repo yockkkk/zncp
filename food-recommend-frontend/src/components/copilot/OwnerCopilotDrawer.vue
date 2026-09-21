@@ -136,15 +136,8 @@
                       <span>{{ widget.title }}</span>
                     </div>
 
-                    <!-- ECharts 交互可视化图表组件 (柱状图/折线图/饼图) -->
-                    <GenerativeChartWidget
-                      v-if="
-                        widget.type === 'BAR_CHART' ||
-                        widget.type === 'LINE_CHART' ||
-                        widget.type === 'PIE_CHART'
-                      "
-                      :widget="widget"
-                    />
+                    <!-- ECharts 交互可视化图表组件 (柱状/折线/饼图/面积/环形/玫瑰/雷达/双轴等) -->
+                    <GenerativeChartWidget v-if="isChartWidget(widget.type)" :widget="widget" />
 
                     <!-- 标签演化词云/列表 -->
                     <div
@@ -329,6 +322,7 @@ import {
 } from '@element-plus/icons-vue'
 import { sendOwnerCopilotChat, streamCopilotSSE } from '../../api'
 import { renderMarkdown } from '../../utils/markdown'
+import { pickThinkingPhrases, phraseForTool } from '../../utils/thinkingPhrases'
 import GenerativeChartWidget from './GenerativeChartWidget.vue'
 
 const router = useRouter()
@@ -434,19 +428,21 @@ const scrollToBottom = () => {
   })
 }
 
-/* ================= 等待态「思考中」轮播文案 ================= */
-const thinkingTexts = ['正在理解您的问题…', '正在检索经营数据…', '正在组织分析结论…']
-const thinkingText = ref(thinkingTexts[0])
+/* ================= 等待态「思考中」轮播文案（场景化文案池） ================= */
+// 当前轮播文案池，由 startThinkingRotation(phrases) 按提问场景注入
+const thinkingTexts = ref(pickThinkingPhrases(''))
+const thinkingText = ref(thinkingTexts.value[0])
 let thinkingTimer = null
 
-const startThinkingRotation = () => {
+const startThinkingRotation = (phrases) => {
   stopThinkingRotation()
-  thinkingText.value = thinkingTexts[0]
+  thinkingTexts.value = Array.isArray(phrases) && phrases.length ? phrases : pickThinkingPhrases('')
+  thinkingText.value = thinkingTexts.value[0]
   let idx = 0
   // 每 1.8s 轮播一条等待文案，响应返回或组件卸载时清除
   thinkingTimer = setInterval(() => {
-    idx = (idx + 1) % thinkingTexts.length
-    thinkingText.value = thinkingTexts[idx]
+    idx = (idx + 1) % thinkingTexts.value.length
+    thinkingText.value = thinkingTexts.value[idx]
   }, 1800)
 }
 
@@ -469,26 +465,24 @@ const safeMarkdownPrefix = (text) => {
 }
 
 /* ============ 自适应打字机（借鉴 aichat 模板 createTypewriter） ============ */
-// 16ms tick（~60fps），按缓冲积压量动态调速：积压大时加速追赶，避免延迟累积
+// 16ms tick（~60fps），按缓冲积压量动态调速：积压越多每 tick 吐字越多，但永不一次性全吐
 const createAdaptiveTypewriter = () => {
   let buffer = ''
   let timer = null
   let callback = null
   const TICK_INTERVAL = 16
-  const MAX_BUFFER = 100
+  // 缓冲积压每 80 字提升 1 字/tick，每 tick 上限 4 字（约 250 字/秒，600 字约 2.4 秒打完）
+  const SPEED_DIVISOR = 80
+  const MAX_CHARS_PER_TICK = 4
 
   function start(cb) {
     callback = cb
     timer = setInterval(() => {
       if (buffer.length > 0 && callback) {
-        let count
-        if (buffer.length > MAX_BUFFER) {
-          count = buffer.length // 一次性全吐追赶
-        } else if (buffer.length > 50) count = 15
-        else if (buffer.length > 20) count = 8
-        else if (buffer.length > 8) count = 4
-        else count = 2
-        count = Math.min(count, buffer.length)
+        const count = Math.min(
+          MAX_CHARS_PER_TICK,
+          Math.max(1, Math.ceil(buffer.length / SPEED_DIVISOR))
+        )
         const text = buffer.slice(0, count)
         buffer = buffer.slice(count)
         callback(text)
@@ -527,6 +521,10 @@ const visibleSteps = (msg) => {
   const count = typeof msg.revealedSteps === 'number' ? msg.revealedSteps : msg.thoughtSteps.length
   return msg.thoughtSteps.slice(0, count)
 }
+
+// 挂件分发：凡是以 _CHART 结尾的类型（BAR/LINE/PIE/AREA/HBAR/DONUT/ROSE/RADAR/DUAL_AXIS）
+// 统一交给 GenerativeChartWidget 渲染，避免新增图表类型被漏掉
+const isChartWidget = (type) => typeof type === 'string' && type.endsWith('_CHART')
 
 // 思维链逐步点亮：每 350ms 点亮一步，全部点亮后开始打字机输出
 const startStepReveal = (msg) => {
@@ -716,8 +714,8 @@ const sendMessage = async () => {
   })
   inputPrompt.value = ''
   loading.value = true
-  // 启动「思考中」轮播文案
-  startThinkingRotation()
+  // 启动「思考中」轮播文案（按提问场景选择文案池）
+  startThinkingRotation(pickThinkingPhrases(query))
   scrollToBottom()
 
   // 流式路径：先推入空助手消息占位，thought 帧即推即亮，message 帧驱动自适应打字机
@@ -760,6 +758,11 @@ const sendMessage = async () => {
         if (step && typeof step === 'object') {
           assistantMsg.thoughtSteps.push(step)
           assistantMsg.revealedSteps = assistantMsg.thoughtSteps.length
+          // 真实工具名命中映射时，立即把等待文案切为该工具语义
+          const toolPhrase = phraseForTool(step.toolName)
+          if (toolPhrase) {
+            thinkingText.value = toolPhrase
+          }
           scrollToBottom()
         }
       } else if (chunk.type === 'message') {

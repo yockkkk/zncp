@@ -9,6 +9,8 @@
  * 支持的语法子集：
  * - 标题：# ~ ######（渲染为加粗 <strong>，按级别递减字号，inline style 控制）
  * - 加粗：**文本**；斜体：*文本*；行内代码：`文本`
+ * - 图片：![alt](url)，仅允许 http/https（渲染为 <img>，非法协议降级为原文）
+ * - 链接：[text](url)，仅允许 http/https（渲染为带色下划线 <span>，不做真实跳转）
  * - 围栏代码块：以 ``` 独占一行开始/结束（浅灰底、等宽字体，换行保留）
  * - 无序列表：行首 - 或 * 加空格（连续行合并为一个 <ul>）
  * - 有序列表：行首 数字. 加空格（连续行合并为一个 <ol>）
@@ -35,12 +37,29 @@ function escapeHtml(input) {
     .replace(/'/g, '&#39;')
 }
 
-// 行内解析：行内代码 -> 加粗 -> 斜体（入参必须已经过 escapeHtml 转义）
+// URL 白名单：仅允许 http/https 协议，其余（如 javascript:、data:）一律拒绝
+function isSafeUrl(url) {
+  return /^https?:\/\//i.test(String(url == null ? '' : url).trim())
+}
+
+// 行内解析：行内代码 -> 图片 -> 链接 -> 加粗 -> 斜体（入参必须已经过 escapeHtml 转义）
 function renderInline(escapedText) {
   let out = escapedText
   // 行内代码：浅灰底等宽
   out = out.replace(/`([^`]+)`/g, (match, code) => {
     return '<code style="background:#f1f5f9;color:#0369a1;padding:1px 4px;border-radius:3px;font-family:Menlo,Consolas,monospace;font-size:' + (BASE_FONT_SIZE - 1) + 'px;">' + code + '</code>'
+  })
+  // 图片：![alt](url)。必须先于链接规则匹配，避免 ![x](y) 被链接规则误吞；
+  // URL 非 http/https 时降级为转义后的原文，防 javascript: 注入
+  out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, url) => {
+    if (!isSafeUrl(url)) return match
+    return '<img src="' + url + '" alt="' + alt + '" style="max-width:100%;border-radius:6px;margin:4px 0;" />'
+  })
+  // 链接：[text](url)。小程序 rich-text 内 a 标签不可靠，渲染为带色下划线 span，不做真实跳转；
+  // URL 非 http/https 时整段降级为原文
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (match, text, url) => {
+    if (!isSafeUrl(url)) return match
+    return '<span style="color:#2563eb;text-decoration:underline;">' + text + '</span>'
   })
   // 加粗
   out = out.replace(/\*\*([^*]+)\*\*/g, (match, text) => {

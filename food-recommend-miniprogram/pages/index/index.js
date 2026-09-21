@@ -2,9 +2,9 @@ const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const waiterSocket = require('../../utils/waiterSocket')
 const mdParser = require('../../utils/mdParser')
+const thinkingPhrases = require('../../utils/thinkingPhrases')
 
-// 服务员 Copilot 回复打字机速度：每 tick 追加字符数 / 间隔 ms
-const COPILOT_TYPE_CHARS_PER_TICK = 2
+// 服务员 Copilot 回复打字机：间隔 ms（每 tick 字符数按剩余长度自适应，见 _playWaiterCopilotAnimation）
 const COPILOT_TYPE_INTERVAL_MS = 30
 
 Page({
@@ -37,6 +37,7 @@ Page({
     copilotVisible: false,
     copilotInput: '',
     copilotLoading: false,
+    copilotThinkingText: '正在理解您的问题…',
     copilotMessages: [
       {
         role: 'assistant',
@@ -142,6 +143,7 @@ Page({
     this._isMounted = false
     this.closeWaiterRealtime()
     this._clearCopilotAnimationTimers()
+    this._stopThinkingRotation()
   },
 
   connectWaiterRealtime(user) {
@@ -591,6 +593,8 @@ Page({
       copilotLoading: true,
       copilotScrollTarget: 'copilot-bottom-anchor'
     })
+    // 请求进行中启动场景化思考文案轮播（无定时器环境自动跳过）
+    this._startThinkingRotation(query)
 
     const storeId = (this.data.userInfo && (this.data.userInfo.storeId || this.data.userInfo.store_id)) || 1
     try {
@@ -632,6 +636,9 @@ Page({
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
+    } finally {
+      // 请求结束统一停止思考文案轮播
+      this._stopThinkingRotation()
     }
   },
 
@@ -652,7 +659,9 @@ Page({
         clearInterval(timer)
         return
       }
-      pending.shown = Math.min(pending.shown + COPILOT_TYPE_CHARS_PER_TICK, fullContent.length)
+      // 自适应步长：长文本每 tick 多打几个字，整体耗时稳定在约 2 秒内
+      const step = Math.min(4, Math.max(1, Math.ceil((fullContent.length - pending.shown) / 60)))
+      pending.shown = Math.min(pending.shown + step, fullContent.length)
       const finished = pending.shown >= fullContent.length
       this._updateCopilotMessage(pending.msgIndex, {
         content: fullContent.slice(0, pending.shown),
@@ -702,6 +711,30 @@ Page({
     }
     this._copilotTimers = []
     this._copilotPending = null
+  },
+
+  // ===== 场景化思考文案轮播：请求进行中每 1.8s 切换一条文案 =====
+
+  // 无定时器环境（如 node 测试沙箱）直接跳过轮播，仅保留静态文案，保证行为可断言
+  _startThinkingRotation(question) {
+    this._stopThinkingRotation()
+    const phrases = thinkingPhrases.pickThinkingPhrases(question)
+    if (!phrases || phrases.length === 0) return
+    this.setData({ copilotThinkingText: phrases[0] })
+    if (typeof setInterval !== 'function' || typeof clearInterval !== 'function') return
+    this._thinkingPhraseIndex = 0
+    this._thinkingTimer = setInterval(() => {
+      this._thinkingPhraseIndex = (this._thinkingPhraseIndex + 1) % phrases.length
+      this.setData({ copilotThinkingText: phrases[this._thinkingPhraseIndex] })
+    }, 1800)
+  },
+
+  _stopThinkingRotation() {
+    if (typeof clearInterval === 'function' && this._thinkingTimer) {
+      clearInterval(this._thinkingTimer)
+    }
+    this._thinkingTimer = null
+    this._thinkingPhraseIndex = 0
   },
 
   switchToCustomerDining() {

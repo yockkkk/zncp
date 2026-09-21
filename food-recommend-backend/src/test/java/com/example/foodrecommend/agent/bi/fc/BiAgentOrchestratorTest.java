@@ -1,6 +1,7 @@
 package com.example.foodrecommend.agent.bi.fc;
 
 import com.example.foodrecommend.config.AiModelConfig;
+import com.example.foodrecommend.dto.copilot.GenerativeWidgetVO;
 import com.example.foodrecommend.dto.copilot.OwnerCopilotChatRequest;
 import com.example.foodrecommend.dto.copilot.OwnerCopilotChatResponse;
 import com.example.foodrecommend.dto.copilot.ThoughtStepVO;
@@ -308,5 +309,180 @@ class BiAgentOrchestratorTest {
         for (ThoughtStepVO s : resp.getThoughtSteps()) {
             assertThat(s.getExecutionDurationMs()).isGreaterThanOrEqualTo(1L);
         }
+    }
+
+    // =========================================================================
+    // 生成式图表扩展：新增类型 / 多系列协议 / 选型与校验
+    // =========================================================================
+
+    /** 取 widget 的 exportData（Object）为 Map，便于断言表头与行 */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> exportDataOf(GenerativeWidgetVO widget) {
+        return (Map<String, Object>) widget.getExportData();
+    }
+
+    /** 准备一次菜品聚合查询并压入首轮脚本，返回"农家小炒肉/红烧牛肉"两条真实数据 */
+    private void scriptSalesQuery() {
+        when(dataMapper.querySalesAggregation(eq("dish"), any(), any(), any(), any()))
+                .thenReturn(List.of(salesRow("农家小炒肉", 12), salesRow("红烧牛肉", 5)));
+        chatClient.script.add("{\"thought\":\"先查真实数据\",\"tool\":\"query_sales_aggregation\","
+                + "\"arguments\":{\"dimension\":\"dish\"}}");
+    }
+
+    @Test
+    @DisplayName("新增单系列类型：area/hbar/donut/rose 均渲染成功并返回对应 widget type")
+    void testNewSingleSeriesChartTypes() {
+        scriptSalesQuery();
+        for (String t : List.of("area", "hbar", "donut", "rose")) {
+            chatClient.script.add("{\"thought\":\"画" + t + "图\",\"tool\":\"render_chart\","
+                    + "\"arguments\":{\"type\":\"" + t + "\",\"title\":\"" + t + "图\","
+                    + "\"data\":[{\"name\":\"农家小炒肉\",\"value\":12},{\"name\":\"红烧牛肉\",\"value\":5}]}}");
+        }
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"已按不同图形展示。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("画图看看", "conv-chart-new1"));
+
+        assertThat(resp.getGenerativeWidgets()).extracting(GenerativeWidgetVO::getType)
+                .containsExactly("AREA_CHART", "HBAR_CHART", "DONUT_CHART", "ROSE_CHART");
+        assertThat(resp.getThoughtSteps()).hasSize(6);
+        assertThat(resp.getThoughtSteps()).allSatisfy(s -> assertThat(s.getStatus()).isEqualTo("SUCCESS"));
+    }
+
+    @Test
+    @DisplayName("非法 type：scatter 不在白名单 → 拒绝渲染并标注 FAILED")
+    void testIllegalChartTypeRejected() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"用非法类型\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"scatter\",\"title\":\"散点图\","
+                + "\"data\":[{\"name\":\"农家小炒肉\",\"value\":12}]}}");
+        chatClient.script.add("{\"thought\":\"改用合法类型\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"暂不支持该图形。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("画散点图", "conv-chart-illegal"));
+
+        assertThat(resp.getGenerativeWidgets()).isEmpty();
+        assertThat(resp.getThoughtSteps().get(1).getStatus()).isEqualTo("FAILED");
+        assertThat(resp.getThoughtSteps().get(1).getDescription()).contains("type 必须为");
+    }
+
+    @Test
+    @DisplayName("radar：indicators 与 series.values 对齐时渲染，exportData 表头为指标+各系列名")
+    void testRadarChartRendered() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"多维对比\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"radar\",\"title\":\"菜品多维对比\","
+                + "\"indicators\":[{\"name\":\"servings\",\"max\":50},{\"name\":\"revenue\",\"max\":600},{\"name\":\"orders\",\"max\":50}],"
+                + "\"series\":[{\"name\":\"农家小炒肉\",\"values\":[12,456,12]},{\"name\":\"红烧牛肉\",\"values\":[5,190,5]}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"多维对比已生成。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("多维度对比一下", "conv-chart-radar"));
+
+        assertThat(resp.getGenerativeWidgets()).hasSize(1);
+        GenerativeWidgetVO widget = resp.getGenerativeWidgets().get(0);
+        assertThat(widget.getType()).isEqualTo("RADAR_CHART");
+        Map<String, Object> exportData = exportDataOf(widget);
+        assertThat(exportData.get("headers")).isEqualTo(List.of("指标", "农家小炒肉", "红烧牛肉"));
+        List<?> rows = (List<?>) exportData.get("rows");
+        assertThat(rows).hasSize(3);
+        assertThat(rows.get(0)).isEqualTo(List.of("servings", 12, 5));
+        assertThat(rows.get(1)).isEqualTo(List.of("revenue", 456, 190));
+    }
+
+    @Test
+    @DisplayName("radar：series.values 长度与 indicators 不一致 → 拒绝渲染并标注 FAILED")
+    void testRadarLengthMismatchRejected() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"长度写错\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"radar\",\"title\":\"长度错\","
+                + "\"indicators\":[{\"name\":\"servings\",\"max\":50},{\"name\":\"revenue\",\"max\":600}],"
+                + "\"series\":[{\"name\":\"农家小炒肉\",\"values\":[12]}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"长度不一致。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("雷达图", "conv-chart-radar-bad"));
+
+        assertThat(resp.getGenerativeWidgets()).isEmpty();
+        assertThat(resp.getThoughtSteps().get(1).getStatus()).isEqualTo("FAILED");
+        assertThat(resp.getThoughtSteps().get(1).getDescription()).contains("values 长度必须等于");
+    }
+
+    @Test
+    @DisplayName("radar 防编造：指标名不在工具返回中 → 拒绝渲染")
+    void testRadarFabricatedIndicatorRejected() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"编造指标\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"radar\",\"title\":\"假指标\","
+                + "\"indicators\":[{\"name\":\"毛利率\",\"max\":100},{\"name\":\"客单价\",\"max\":200}],"
+                + "\"series\":[{\"name\":\"农家小炒肉\",\"values\":[12,456]}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"以真实数据为准。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("指标雷达图", "conv-chart-radar-fake"));
+
+        assertThat(resp.getGenerativeWidgets()).isEmpty();
+        assertThat(resp.getThoughtSteps().get(1).getStatus()).isEqualTo("FAILED");
+        assertThat(resp.getThoughtSteps().get(1).getDescription()).contains("疑似编造");
+    }
+
+    @Test
+    @DisplayName("dual_axis：categories 与双系列对齐时渲染，exportData 表头为类目+系列名")
+    void testDualAxisChartRendered() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"份数与金额双轴\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"dual_axis\",\"title\":\"份数与销售额\","
+                + "\"categories\":[\"农家小炒肉\",\"红烧牛肉\"],"
+                + "\"series\":[{\"name\":\"份数\",\"type\":\"bar\",\"data\":[12,5]},"
+                + "{\"name\":\"销售额\",\"type\":\"line\",\"data\":[456,190]}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"双轴图已生成。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("份数和金额一起看", "conv-chart-dual"));
+
+        assertThat(resp.getGenerativeWidgets()).hasSize(1);
+        GenerativeWidgetVO widget = resp.getGenerativeWidgets().get(0);
+        assertThat(widget.getType()).isEqualTo("DUAL_AXIS_CHART");
+        Map<String, Object> exportData = exportDataOf(widget);
+        assertThat(exportData.get("headers")).isEqualTo(List.of("类目", "份数", "销售额"));
+        List<?> rows = (List<?>) exportData.get("rows");
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0)).isEqualTo(List.of("农家小炒肉", 12, 456));
+        assertThat(rows.get(1)).isEqualTo(List.of("红烧牛肉", 5, 190));
+    }
+
+    @Test
+    @DisplayName("dual_axis 防编造：类目名不在工具返回中 → 拒绝渲染")
+    void testDualAxisFabricatedCategoryRejected() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"编造类目\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"dual_axis\",\"title\":\"假类目\","
+                + "\"categories\":[\"不存在的菜\"],"
+                + "\"series\":[{\"name\":\"份数\",\"type\":\"bar\",\"data\":[99]},"
+                + "{\"name\":\"销售额\",\"type\":\"line\",\"data\":[999]}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"以真实数据为准。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("双轴图", "conv-chart-dual-fake"));
+
+        assertThat(resp.getGenerativeWidgets()).isEmpty();
+        assertThat(resp.getThoughtSteps().get(1).getStatus()).isEqualTo("FAILED");
+        assertThat(resp.getThoughtSteps().get(1).getDescription()).contains("疑似编造");
+    }
+
+    @Test
+    @DisplayName("新类型防编造：hbar 引用工具结果外的 name → 拒绝渲染")
+    void testHbarFabricatedNameRejected() {
+        scriptSalesQuery();
+        chatClient.script.add("{\"thought\":\"编造数据点\",\"tool\":\"render_chart\","
+                + "\"arguments\":{\"type\":\"hbar\",\"title\":\"假排行\","
+                + "\"data\":[{\"name\":\"不存在的菜\",\"value\":99}]}}");
+        chatClient.script.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"以真实数据为准。\"}}");
+
+        OwnerCopilotChatResponse resp = orchestrator.run(request("排行榜", "conv-chart-hbar-fake"));
+
+        assertThat(resp.getGenerativeWidgets()).isEmpty();
+        assertThat(resp.getThoughtSteps()).anySatisfy(s -> assertThat(s.getStatus()).isEqualTo("FAILED"));
     }
 }
