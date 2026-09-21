@@ -98,7 +98,11 @@
                 <!-- eslint-disable vue/no-v-html -->
                 <div
                   class="narrative-content md-body"
-                  v-html="renderMarkdown(msg.typedText != null ? msg.typedText : msg.narrative)"
+                  v-html="
+                    renderMarkdown(
+                      safeMarkdownPrefix(msg.typedText != null ? msg.typedText : msg.narrative)
+                    )
+                  "
                 />
                 <!-- eslint-enable vue/no-v-html -->
 
@@ -362,6 +366,17 @@ const stopThinkingRotation = () => {
     clearInterval(thinkingTimer)
     thinkingTimer = null
   }
+}
+
+/* ============ 打字机中间态保护 ============ */
+// 打字机前缀可能停在 ** 未闭合处，此时 marked 会把定界符当字面量渲染出星号。
+// 渲染前移除悬挂的 ** 标记（只删 2 个符号、保留文字），闭合后再整体加粗，避免闪星号。
+const safeMarkdownPrefix = (text) => {
+  if (!text) return text
+  const count = (text.match(/\*\*/g) || []).length
+  if (count % 2 === 0) return text
+  const idx = text.lastIndexOf('**')
+  return text.slice(0, idx) + text.slice(idx + 2)
 }
 
 /* ============ 自适应打字机（借鉴 aichat 模板 createTypewriter） ============ */
