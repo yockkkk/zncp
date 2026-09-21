@@ -9,10 +9,10 @@
       <span class="trigger-label">服务助手</span>
     </div>
 
-    <!-- 侧边抽屉面板 (现代圆角卡片抽屉) -->
+    <!-- 侧边抽屉面板 (现代圆角卡片抽屉，宽度随屏幕自适应) -->
     <el-drawer
       v-model="drawerVisible"
-      size="520px"
+      :size="drawerSize"
       direction="rtl"
       :destroy-on-close="false"
       class="copilot-drawer waiter-drawer"
@@ -80,8 +80,13 @@
                   </div>
                 </div>
 
-                <!-- 自然语言回复文本 -->
-                <div class="narrative-content">{{ msg.narrative }}</div>
+                <!-- 自然语言回复文本 (Markdown 渲染 + 打字机流式输出，内容已经 DOMPurify 消毒) -->
+                <!-- eslint-disable vue/no-v-html -->
+                <div
+                  class="narrative-content md-body"
+                  v-html="renderMarkdown(msg.typedText != null ? msg.typedText : msg.narrative)"
+                />
+                <!-- eslint-enable vue/no-v-html -->
 
                 <!-- 动作联动反馈卡片 (若有结构化数据) -->
                 <div v-if="msg.actionType && msg.actionType !== 'NONE'" class="action-card-box">
@@ -130,10 +135,22 @@
             </div>
           </div>
 
-          <!-- 加载中占位 -->
-          <div v-if="loading" class="loading-bubble">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>AI 助手正在同步后厨工单与桌台状态...</span>
+          <!-- 等待中占位：左侧助手头像 + 思考中组合动画（旋转圆环 + 跳动圆点 + 轮播文案） -->
+          <div v-if="loading" class="assistant-row thinking-row">
+            <div class="assistant-avatar-badge">
+              <el-icon :size="16"><Bell /></el-icon>
+            </div>
+            <div class="assistant-card thinking-card">
+              <div class="thinking-inner">
+                <span class="thinking-ring" />
+                <span class="thinking-dots">
+                  <span class="thinking-dot" />
+                  <span class="thinking-dot" />
+                  <span class="thinking-dot" />
+                </span>
+                <span class="thinking-text">{{ thinkingText }}</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -199,7 +216,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Bell,
@@ -213,6 +230,7 @@ import {
 import { ElNotification, ElMessage } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import { sendWaiterCopilotCommand } from '../../api'
+import { renderMarkdown } from '../../utils/markdown'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -223,6 +241,13 @@ const isListening = ref(false)
 let recognitionInstance = null
 const inputPrompt = ref('')
 const chatScrollRef = ref(null)
+
+// 抽屉宽度自适应：小屏（<768px）用近全屏宽度，桌面端保持固定 520px
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
+const drawerSize = computed(() => (windowWidth.value < 768 ? '94%' : '520px'))
+const handleWindowResize = () => {
+  windowWidth.value = window.innerWidth
+}
 
 const presetPrompts = [
   {
@@ -274,6 +299,8 @@ const toggleDrawer = () => {
 }
 
 const clearMessages = () => {
+  // 清空对话时终止所有进行中的打字机动画
+  clearAllMessageTimers()
   conversationId.value = null
   messages.value = [
     {
@@ -298,6 +325,69 @@ const scrollToBottom = () => {
       chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
     }
   })
+}
+
+/* ================= 等待态「思考中」轮播文案（服务员语境） ================= */
+const thinkingTexts = ['正在读取桌台与订单…', '正在核对后厨进度…', '正在整理回复…']
+const thinkingText = ref(thinkingTexts[0])
+let thinkingTimer = null
+
+const startThinkingRotation = () => {
+  stopThinkingRotation()
+  thinkingText.value = thinkingTexts[0]
+  let idx = 0
+  // 每 1.8s 轮播一条等待文案，响应返回或组件卸载时清除
+  thinkingTimer = setInterval(() => {
+    idx = (idx + 1) % thinkingTexts.length
+    thinkingText.value = thinkingTexts[idx]
+  }, 1800)
+}
+
+const stopThinkingRotation = () => {
+  if (thinkingTimer) {
+    clearInterval(thinkingTimer)
+    thinkingTimer = null
+  }
+}
+
+/* ================= 打字机流式输出 ================= */
+// 定时器统一存模块级 Map（不挂在消息对象上，避免被响应式系统 observe）
+const typeTimerMap = new Map()
+
+// 打字机：每 24ms 追加 2~3 个字符，当前子串经 renderMarkdown 渲染
+const startTypewriter = (msg) => {
+  const full = typeof msg.narrative === 'string' ? msg.narrative : ''
+  if (!full) {
+    // narrative 为空则跳过打字，直接显示
+    msg.typedText = ''
+    return
+  }
+  msg.typedText = ''
+  let pos = 0
+  const timer = setInterval(() => {
+    pos = Math.min(full.length, pos + 2 + Math.floor(Math.random() * 2))
+    msg.typedText = full.slice(0, pos)
+    // 打字期间保持滚动到底部
+    scrollToBottom()
+    if (pos >= full.length) {
+      clearInterval(timer)
+      typeTimerMap.delete(msg)
+      msg.typedText = full
+    }
+  }, 24)
+  typeTimerMap.set(msg, timer)
+}
+
+// 清空所有消息相关定时器（发新消息 / 清空对话 / 组件卸载时调用）
+const clearAllMessageTimers = () => {
+  typeTimerMap.forEach((timer, msg) => {
+    clearInterval(timer)
+    // 未完成的打字机直接补全为完整文本，避免停留在半截内容
+    if (msg && typeof msg.narrative === 'string') {
+      msg.typedText = msg.narrative
+    }
+  })
+  typeTimerMap.clear()
 }
 
 const getSpeechRecognitionClass = () => {
@@ -399,12 +489,17 @@ const sendMessage = async (isVoice = false) => {
     stopSpeechRecognition()
   }
 
+  // 发新消息前终止上一条消息可能仍在进行的打字机动画
+  clearAllMessageTimers()
+
   messages.value.push({
     role: 'user',
     content: query
   })
   inputPrompt.value = ''
   loading.value = true
+  // 启动「思考中」轮播文案
+  startThinkingRotation()
   scrollToBottom()
 
   try {
@@ -430,9 +525,13 @@ const sendMessage = async (isVoice = false) => {
       deepLinks: [
         { label: '前往点单中心', path: '/waiter/orders' },
         { label: '查看历史记录', path: '/waiter/history' }
-      ]
+      ],
+      // 打字机从空串开始流式输出
+      typedText: ''
     }
     messages.value.push(newMsg)
+    // 从响应式数组取回代理对象再启动动画，保证 typedText 变更可触发视图更新
+    startTypewriter(messages.value[messages.value.length - 1])
   } catch (err) {
     messages.value.push({
       role: 'assistant',
@@ -440,10 +539,14 @@ const sendMessage = async (isVoice = false) => {
       actionType: null,
       executed: false,
       suggestions: ['查看待出餐菜品', '查看所有就餐中桌位'],
-      deepLinks: [{ label: '前往点单中心', path: '/waiter/orders' }]
+      deepLinks: [{ label: '前往点单中心', path: '/waiter/orders' }],
+      typedText: ''
     })
+    startTypewriter(messages.value[messages.value.length - 1])
   } finally {
     loading.value = false
+    // 响应返回，停止轮播文案
+    stopThinkingRotation()
     scrollToBottom()
   }
 }
@@ -630,9 +733,15 @@ watch(drawerVisible, (visible) => {
 
 onMounted(() => {
   connectWebSocket()
+  // 监听窗口尺寸变化，驱动抽屉宽度自适应
+  window.addEventListener('resize', handleWindowResize)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleWindowResize)
+  // 组件卸载时清理所有轮播/打字机定时器
+  stopThinkingRotation()
+  clearAllMessageTimers()
   cleanupSocket()
   if (recognitionInstance) {
     try {
@@ -942,13 +1051,12 @@ onUnmounted(() => {
   margin-top: 1px;
 }
 
-/* 自然语言叙述 */
+/* 自然语言叙述（Markdown 渲染，换行交给 markdown 处理） */
 .narrative-content {
   font-size: 14px;
   color: #1e293b;
   line-height: 1.6;
   margin-bottom: 12px;
-  white-space: pre-line;
 }
 
 /* 动作反馈卡片 */
@@ -1205,14 +1313,212 @@ onUnmounted(() => {
   }
 }
 
-.loading-bubble {
+/* 等待态「思考中」组合动画（旋转圆环 + 跳动圆点 + 轮播文案，琥珀主题） */
+.thinking-row {
+  align-self: flex-start;
+  width: 100%;
+}
+
+.thinking-card {
+  padding: 12px 14px;
+}
+
+.thinking-inner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+/* 旋转圆环：border 双色 + 0.8s 线性无限旋转 */
+.thinking-ring {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fde68a;
+  border-top-color: #d97706;
+  animation: thinking-rotate 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes thinking-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 三个跳动圆点，错开 delay 形成波浪 */
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+  animation: thinking-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.thinking-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes thinking-dot-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.thinking-text {
   font-size: 12px;
+  color: #b45309;
+}
+
+/* ================= Markdown 正文样式（v-html 内容需 :deep 穿透，琥珀主题） ================= */
+.md-body {
+  word-break: break-word;
+}
+
+.md-body :deep(p) {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
+.md-body :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.md-body :deep(h1),
+.md-body :deep(h2),
+.md-body :deep(h3),
+.md-body :deep(h4) {
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 10px 0 6px;
+  color: #78350f;
+}
+
+.md-body :deep(h1) {
+  font-size: 17px;
+}
+
+.md-body :deep(h2) {
+  font-size: 16px;
+}
+
+.md-body :deep(h3) {
+  font-size: 15px;
+}
+
+.md-body :deep(h4) {
+  font-size: 14px;
+}
+
+.md-body :deep(ul),
+.md-body :deep(ol) {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+
+.md-body :deep(li) {
+  margin: 2px 0;
+  line-height: 1.6;
+}
+
+.md-body :deep(strong) {
+  font-weight: 700;
+  color: #92400e;
+}
+
+.md-body :deep(a) {
   color: #d97706;
-  padding: 8px 12px;
-  background: #fffbeb;
+  text-decoration: none;
+}
+
+.md-body :deep(a:hover) {
+  text-decoration: underline;
+}
+
+/* 表格：横向滚动容器防撑破气泡 */
+.md-body :deep(.md-table-wrap) {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.md-body :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+
+.md-body :deep(th),
+.md-body :deep(td) {
+  border: 1px solid #fde68a;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.md-body :deep(th) {
+  background: #fef3c7;
+  font-weight: 600;
+  color: #92400e;
+}
+
+/* 行内代码 */
+.md-body :deep(code) {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  background: #fef3c7;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12.5px;
+  color: #92400e;
+}
+
+/* 代码块：深琥珀底 + 横向滚动 */
+.md-body :deep(pre) {
+  background: #451a03;
+  padding: 10px 12px;
   border-radius: 8px;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.md-body :deep(pre code) {
+  background: transparent;
+  color: #fde68a;
+  padding: 0;
+  font-size: 12px;
+}
+
+/* 引用块：左边框 + 缩进 + 灰字 */
+.md-body :deep(blockquote) {
+  border-left: 3px solid #f59e0b;
+  padding-left: 10px;
+  margin: 8px 0;
+  color: #64748b;
+}
+
+.md-body :deep(blockquote p) {
+  margin: 0;
+}
+
+.md-body :deep(hr) {
+  border: none;
+  border-top: 1px solid #fde68a;
+  margin: 10px 0;
 }
 </style>

@@ -669,7 +669,11 @@
           </view>
           <view class="copilot-msg-content-wrap">
             <view class="copilot-msg-bubble {{item.role}}">
-              <text>{{item.content}}</text>
+              <!-- 助手消息：优先渲染 Markdown 解析出的富文本；打字机阶段（html 未生成）回退纯文本 -->
+              <rich-text wx:if="{{item.role === 'assistant' && item.html}}" class="copilot-rich-bubble" nodes="{{item.html}}"></rich-text>
+              <text wx:else>{{item.content}}</text>
+              <!-- 打字机光标：仅在渐进输出期间展示 -->
+              <text wx:if="{{item.typing}}" class="copilot-type-cursor"></text>
             </view>
 
             <!-- 规格多轮澄清选项药丸 (Clarification Chips) -->
@@ -760,7 +764,7 @@
               <view class="trace-header">
                 <text class="trace-header-tag">⚡ 具身执行跟踪 (Action Trace)</text>
               </view>
-              <view class="trace-step {{step.status || 'done'}}" wx:for="{{item.actionTrace}}" wx:for-item="step" wx:key="step">
+              <view class="trace-step {{step.status || 'done'}} trace-step-enter" wx:if="{{step.revealed !== false}}" wx:for="{{item.actionTrace}}" wx:for-item="step" wx:key="step">
                 <view class="step-icon-wrap">
                   <text class="step-icon">{{step.icon || '✓'}}</text>
                 </view>
@@ -872,6 +876,22 @@
           <view class="action-card-footer">
             <button class="action-cancel-btn" bindtap="cancelCopilotActionCard">{{currentActionCard.cancelText || '取消'}}</button>
             <button class="action-confirm-btn" bindtap="confirmCopilotActionCard">{{currentActionCard.confirmText || '确认修改'}}</button>
+          </view>
+        </view>
+
+        <!-- 等待占位思考气泡：请求进行中时展示旋转圆环 + 三连跳动圆点 -->
+        <view class="copilot-thinking-row" wx:if="{{copilotLoading}}">
+          <view class="copilot-msg-avatar">
+            <view class="copilot-orb-inner"></view>
+          </view>
+          <view class="copilot-msg-bubble assistant copilot-thinking-bubble">
+            <view class="copilot-thinking-spinner"></view>
+            <view class="copilot-thinking-dots">
+              <view class="copilot-thinking-dot dot-1"></view>
+              <view class="copilot-thinking-dot dot-2"></view>
+              <view class="copilot-thinking-dot dot-3"></view>
+            </view>
+            <text class="copilot-thinking-text">智能体正在思考…</text>
           </view>
         </view>
 
