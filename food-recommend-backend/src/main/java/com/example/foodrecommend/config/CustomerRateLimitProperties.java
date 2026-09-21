@@ -10,4 +10,6 @@ import org.springframework.context.annotation.Configuration;
 public class CustomerRateLimitProperties {
     private boolean enabled = true;
     private int dailyAiLimit = 30;
+    /** 全局限额兜底：单实例每日 AI 调用总量上限，<=0 表示不限制 */
+    private int dailyGlobalLimit = 10000;
 }

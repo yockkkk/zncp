@@ -230,6 +230,10 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
         if (orderId == null && (sessionId == null || sessionId.isBlank())) {
             throw new BusinessException("orderId 或 sessionId 必须提供至少一个");
         }
+        // SEC-2：评价查询必须按可信身份过滤（openid 由控制器以令牌写入），防止枚举 orderId 读他人评价
+        if (openid == null || openid.isBlank()) {
+            throw new BusinessException("缺少顾客身份标识，请先登录后再查询评价");
+        }
 
         LambdaQueryWrapper<DishReview> qw = new LambdaQueryWrapper<>();
         if (orderId != null) {
@@ -237,9 +241,7 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
         } else {
             qw.eq(DishReview::getSessionId, sessionId);
         }
-        if (openid != null && !openid.isBlank()) {
-            qw.eq(DishReview::getOpenid, openid.trim());
-        }
+        qw.eq(DishReview::getOpenid, openid.trim());
         qw.orderByAsc(DishReview::getId);
 
         List<DishReview> reviews = dishReviewMapper.selectList(qw);
@@ -264,19 +266,7 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
                 } catch (Exception ignored) {}
             }
 
-            return CustomerOrderReviewDetailDTO.builder()
-                    .reviewed(false)
-                    .hasReviewed(false)
-                    .orderId(orderId)
-                    .sessionId(sid)
-                    .storeId(storeId)
-                    .tableNumber(tableNumber)
-                    .openid(openid)
-                    .overallRating(null)
-                    .serviceRating(null)
-                    .createTime(null)
-                    .dishReviews(Collections.emptyList())
-                    .build();
+            return CustomerOrderReviewDetailDTO.notReviewed(orderId, sid, storeId, tableNumber, openid);
         }
 
         DishReview first = reviews.get(0);

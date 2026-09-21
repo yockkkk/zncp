@@ -133,12 +133,9 @@ public class DishServiceImpl extends ServiceImpl<DishMapper, Dish> implements Di
         if (dish == null) {
             throw new BusinessException("菜品不存在");
         }
-        // 原子扣减：使用SQL级别 SET stock = stock - quantity, sales = sales + quantity WHERE stock >= quantity
-        LambdaUpdateWrapper<Dish> wrapper = new LambdaUpdateWrapper<>();
-        wrapper.setSql("stock = stock - " + quantity + ", sales = sales + " + quantity)
-               .eq(Dish::getId, id)
-               .ge(Dish::getStock, quantity);
-        int rows = baseMapper.update(null, wrapper);
+        // CFG-2：原子扣减走 DishMapper.deductStock（占位符绑定 + stock >= quantity 条件更新），
+        // 命中 0 行即代表并发条件下库存不足，不会超卖。
+        int rows = baseMapper.deductStock(id, quantity);
         if (rows == 0) {
             throw new BusinessException("库存不足，当前库存: " + (dish.getStock() == null ? 0 : dish.getStock()));
         }

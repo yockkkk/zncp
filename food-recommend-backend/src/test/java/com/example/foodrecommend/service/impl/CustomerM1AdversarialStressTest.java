@@ -232,9 +232,10 @@ public class CustomerM1AdversarialStressTest {
         org.springframework.test.util.ReflectionTestUtils.setField(dishServiceImpl, "baseMapper", dishMapper);
 
         // Simulate atomic update rows: exactly 5 succeed, subsequent ones return 0 rows (depleted)
+        // CFG-2：DishServiceImpl 现在走 DishMapper.deductStock（占位符绑定条件更新）
         AtomicInteger remaining = new AtomicInteger(5);
         when(dishMapper.selectById(301L)).thenReturn(dish);
-        when(dishMapper.update(isNull(), any(LambdaUpdateWrapper.class))).thenAnswer(invocation -> {
+        when(dishMapper.deductStock(eq(301L), anyInt())).thenAnswer(invocation -> {
             if (remaining.decrementAndGet() >= 0) {
                 return 1; // 1 row updated
             } else {

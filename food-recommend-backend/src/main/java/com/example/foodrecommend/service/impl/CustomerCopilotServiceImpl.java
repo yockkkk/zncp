@@ -52,11 +52,13 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
             throw new BusinessException("消息内容不能为空");
         }
 
-        // 校验或补全就餐会话与成员身份隔离
+        // 校验或补全就餐会话与成员身份隔离（SEC-2：提供 sessionId 即无条件强制成员校验，
+        // openid 由控制器以令牌身份写入，缺失即拒绝，杜绝"省略 openid 绕过校验读取他桌订单"）
         if (request.getSessionId() != null && !request.getSessionId().trim().isEmpty()) {
-            if (request.getOpenid() != null && !request.getOpenid().trim().isEmpty()) {
-                assertSessionMember(request.getSessionId(), request.getOpenid().trim());
+            if (request.getOpenid() == null || request.getOpenid().trim().isEmpty()) {
+                throw new BusinessException("缺少顾客身份标识，请先登录后再操作就餐会话");
             }
+            assertSessionMember(request.getSessionId(), request.getOpenid().trim());
             DiningSession session = diningSessionMapper.selectById(request.getSessionId());
             if (session != null) {
                 if (request.getStoreId() == null) request.setStoreId(session.getStoreId());
@@ -85,16 +87,25 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
             persistAndBroadcastServiceCall(request, response.getServiceCard());
         }
 
-        // 废除催单机制：消除 DISH_RUSH STOMP 广播，统一返回亲切安抚文案维护后厨生产秩序
-        if (isRushDishIntent(request.getMessage(), response)) {
-            if (response != null) {
-                response.setReply("后厨师傅正在按制作顺序精心烹饪中，美味值得稍候片刻，菜品一出锅会第一时间为您送达上桌~");
-            }
-            log.info("[CustomerCopilot] Rush intent detected for table={}, suppressed DISH_RUSH broadcast per rush abolition policy",
-                    request.getTableNumber());
-        }
+        // 催单安抚策略：催单机制已废除（不广播 DISH_RUSH），统一改写为安抚文案维护后厨生产秩序
+        applyRushPacificationPolicy(request.getMessage(), request.getTableNumber(), response);
 
         return response;
+    }
+
+    /**
+     * 催单安抚策略（产品决策：废除催单广播）。识别到顾客催单意图、或模型回复中承诺
+     * "加急催促出餐" 时，将回复统一改写为安抚文案，避免对后厨生产秩序的干扰。
+     */
+    private void applyRushPacificationPolicy(String message, String tableNumber, CustomerCopilotChatResponse response) {
+        if (!isRushDishIntent(message, response)) {
+            return;
+        }
+        if (response != null) {
+            response.setReply("后厨师傅正在按制作顺序精心烹饪中，美味值得稍候片刻，菜品一出锅会第一时间为您送达上桌~");
+        }
+        log.info("[CustomerCopilot] Rush intent detected for table={}, reply pacified per rush abolition policy",
+                tableNumber);
     }
 
     @Override
@@ -386,43 +397,5 @@ public class CustomerCopilotServiceImpl implements CustomerCopilotService {
         boolean responseMatch = response != null && response.getReply() != null
                 && response.getReply().contains("加急催促出餐");
         return keywordMatch || responseMatch;
-    }
-
-    private void broadcastDishRush(CustomerCopilotChatRequest request, List<WaiterOrderDTO> activeOrders) {
-        try {
-            Long storeId = request.getStoreId() != null ? request.getStoreId() : 1L;
-            String tableNumber = request.getTableNumber() != null ? request.getTableNumber() : "当前桌";
-            Long orderId = null;
-            List<Long> orderIds = new java.util.ArrayList<>();
-            if (activeOrders != null) {
-                for (WaiterOrderDTO o : activeOrders) {
-                    if (o.getId() != null) {
-                        orderIds.add(o.getId());
-                    }
-                }
-                if (!orderIds.isEmpty()) {
-                    orderId = orderIds.get(0);
-                }
-            }
-
-            String timestamp = LocalDateTime.now().toString();
-            WaiterRealtimeEventDTO rushEvent = WaiterRealtimeEventDTO.builder()
-                    .type("DISH_RUSH")
-                    .storeId(storeId)
-                    .tableId(request.getTableId())
-                    .tableNumber(tableNumber)
-                    .sessionId(request.getSessionId())
-                    .orderId(orderId)
-                    .orderIds(orderIds)
-                    .rushCount(1)
-                    .timestamp(timestamp)
-                    .message("🔥 " + tableNumber + " 桌顾客发起了催单！请后厨加急制作")
-                    .build();
-
-            messagingTemplate.convertAndSend("/topic/store/" + storeId + "/waiters", rushEvent);
-            log.info("[CustomerCopilot] Broadcasted DISH_RUSH event for table={}, orderId={}, storeId={}", tableNumber, orderId, storeId);
-        } catch (Exception e) {
-            log.warn("[CustomerCopilot] Failed to broadcast DISH_RUSH event: {}", e.getMessage());
-        }
     }
 }

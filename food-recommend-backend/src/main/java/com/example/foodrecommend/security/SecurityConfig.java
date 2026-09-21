@@ -35,7 +35,11 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 // 公开接口
                 .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/customer/**", "/api/customer/copilot/service/cancel").permitAll()
+                // 顾客登录入口公开（签发绑定 openid 的 JWT）
+                .requestMatchers("/api/customer/auth/**").permitAll()
+                // 其余顾客接口必须持顾客/员工令牌访问，openid 以令牌为准（SEC-1）
+                .requestMatchers("/api/customer/**").authenticated()
+                // WebSocket 握手放行，STOMP CONNECT/SUBSCRIBE 帧由 ChannelInterceptor 鉴权（SEC-3）
                 .requestMatchers("/ws/**", "/ws").permitAll()
                 // 静态资源
                 .requestMatchers("/uploads/**").permitAll()

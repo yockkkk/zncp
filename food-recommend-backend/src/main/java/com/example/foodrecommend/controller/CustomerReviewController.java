@@ -4,6 +4,7 @@ import com.example.foodrecommend.common.Result;
 import com.example.foodrecommend.dto.CustomerOrderReviewDetailDTO;
 import com.example.foodrecommend.dto.CustomerReviewSubmitRequest;
 import com.example.foodrecommend.dto.CustomerReviewSubmitResponse;
+import com.example.foodrecommend.security.SecurityUtils;
 import com.example.foodrecommend.service.CustomerReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,6 +37,7 @@ public class CustomerReviewController {
             @Valid @RequestBody CustomerReviewSubmitRequest request) {
         log.info("[CustomerReviewController] Received review submission for orderId={}, sessionId={}, dishCount={}",
                 request.getOrderId(), request.getSessionId(), request.getReviews() != null ? request.getReviews().size() : 0);
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         CustomerReviewSubmitResponse response = customerReviewService.submitReviews(request);
         return Result.success("评价已收到，感谢您的反馈！", response);
     }
@@ -48,7 +50,8 @@ public class CustomerReviewController {
             @RequestParam(value = "openid", required = false) String openid) {
         log.info("[CustomerReviewController] Querying review for orderId={}, sessionId={}, openid={}",
                 orderId, sessionId, openid);
-        CustomerOrderReviewDetailDTO detail = customerReviewService.getOrderReviewDetail(orderId, sessionId, openid);
+        CustomerOrderReviewDetailDTO detail = customerReviewService.getOrderReviewDetail(
+                orderId, sessionId, SecurityUtils.resolveOpenid(openid));
         return Result.success(detail);
     }
 }

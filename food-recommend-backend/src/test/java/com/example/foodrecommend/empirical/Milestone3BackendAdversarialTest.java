@@ -665,7 +665,7 @@ public class Milestone3BackendAdversarialTest {
             assertThat(finalTags).hasSize(1);
             assertThat(finalTags.get(0).getTagName()).isEqualTo("份量充足");
 
-            CustomerOrderReviewDetailDTO detail = reviewService.getOrderReviewDetail(2001L, "sess_pipe_test", null);
+            CustomerOrderReviewDetailDTO detail = reviewService.getOrderReviewDetail(2001L, "sess_pipe_test", "openid_pipe_test");
             assertThat(detail.getDishReviews()).isNotEmpty();
             List<DishReviewTagDTO> detailTags = detail.getDishReviews().get(0).getTags();
             System.out.println("[EMPIRICAL FINDING] Detail tags count seen by user: " + detailTags.size());

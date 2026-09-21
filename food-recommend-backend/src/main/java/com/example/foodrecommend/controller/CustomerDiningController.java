@@ -11,6 +11,7 @@ import com.example.foodrecommend.dto.CustomerSessionBindResponse;
 import com.example.foodrecommend.dto.CustomerVoiceTextRequest;
 import com.example.foodrecommend.dto.CustomerVoiceTextResponse;
 import com.example.foodrecommend.dto.RecommendWithScriptDTO;
+import com.example.foodrecommend.security.SecurityUtils;
 import com.example.foodrecommend.service.CustomerDiningService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,33 +34,37 @@ public class CustomerDiningController {
     @PostMapping("/bind")
     public Result<CustomerSessionBindResponse> bindTable(
             @Valid @RequestBody CustomerSessionBindRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("绑定餐桌成功", customerDiningService.bindTable(request));
     }
 
     @PostMapping("/voice-text")
     public Result<CustomerVoiceTextResponse> collectVoiceText(
             @Valid @RequestBody CustomerVoiceTextRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("偏好收集成功", customerDiningService.collectVoiceText(request));
     }
 
     @PostMapping("/voice")
     public Result<CustomerVoiceTextResponse> collectVoiceAudio(
             @RequestParam("sessionId") String sessionId,
-            @RequestParam("openid") String openid,
+            @RequestParam(value = "openid", required = false) String openid,
             @RequestParam("file") MultipartFile file) {
         return Result.success("语音偏好收集成功",
-                customerDiningService.collectVoiceAudio(sessionId, openid, file));
+                customerDiningService.collectVoiceAudio(sessionId, SecurityUtils.resolveOpenid(openid), file));
     }
 
     @PostMapping("/tags/reset")
     public Result<CustomerSessionBindResponse> resetTags(
             @Valid @RequestBody com.example.foodrecommend.dto.CustomerSessionResetRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("偏好已清空，可重新录入", customerDiningService.resetTags(request));
     }
 
     @PostMapping("/recommend/trigger")
     public Result<RecommendWithScriptDTO> triggerRecommendation(
             @Valid @RequestBody CustomerRecommendTriggerRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("推荐生成成功", customerDiningService.triggerRecommendation(request));
     }
 
@@ -67,12 +72,14 @@ public class CustomerDiningController {
     @PostMapping("/order/submit")
     public Result<CustomerOrderSubmitResponse> submitOrder(
             @Valid @RequestBody CustomerOrderSubmitRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("已通知服务员", customerDiningService.submitOrder(request));
     }
 
     @PostMapping("/checkout")
     public Result<CustomerSessionCheckoutResponse> checkoutSession(
             @Valid @RequestBody CustomerSessionCheckoutRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("结账成功", customerDiningService.checkoutSession(request));
     }
 
@@ -81,7 +88,7 @@ public class CustomerDiningController {
     public Result<com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse> getSessionStatus(
             @RequestParam("sessionId") String sessionId,
             @RequestParam(value = "openid", required = false) String openid) {
-        return Result.success(customerDiningService.getSessionStatus(sessionId, openid));
+        return Result.success(customerDiningService.getSessionStatus(sessionId, SecurityUtils.resolveOpenid(openid)));
     }
 
     /** 顾客自主选菜：获取全店菜品列表（按分类分组） */
@@ -96,9 +103,9 @@ public class CustomerDiningController {
     /** 查询顾客历史消费点单记录 */
     @GetMapping({"/orders/history", "/order/history"})
     public Result<java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO>> getOrderHistory(
-            @RequestParam("openid") String openid,
+            @RequestParam(value = "openid", required = false) String openid,
             @RequestParam(value = "storeId", required = false) Long storeId) {
-        return Result.success(customerDiningService.getOrderHistory(openid, storeId));
+        return Result.success(customerDiningService.getOrderHistory(SecurityUtils.resolveOpenid(openid), storeId));
     }
 
     /** 顾客端查询当前门店餐桌列表及其实时占用状态（空闲/就餐中/待清台） */
@@ -112,9 +119,9 @@ public class CustomerDiningController {
     /** 检测顾客当前是否有未结账的就餐会话与订单（支持重进恢复与跨桌防呆） */
     @GetMapping({"/active", "/session/active"})
     public Result<com.example.foodrecommend.dto.CustomerActiveSessionDTO> getActiveSession(
-            @RequestParam("openid") String openid,
+            @RequestParam(value = "openid", required = false) String openid,
             @RequestParam(value = "storeId", required = false) Long storeId) {
-        return Result.success(customerDiningService.getActiveSession(openid, storeId));
+        return Result.success(customerDiningService.getActiveSession(SecurityUtils.resolveOpenid(openid), storeId));
     }
 }
 

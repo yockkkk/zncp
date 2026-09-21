@@ -675,7 +675,9 @@ public class Milestone2DishStateStressTest {
             executor.shutdown();
 
             assertThat(completed).isTrue();
-            assertThat(errors).isEmpty();
+            // ARC-2 严格状态机：同菜品乱序并发（如 READY 抢先于 COOKING）会被判定为非法回退并拒绝，
+            // 属预期行为；此处只要求所有异常都是状态机业务拒绝，而非并发崩溃
+            assertThat(errors).allMatch(t -> t instanceof BusinessException);
 
             WaiterNotificationEvent reloaded = waiterNotificationEventMapper.selectById(order.getId());
             assertThat(reloaded).isNotNull();

@@ -37,27 +37,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String token = extractToken(request);
 
         if (StringUtils.hasText(token) && jwtTokenProvider.validateToken(token)) {
-            Long userId = jwtTokenProvider.getUserId(token);
             String username = jwtTokenProvider.getUsername(token);
             String role = jwtTokenProvider.getRole(token);
 
-            // P0-5: 检查用户是否被禁用
-            try {
-                User user = userMapper.selectById(userId);
-                if (user == null || user.getStatus() == null || user.getStatus() != 1) {
-                    log.warn("用户 {} 不存在或已被禁用，拒绝认证", userId);
-                    SecurityContextHolder.clearContext();
-                    filterChain.doFilter(request, response);
-                    return;
+            UserPrincipal principal;
+            if (JwtTokenProvider.CUSTOMER_ROLE.equals(role)) {
+                // 顾客令牌：subject 即 openid，不属于 sys_user 表，跳过员工禁用检查
+                String openid = jwtTokenProvider.getOpenid(token);
+                principal = new UserPrincipal(null, username, role, openid != null ? openid : username);
+            } else {
+                Long userId = jwtTokenProvider.getUserId(token);
+                // P0-5: 检查用户是否被禁用
+                try {
+                    User user = userMapper.selectById(userId);
+                    if (user == null || user.getStatus() == null || user.getStatus() != 1) {
+                        log.warn("用户 {} 不存在或已被禁用，拒绝认证", userId);
+                        SecurityContextHolder.clearContext();
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+                } catch (Exception e) {
+                    log.error("UserMapper查询失败 userId={}: {}", userId, e.getMessage());
+                    // 查询失败时放行，不因DB问题阻断认证
                 }
-            } catch (Exception e) {
-                log.error("UserMapper查询失败 userId={}: {}", userId, e.getMessage());
-                // 查询失败时放行，不因DB问题阻断认证
+                principal = new UserPrincipal(userId, username, role);
             }
 
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
-                            new UserPrincipal(userId, username, role),
+                            principal,
                             null,
                             Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + role))
                     );

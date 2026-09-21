@@ -3,13 +3,17 @@ package com.example.foodrecommend.event;
 import com.example.foodrecommend.service.DishEvolutionEngine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * 菜品风味动态演化事件监听器
- * 运行在 dishEvolutionExecutor 专属有界线程池中，非阻塞解耦评价处理
+ * 运行在 dishEvolutionExecutor 专属有界线程池中，非阻塞解耦评价处理。
+ *
+ * <p>CON-1：仅在评价写库事务提交成功后才触发（AFTER_COMMIT），消除
+ * "读到未提交数据 / 事务回滚后标签仍进化" 的发布/提交竞态。</p>
  */
 @Slf4j
 @Component
@@ -19,7 +23,7 @@ public class DishEvolutionEventListener {
     private final DishEvolutionEngine dishEvolutionEngine;
 
     @Async("dishEvolutionExecutor")
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onReviewSubmitted(ReviewSubmittedEvent event) {
         if (event == null || event.getItems() == null || event.getItems().isEmpty()) {
             log.warn("Received empty ReviewSubmittedEvent, ignoring.");

@@ -156,6 +156,7 @@ public class Milestone2ChallengerEmpiricalTest {
         void testChatPersistsToWaiterNotificationEvent() {
             CustomerCopilotChatRequest req = CustomerCopilotChatRequest.builder()
                     .sessionId("sess_persist_01")
+                    .openid("member_openid_persist_01")
                     .storeId(2L)
                     .tableId(5L)
                     .tableNumber("V01")
@@ -264,6 +265,7 @@ public class Milestone2ChallengerEmpiricalTest {
         void testNegativeFoodQueryNeverInsertsWaiterCall() {
             CustomerCopilotChatRequest req = CustomerCopilotChatRequest.builder()
                     .sessionId("sess_neg_service")
+                    .openid("member_openid_neg_service")
                     .storeId(1L)
                     .tableId(1L)
                     .tableNumber("A01")

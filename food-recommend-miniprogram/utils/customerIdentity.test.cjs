@@ -34,10 +34,12 @@ function loadCustomerIdentity(wxMock) {
   return module.exports
 }
 
-test('resolveCustomerIdentity returns cached customer openid before wx.login', async () => {
+test('resolveCustomerIdentity returns cached customer identity when token still valid', async () => {
   const wxMock = {
     getStorageSync(key) {
-      return key === 'customerOpenid' ? 'openid-cached' : ''
+      if (key === 'customerOpenid') return 'openid-cached'
+      if (key === 'customerToken') return 'jwt-cached'
+      return ''
     },
     login() {
       throw new Error('wx.login should not be called')
@@ -48,7 +50,41 @@ test('resolveCustomerIdentity returns cached customer openid before wx.login', a
   const result = await identity.resolveCustomerIdentity()
 
   assert.equal(result.openid, 'openid-cached')
+  assert.equal(result.token, 'jwt-cached')
   assert.equal(result.guest, false)
+})
+
+test('resolveCustomerIdentity refreshes token when cache holds openid but no token', async () => {
+  const stored = { customerOpenid: 'openid-cached-no-token' }
+  const requests = []
+  const wxMock = {
+    getStorageSync(key) {
+      return stored[key]
+    },
+    setStorageSync(key, value) {
+      stored[key] = value
+    },
+    login({ success }) {
+      success({ code: 'wx-code-refresh' })
+    },
+    request(options) {
+      requests.push(options)
+      options.success({
+        data: {
+          code: 200,
+          data: { openid: 'openid-cached-no-token', token: 'jwt-refreshed' }
+        }
+      })
+    }
+  }
+  const identity = loadCustomerIdentity(wxMock)
+
+  const result = await identity.resolveCustomerIdentity()
+
+  assert.equal(requests[0].url, 'http://127.0.0.1:8080/api/customer/auth/wx-login')
+  assert.equal(result.token, 'jwt-refreshed')
+  assert.equal(stored.customerToken, 'jwt-refreshed')
+  assert.equal(identity.getCustomerToken(), 'jwt-refreshed')
 })
 
 test('resolveCustomerIdentity exchanges wx code for customer openid', async () => {
@@ -71,7 +107,8 @@ test('resolveCustomerIdentity exchanges wx code for customer openid', async () =
           code: 200,
           data: {
             openid: 'openid-real',
-            unionid: 'union-real'
+            unionid: 'union-real',
+            token: 'jwt-real'
           }
         }
       })
@@ -85,9 +122,11 @@ test('resolveCustomerIdentity exchanges wx code for customer openid', async () =
   assert.equal(requests[0].data.code, 'wx-code-1')
   assert.equal(result.openid, 'openid-real')
   assert.equal(result.unionid, 'union-real')
+  assert.equal(result.token, 'jwt-real')
   assert.equal(result.guest, false)
   assert.equal(stored.customerOpenid, 'openid-real')
   assert.equal(stored.customerUnionid, 'union-real')
+  assert.equal(stored.customerToken, 'jwt-real')
 })
 
 test('resolveCustomerIdentity falls back to guest openid when wx login fails', async () => {
@@ -110,6 +149,37 @@ test('resolveCustomerIdentity falls back to guest openid when wx login fails', a
   assert.equal(result.guest, true)
   assert.match(result.openid, /^guest_/)
   assert.equal(stored.customerOpenid, result.openid)
+})
+
+test('resolveCustomerIdentity issues guest token via guest-login when wx login fails', async () => {
+  const stored = {}
+  const requests = []
+  const wxMock = {
+    getStorageSync(key) {
+      return stored[key]
+    },
+    setStorageSync(key, value) {
+      stored[key] = value
+    },
+    login({ fail }) {
+      fail(new Error('wx login unavailable'))
+    },
+    request(options) {
+      requests.push(options)
+      options.success({
+        data: { code: 200, data: { openid: 'guest_server_issued', token: 'jwt-guest' } }
+      })
+    }
+  }
+  const identity = loadCustomerIdentity(wxMock)
+
+  const result = await identity.resolveCustomerIdentity()
+
+  assert.equal(requests[0].url, 'http://127.0.0.1:8080/api/customer/auth/guest-login')
+  assert.match(requests[0].data.openid, /^guest_/)
+  assert.equal(result.guest, true)
+  assert.equal(result.token, 'jwt-guest')
+  assert.equal(stored.customerToken, 'jwt-guest')
 })
 
 test('getCustomerProfile, saveCustomerProfile, and isCustomerProfileComplete work correctly', () => {

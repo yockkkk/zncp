@@ -624,9 +624,11 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         if (session == null) {
             throw new BusinessException("就餐会话不存在或已结束");
         }
-        if (!isBlank(openid)) {
-            assertSessionMember(session.getId(), openid.trim());
+        // SEC-2：会话状态含该桌全部订单与消费信息，必须校验成员身份（openid 由控制器以令牌写入）
+        if (isBlank(openid)) {
+            throw new BusinessException("缺少顾客身份标识，请先登录后再查询就餐会话");
         }
+        assertSessionMember(session.getId(), openid.trim());
 
         StoreTable table = storeTableMapper.selectById(session.getTableId());
         CustomerDiningSessionStatusResponse resp = new CustomerDiningSessionStatusResponse();
@@ -791,6 +793,34 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                 .set("status", PAID));
         if (updated != 1) {
             throw new BusinessException("该餐桌已结账");
+        }
+
+        // 同步将该会话下的所有订单事件标记为已支付（PAID / WECHAT）
+        WaiterNotificationEventMapper evMapper = getEventMapper();
+        if (evMapper != null) {
+            try {
+                List<WaiterNotificationEvent> sessionEvents = evMapper.selectList(
+                        new LambdaQueryWrapper<WaiterNotificationEvent>()
+                                .eq(WaiterNotificationEvent::getSessionId, session.getId())
+                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER"));
+                if (sessionEvents != null) {
+                    for (WaiterNotificationEvent ev : sessionEvents) {
+                        if (ev.getPayloadJson() != null) {
+                            try {
+                                WaiterRecommendationEventDTO p = objectMapper.readValue(
+                                        ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                                p.setPaymentStatus("PAID");
+                                p.setPayMethod("WECHAT");
+                                p.setPaidTime(LocalDateTime.now().toString());
+                                ev.setPayloadJson(objectMapper.writeValueAsString(p));
+                                evMapper.updateById(ev);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("结账更新订单支付状态异常: {}", e.getMessage());
+            }
         }
 
         storeTableMapper.update(null, new UpdateWrapper<StoreTable>()
@@ -1235,12 +1265,19 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
                 }
             } catch (Exception ignored) {}
         }
+        if (!isSessionPaid && "PAID".equalsIgnoreCase(payload.getPaymentStatus())) {
+            isSessionPaid = true;
+        }
 
         if (isSessionPaid && ("SERVED".equalsIgnoreCase(evStatus) || "COMPLETED".equalsIgnoreCase(evStatus) || "PAID".equalsIgnoreCase(evStatus))) {
             dto.setStatus("PAID");
         } else {
             dto.setStatus(evStatus);
         }
+
+        String paymentStatus = isSessionPaid ? "PAID" : ("ABNORMAL_CLEARED".equalsIgnoreCase(payload.getPaymentStatus()) ? "ABNORMAL_CLEARED" : "UNPAID");
+        dto.setPaymentStatus(paymentStatus);
+        dto.setPayMethod("WECHAT");
 
         // 评价状态
         boolean reviewed = false;

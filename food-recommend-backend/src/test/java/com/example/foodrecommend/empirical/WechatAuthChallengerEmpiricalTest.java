@@ -3,6 +3,7 @@ package com.example.foodrecommend.empirical;
 import com.example.foodrecommend.common.BusinessException;
 import com.example.foodrecommend.dto.CustomerWxLoginRequest;
 import com.example.foodrecommend.dto.CustomerWxLoginResponse;
+import com.example.foodrecommend.security.JwtTokenProvider;
 import com.example.foodrecommend.service.impl.CustomerAuthServiceImpl;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -64,6 +65,7 @@ public class WechatAuthChallengerEmpiricalTest {
 
     private static final String DEFAULT_APP_ID = "wxccfa9c28c40e97e7";
     private static final String DEFAULT_SECRET = "8a2e3bbbefeb418ee39815f3381fb696";
+    private static final String TEST_JWT_SECRET = "unit-test-jwt-secret-key-please-32bytes-min";
 
     @Mock
     private OkHttpClient httpClient;
@@ -73,7 +75,9 @@ public class WechatAuthChallengerEmpiricalTest {
 
     @BeforeEach
     void setUp() {
-        authService = new CustomerAuthServiceImpl(httpClient);
+        // SEC-1：CustomerAuthServiceImpl 现在依赖 JwtTokenProvider 以签发顾客令牌
+        authService = new CustomerAuthServiceImpl(httpClient,
+                new JwtTokenProvider(TEST_JWT_SECRET, 3_600_000L));
         ReflectionTestUtils.setField(authService, "wxAppId", DEFAULT_APP_ID);
         ReflectionTestUtils.setField(authService, "wxSecret", DEFAULT_SECRET);
 

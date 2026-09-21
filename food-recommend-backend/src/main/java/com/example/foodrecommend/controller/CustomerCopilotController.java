@@ -5,6 +5,7 @@ import com.example.foodrecommend.dto.copilot.CustomerCopilotChatRequest;
 import com.example.foodrecommend.dto.copilot.CustomerCopilotChatResponse;
 import com.example.foodrecommend.dto.copilot.CustomerDishReturnRequest;
 import com.example.foodrecommend.dto.copilot.DishReturnRequestVO;
+import com.example.foodrecommend.security.SecurityUtils;
 import com.example.foodrecommend.service.CustomerCopilotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,6 +28,8 @@ public class CustomerCopilotController {
     @PostMapping("/chat")
     public Result<CustomerCopilotChatResponse> chat(
             @Valid @RequestBody CustomerCopilotChatRequest request) {
+        // SEC-1/2：openid 以令牌为唯一可信来源，覆盖请求体自报值
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success(customerCopilotService.chat(request));
     }
 

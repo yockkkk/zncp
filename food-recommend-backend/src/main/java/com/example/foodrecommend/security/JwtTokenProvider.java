@@ -15,6 +15,9 @@ import java.util.Date;
 @Component
 public class JwtTokenProvider {
 
+    /** 顾客端角色：令牌 subject 为 openid，不对应 sys_user 表记录 */
+    public static final String CUSTOMER_ROLE = "CUSTOMER";
+
     private final SecretKey key;
     private final long expiration;
 
@@ -40,6 +43,31 @@ public class JwtTokenProvider {
                 .expiration(expiryDate)
                 .signWith(key)
                 .compact();
+    }
+
+    /**
+     * 生成顾客端 JWT Token（绑定微信 openid，subject 即 openid）
+     */
+    public String generateCustomerToken(String openid) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + expiration);
+
+        return Jwts.builder()
+                .subject(openid)
+                .claim("username", openid)
+                .claim("role", CUSTOMER_ROLE)
+                .claim("openid", openid)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(key)
+                .compact();
+    }
+
+    /**
+     * 从 Token 中解析顾客 openid（仅顾客令牌）
+     */
+    public String getOpenid(String token) {
+        return parseToken(token).get("openid", String.class);
     }
 
     /**

@@ -27,11 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.foodrecommend.entity.RecommendationFeedback;
+import com.example.foodrecommend.enums.DishStatus;
 import com.example.foodrecommend.enums.OrderStatus;
 import com.example.foodrecommend.mapper.RecommendationFeedbackMapper;
 import com.example.foodrecommend.service.DishService;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -56,6 +60,21 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
     private final DishService dishService;
     private final JdbcTemplate jdbcTemplate;
     private volatile long lastDispatchedId = 0L;
+
+    /**
+     * 订单级互斥锁（CON-3）：订单整单改状态与单菜改状态共用同一把锁，
+     * 串行化对 payloadJson 的读-改-写，防止并发相互覆盖。
+     * Caffeine 限容+过期，避免锁对象随历史订单无限累积（CON-2）。
+     * 注意：仅单 JVM 内有效，多实例部署需以数据库行锁/乐观锁替代（见 ARC-1 演进规划）。
+     */
+    private final Cache<Long, Object> orderLocks = Caffeine.newBuilder()
+            .maximumSize(5_000)
+            .expireAfterAccess(Duration.ofMinutes(30))
+            .build();
+
+    private Object orderLock(Long orderId) {
+        return orderLocks.get(orderId, ignored -> new Object());
+    }
 
     public WaiterNotificationServiceImpl(
             SimpMessagingTemplate messagingTemplate,
@@ -172,6 +191,8 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         }
         event.setItems(items);
         event.setStatus("PENDING");
+        event.setPaymentStatus("UNPAID");
+        event.setPayMethod("WECHAT");
         event.setStockDeducted(true);
         if (items != null) {
             int qty = items.stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
@@ -316,6 +337,13 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         if (orderId == null) {
             throw new BusinessException("订单ID不能为空");
         }
+        // CON-3：与单菜改状态共用同一把订单锁，杜绝批量/单菜并发读改写 payloadJson 相互覆盖
+        synchronized (orderLock(orderId)) {
+            return doUpdateOrderStatus(orderId, newStatus, waiterId);
+        }
+    }
+
+    private WaiterOrderDTO doUpdateOrderStatus(Long orderId, String newStatus, Long waiterId) {
         if (newStatus == null || newStatus.trim().isEmpty()) {
             throw new BusinessException("订单状态不能为空");
         }
@@ -332,7 +360,16 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         }
         currentStatus = currentStatus.trim().toUpperCase();
 
-        // 1. 严格状态机校验
+        // 1. 并发抢单冲突前置识别：目标状态与当前状态相同，说明已被其他服务员抢先处理，
+        //    返回与 CAS 冲突一致的提示（保证"乐观锁防抢单"对外语义稳定）
+        if (currentStatus.equals(upperStatus)) {
+            if ("CONFIRMED".equals(upperStatus)) {
+                throw new BusinessException("该订单已被其他服务员处理，请刷新");
+            }
+            throw new BusinessException("订单状态已变更或已被处理，请刷新");
+        }
+
+        // 2. 严格状态机校验
         OrderStatus.validateTransition(currentStatus, upperStatus);
 
         // 反序列化负载
@@ -360,16 +397,16 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             if (payload.getItems() != null) {
                 for (CustomerOrderItemDTO item : payload.getItems()) {
                     if ("CONFIRMED".equals(upperStatus)) {
-                        if (item.getDishStatus() == null || "PENDING".equalsIgnoreCase(item.getDishStatus())) {
-                            item.setDishStatus("COOKING");
+                        if (item.getDishStatus() == null || DishStatus.PENDING.name().equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus(DishStatus.COOKING.name());
                         }
                     } else if ("SERVED".equals(upperStatus)) {
-                        if (!"RETURNED".equalsIgnoreCase(item.getDishStatus())) {
-                            item.setDishStatus("SERVED");
+                        if (!DishStatus.RETURNED.name().equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus(DishStatus.SERVED.name());
                         }
                     } else if ("CANCELLED".equals(upperStatus)) {
-                        if (!"RETURNED".equalsIgnoreCase(item.getDishStatus())) {
-                            item.setDishStatus("CANCELLED");
+                        if (!DishStatus.RETURNED.name().equalsIgnoreCase(item.getDishStatus())) {
+                            item.setDishStatus(DishStatus.CANCELLED.name());
                         }
                     }
                 }
@@ -567,6 +604,14 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
             }
             dto.setStatus(st.toUpperCase());
 
+            String payStatus = payload.getPaymentStatus();
+            if (payStatus == null || payStatus.isBlank()) {
+                payStatus = "UNPAID";
+            }
+            dto.setPaymentStatus(payStatus);
+            dto.setPayMethod(payload.getPayMethod() != null ? payload.getPayMethod() : "WECHAT");
+            dto.setPaidTime(payload.getPaidTime());
+
             List<CustomerOrderItemDTO> items = payload.getItems();
             if (items != null) {
                 items.forEach(it -> {
@@ -674,12 +719,12 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
         if (status == null || status.trim().isEmpty()) {
             throw new BusinessException("菜品目标状态不能为空");
         }
-        String targetStatus = status.trim().toUpperCase();
-        if (!List.of("PENDING", "COOKING", "READY", "SERVED", "RETURNED").contains(targetStatus)) {
-            throw new BusinessException("非法菜品状态: " + targetStatus);
-        }
+        // ARC-2：菜品状态词表统一由 DishStatus 枚举承载（取值白名单 + 流转合法性）
+        DishStatus target = DishStatus.fromString(status);
+        String targetStatus = target.name();
 
-        synchronized (("order_dish_lock_" + orderId).intern()) {
+        // CON-3：与整单改状态共用同一把订单锁（替换 String.intern() 反模式）
+        synchronized (orderLock(orderId)) {
             WaiterNotificationEvent event = notificationEventMapper.selectById(orderId);
             if (event == null) {
                 throw new BusinessException("点单记录不存在: " + orderId);
@@ -710,19 +755,31 @@ public class WaiterNotificationServiceImpl implements WaiterNotificationService 
 
             String previousStatus = targetItem.getDishStatus();
             if (previousStatus == null || previousStatus.trim().isEmpty()) {
-                previousStatus = "PENDING";
+                previousStatus = DishStatus.PENDING.name();
             }
             previousStatus = previousStatus.toUpperCase();
 
-            if ("RETURNED".equals(previousStatus)) {
-                throw new BusinessException("菜品【" + targetItem.getName() + "】已退菜，不可修改状态");
+            // 1) 菜品终态优先拦截：已退菜/已取消的菜品无论订单处于什么状态都不可再变更
+            try {
+                DishStatus.assertNotTerminal(DishStatus.fromString(previousStatus));
+            } catch (BusinessException e) {
+                throw new BusinessException("菜品【" + targetItem.getName() + "】" + e.getMessage());
             }
 
+            // 2) 订单级终态拦截：整单已取消/已结账时，非终态菜品也不允许再变更
             if ("CANCELLED".equalsIgnoreCase(event.getStatus()) && !"RETURNED".equals(targetStatus)) {
                 throw new BusinessException("订单已取消，无法修改菜品状态");
             }
             if ("COMPLETED".equalsIgnoreCase(event.getStatus())) {
                 throw new BusinessException("订单已结账完成，无法修改菜品状态");
+            }
+
+            // 3) ARC-2/CON-4：菜品级流转合法性校验（禁止回退、退菜仅首次迁移有效，
+            //    重复退菜在此被拒绝，库存回补不会重复触发）
+            try {
+                DishStatus.validateTransition(previousStatus, targetStatus);
+            } catch (BusinessException e) {
+                throw new BusinessException("菜品【" + targetItem.getName() + "】" + e.getMessage());
             }
 
             // 更新单品状态

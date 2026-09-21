@@ -8,7 +8,7 @@ public interface WaiterCopilotService {
     /** 解析并执行自然语言服务员高频指令 */
     WaiterCopilotCommandResponse executeCommand(WaiterCopilotCommandRequest request, UserPrincipal principal);
 
-    /** 桌台菜品催单并广播 DISH_RUSH */
+    /** 桌台菜品催单：催单广播已废除（不发送 DISH_RUSH），仅返回安抚性受理回执 */
     RushOrderVO rushOrder(RushOrderRequest request, UserPrincipal principal);
 
     /** 审核顾客退菜申请并广播 DISH_RETURN_AUDIT_RESULT */

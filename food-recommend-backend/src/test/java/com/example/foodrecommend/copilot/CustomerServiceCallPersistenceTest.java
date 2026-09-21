@@ -136,6 +136,7 @@ public class CustomerServiceCallPersistenceTest {
     void testChatServiceCallPersistenceAndBroadcast() {
         CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
                 .sessionId("sess_service_001")
+                .openid("member_openid_service_001")
                 .storeId(1L)
                 .tableId(3L)
                 .tableNumber("A03")
@@ -159,6 +160,8 @@ public class CustomerServiceCallPersistenceTest {
                 .serviceCard(mockCard)
                 .build();
 
+        // SEC-2：带 sessionId 的 Copilot 调用必须通过成员校验
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(1L);
         when(dishService.listAvailable()).thenReturn(Collections.emptyList());
         when(copilotEngine.analyze(any(), any(), any())).thenReturn(mockResponse);
 

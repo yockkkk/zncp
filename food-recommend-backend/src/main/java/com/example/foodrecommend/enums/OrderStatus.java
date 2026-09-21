@@ -3,8 +3,13 @@ package com.example.foodrecommend.enums;
 import com.example.foodrecommend.common.BusinessException;
 
 /**
- * 订单生命周期状态枚举
- * 严格三状态流转：PENDING -> CONFIRMED -> SERVED，以及 PENDING/CONFIRMED -> CANCELLED
+ * 订单生命周期状态枚举（五态）。
+ *
+ * <p>合法流转：PENDING → CONFIRMED → SERVED → COMPLETED；
+ * PENDING/CONFIRMED → CANCELLED（取消）；COMPLETED / CANCELLED 为终态不可再变更。
+ * 同状态重复设置视为非法，由 {@link #validateTransition} 显式拒绝。</p>
+ *
+ * <p>注意区分「订单级」状态（本枚举）与「菜品级」状态（{@link DishStatus}），二者词表独立。</p>
  */
 public enum OrderStatus {
     PENDING,

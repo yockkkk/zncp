@@ -1,13 +1,22 @@
 const config = require('../config')
 
+// 顾客 JWT 与员工登录令牌（'token'）分开存储，避免同一台设备上顾客与服务员登录互相覆盖。
+// /api/customer/** 已要求 authenticated（SEC-1），请求须携带该令牌。
+const CUSTOMER_TOKEN_KEY = 'customerToken'
+
 function getCachedIdentity() {
   const openid = wx.getStorageSync('customerOpenid')
   if (!openid) return null
   return {
     openid,
     unionid: wx.getStorageSync('customerUnionid') || '',
+    token: wx.getStorageSync(CUSTOMER_TOKEN_KEY) || '',
     guest: openid.indexOf('guest_') === 0
   }
+}
+
+function getCustomerToken() {
+  return wx.getStorageSync(CUSTOMER_TOKEN_KEY) || ''
 }
 
 function createGuestOpenid() {
@@ -18,6 +27,9 @@ function saveIdentity(identity) {
   wx.setStorageSync('customerOpenid', identity.openid)
   if (identity.unionid) {
     wx.setStorageSync('customerUnionid', identity.unionid)
+  }
+  if (identity.token) {
+    wx.setStorageSync(CUSTOMER_TOKEN_KEY, identity.token)
   }
 }
 
@@ -47,7 +59,8 @@ function exchangeCode(code) {
           resolve({
             openid: res.data.data.openid,
             unionid: res.data.data.unionid || '',
-            guest: false
+            guest: false,
+            token: res.data.data.token || ''
           })
           return
         }
@@ -60,19 +73,67 @@ function exchangeCode(code) {
   })
 }
 
+/**
+ * 向服务端申领访客顾客令牌（SEC-1 兜底）。请求能力不可用或失败时静默降级为纯本地身份。
+ */
+function fetchGuestToken(openid) {
+  return new Promise((resolve) => {
+    if (typeof wx.request !== 'function') {
+      resolve(null)
+      return
+    }
+    wx.request({
+      url: config.BASE_URL + '/api/customer/auth/guest-login',
+      method: 'POST',
+      data: { openid: openid || '' },
+      header: {
+        'Content-Type': 'application/json',
+        'Bypass-Tunnel-Reminder': 'true'
+      },
+      timeout: 15000,
+      success(res) {
+        const data = res && res.data && res.data.code === 200 ? res.data.data : null
+        if (data && data.openid) {
+          resolve({ openid: data.openid, unionid: '', guest: true, token: data.token || '' })
+        } else {
+          resolve(null)
+        }
+      },
+      fail() {
+        resolve(null)
+      }
+    })
+  })
+}
+
+function resolveGuestIdentity(cached) {
+  const base = cached && cached.guest ? cached : createGuestIdentity()
+  return fetchGuestToken(base.openid).then((issued) => {
+    if (!issued) {
+      return base
+    }
+    saveIdentity(issued)
+    return issued
+  })
+}
+
 function resolveCustomerIdentity() {
   const cached = getCachedIdentity()
-  if (cached && !cached.guest) {
+  if (cached && !cached.guest && cached.token) {
+    return Promise.resolve(cached)
+  }
+  if (cached && !cached.guest && !cached.token && !wx.login) {
+    // 无 wx.login 能力且无法刷新令牌时保留既有真实身份，避免误降级为访客
     return Promise.resolve(cached)
   }
   if (!wx.login) {
-    return Promise.resolve(cached || createGuestIdentity())
+    return resolveGuestIdentity(cached)
   }
   return new Promise((resolve) => {
     wx.login({
       success(res) {
         if (!res.code) {
-          resolve(cached || createGuestIdentity())
+          resolveGuestIdentity(cached).then(resolve)
           return
         }
         exchangeCode(res.code)
@@ -82,12 +143,12 @@ function resolveCustomerIdentity() {
           })
           .catch((err) => {
             console.warn('客户微信身份获取失败，使用访客身份:', err)
-            resolve(cached || createGuestIdentity())
+            resolveGuestIdentity(cached).then(resolve)
           })
       },
       fail(err) {
         console.warn('wx.login 失败，使用访客身份:', err)
-        resolve(cached || createGuestIdentity())
+        resolveGuestIdentity(cached).then(resolve)
       }
     })
   })
@@ -130,6 +191,7 @@ function isCustomerProfileComplete(profile) {
 
 module.exports = {
   resolveCustomerIdentity,
+  getCustomerToken,
   createGuestOpenid,
   getCustomerProfile,
   saveCustomerProfile,

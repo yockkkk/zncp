@@ -89,6 +89,7 @@ public class CustomerAndOwnerCopilotIntegrationTest {
     }
 
     @Test
+    @WithMockUser(roles = "CUSTOMER")
     @DisplayName("R2 Customer Copilot: 帮我减5份五花肉 -> 生成标准 Action Preview Card")
     void testCustomerCopilotReduceDishActionCard() throws Exception {
         CustomerCartItemDTO item1 = CustomerCartItemDTO.builder()
@@ -135,6 +136,7 @@ public class CustomerAndOwnerCopilotIntegrationTest {
     }
 
     @Test
+    @WithMockUser(roles = "CUSTOMER")
     @DisplayName("R2 Customer Copilot: 越界或无意义问题触发礼貌追问/拒答 (OUT_OF_BOUNDS)")
     void testCustomerCopilotOutOfBoundsClarification() throws Exception {
         CustomerCopilotChatRequest request = CustomerCopilotChatRequest.builder()
