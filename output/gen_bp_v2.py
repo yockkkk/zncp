@@ -413,7 +413,7 @@ body("智味AI 将坚持“不是推荐最好吃，而是推荐最适合这一�
 body("团队将依托学校创新创业平台，持续提升技术与产品能力，逐步形成具有自主知识产权的“AI+餐饮”应用产品，努力成长为具有创新能力与社会价值的科技创业团队。")
 
 add_footer_pagenum()
-out = r"C:\Users\lenovo\Desktop\zncp\智味AI_商业计划书.docx"
+out = r"C:\Users\lenovo\Desktop\zncp\docs\competition\智味AI_商业计划书.docx"
 doc.save(out)
 print("SAVED:", out)
 print("LOGO USED:", LOGO)

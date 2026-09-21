@@ -2,7 +2,7 @@
 # E2E Test Infra: 餐饮AI多智能体控制系统 (Restaurant AI Control System)
 
 ## Test Philosophy
-- Opaque-box, requirement-driven testing derived from `ORIGINAL_REQUEST.md`.
+- Opaque-box, requirement-driven testing derived from `../ORIGINAL_REQUEST.md`.
 - Systematic 4-tier verification: Category-Partition, Boundary Value Analysis, Pairwise Combinatorial, and Real-World Application Workloads.
 - Pass/Fail semantics: 100% assertions green, 0 runtime errors, 0 compilation warnings.
 
@@ -52,7 +52,7 @@
 # E2E Test Infra: 100% Real Business Data-Driven Multi-Agent Restaurant BI System
 
 ## Test Philosophy
-- Opaque-box, requirement-driven. Derived from `ORIGINAL_REQUEST.md` (R1-R8 and Cases 1-8).
+- Opaque-box, requirement-driven. Derived from `../ORIGINAL_REQUEST.md` (R1-R8 and Cases 1-8).
 - Methodology: Category-Partition + Boundary Value Analysis (BVA) + Pairwise + Real-World Workload Testing.
 - Zero-tolerance on hardcoding, synthetic mock factors, and hallucinations.
 

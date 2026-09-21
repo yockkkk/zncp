@@ -11,7 +11,7 @@
 
 ## 1. Test Suite Overview & Coverage Matrix
 
-All tests in `OwnerBiCasesIntegrationTest.java` are strictly derived from the authoritative specifications in `ORIGINAL_REQUEST.md` (Requirements R1–R8, Acceptance Cases 1–8), `PROJECT.md`, and `TEST_INFRA.md`.
+All tests in `OwnerBiCasesIntegrationTest.java` are strictly derived from the authoritative specifications in `../ORIGINAL_REQUEST.md` (Requirements R1–R8, Acceptance Cases 1–8), `../PROJECT.md`, and `./TEST_INFRA.md`.
 
 **MANDATORY INTEGRITY VERIFICATION**:
 - Zero facade tests, zero dummy passes, zero hardcoded cheat values.

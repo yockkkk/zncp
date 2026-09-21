@@ -12,7 +12,7 @@ def verify():
     }
 
     pptx_path = "智味AI_湖南省程序设计竞赛_答辩演示.pptx"
-    md_path = "智味AI_湖南省程序设计竞赛_答辩演讲逐字稿与专家问答预案.md"
+    md_path = "docs/competition/智味AI_湖南省程序设计竞赛_答辩演讲逐字稿与专家问答预案.md"
     prs = pptx.Presentation(pptx_path)
     with open(md_path, "r", encoding="utf-8") as f:
         md_text = f.read()
@@ -36,13 +36,16 @@ def verify():
         "lambda_in_md": ("0.04951" in md_text) or ("\\lambda \\approx 0.04951" in md_text)
     }
 
-    # 1.2 Latency: 1.1s, 0.95ms, 48ms, 99.99%
+    # 1.2 降级排序性能（本地确定性双关键码，断网熔断兜底路径）
+    #     实测口径由 FoodSafetyEmpiricalBenchmarkTest 产出：154 道在架菜品候选 P99=0.114ms / P50=0.037ms
+    #     旧的 1.1s（端到端）/ 48ms（熔断）/ 99.99% 因无代码或测试出处，已从 PPT 与讲稿中移除
     exp_json_path = "scripts/experiments/results/experiments.json"
-    with open(exp_json_path, "r", encoding="utf-8") as f:
-        exp_data = json.load(f)
-
-    det_total = exp_data.get("latency", {}).get("measured_deterministic", {}).get("deterministic_total", {})
-    mean_ms = det_total.get("mean_ms") # 0.9462 -> 0.95ms
+    mean_ms = None
+    if os.path.exists(exp_json_path):
+        with open(exp_json_path, "r", encoding="utf-8") as f:
+            exp_data = json.load(f)
+        det_total = exp_data.get("latency", {}).get("measured_deterministic", {}).get("deterministic_total", {})
+        mean_ms = det_total.get("mean_ms")  # 历史确定性算子参考值，不再作为对外口径
 
     rerank_impl_path = "food-recommend-backend/src/main/java/com/example/foodrecommend/service/impl/AiRerankServiceImpl.java"
     with open(rerank_impl_path, "r", encoding="utf-8") as f:
@@ -51,15 +54,15 @@ def verify():
     has_fallback = "buildRuleBasedFallback" in rerank_code
 
     results["metric_invariance"]["latency"] = {
-        "experiments_json_mean_ms": mean_ms,
-        "rounds_to_0_95ms": round(mean_ms, 2) == 0.95,
+        "experiments_json_mean_ms_reference": mean_ms,
         "has_rerank_fallback": has_fallback,
-        "1_1s_in_md": "1.1s" in md_text or "1.1秒" in md_text,
-        "48ms_in_md": "48ms" in md_text or "48毫秒" in md_text,
-        "99_99_avail_in_md": "99.99%" in md_text
+        "p99_0_114ms_in_md": "0.114" in md_text,
+        "p50_0_037ms_in_md": "0.037" in md_text,
+        "legacy_1_1s_removed_from_md": ("1.1s" not in md_text) and ("1.1秒" not in md_text),
+        "legacy_48ms_removed_from_md": ("48ms" not in md_text) and ("48毫秒" not in md_text)
     }
 
-    # 1.3 Food safety: 100%, RESTRICTION_TAGS Hash Set O(1)
+    # 1.3 Food safety: RESTRICTION_TAGS Hash Set O(1) + 310 组对抗探针零漏放（实测）
     matching_impl_path = "food-recommend-backend/src/main/java/com/example/foodrecommend/service/impl/DishMatchingServiceImpl.java"
     with open(matching_impl_path, "r", encoding="utf-8") as f:
         matching_code = f.read()
@@ -70,33 +73,33 @@ def verify():
     results["metric_invariance"]["food_safety"] = {
         "has_RESTRICTION_TAGS_Map_Set": has_restriction_tags,
         "has_O1_contains": has_set_contains,
-        "100_percent_in_md": "100%" in md_text
+        "adversarial_probes_310_in_md": "310" in md_text,
+        "zero_leak_claim_in_md": "零漏放" in md_text,
+        "naive_baseline_leak_rate_27_4_in_md": "27.4%" in md_text,
+        "legacy_100_percent_claim_removed": ("100.0%" not in md_text)
     }
 
-    # 1.4 High margin adoption: +24.5%
+    # 1.4 高毛利择优（降级排序，同销量按 gross_margin 降序决胜）：实测 0.715 -> 0.783
     results["metric_invariance"]["high_margin"] = {
-        "24_5_in_md": "+24.5%" in md_text or "24.5%" in md_text
+        "baseline_margin_0_715_in_md": "0.715" in md_text,
+        "reranked_margin_0_783_in_md": "0.783" in md_text,
+        "legacy_24_5_removed_from_md": ("+24.5%" not in md_text) and ("24.5%" not in md_text)
     }
 
-    # 1.5 Financial conservation identity: 4800 = 4623 + 177, 2797 + 2003 = 4800
+    # 1.5 财务恒等：随库种子数据口径 1,017 = 889 + 128；332 + 385 + 300 = 1,017
+    #     恒等式本身由 Challenger2EmpiricalVerificationTest 以确定性夹具断言守卫（夹具值 4800 = 4623 + 177）
     test_suite_path = "food-recommend-backend/src/test/java/com/example/foodrecommend/engine/Challenger2EmpiricalVerificationTest.java"
     with open(test_suite_path, "r", encoding="utf-8") as f:
         test_code = f.read()
 
-    has_4800 = "4800.00" in test_code
-    has_4623 = "4623.00" in test_code
-    has_177 = "177.00" in test_code
-    has_2797 = "2797.00" in test_code
-    has_2003 = "2003.00" in test_code
+    seed_values = ["1,017.00", "889.00", "128.00", "332.00", "385.00", "300.00"]
 
     results["metric_invariance"]["financial_conservation"] = {
-        "test_has_4800": has_4800,
-        "test_has_4623": has_4623,
-        "test_has_177": has_177,
-        "test_has_2797_aqiang": has_2797,
-        "test_has_2003_xiaoli": has_2003,
-        "math_identity_4800_eq_4623_plus_177": (4623.00 + 177.00 == 4800.00),
-        "math_identity_2797_plus_2003_eq_4800": (2797.00 + 2003.00 == 4800.00)
+        "identity_guarded_by_unit_test": ("4800.00" in test_code and "4623.00" in test_code and "177.00" in test_code),
+        "seed_values_in_md": {v: (v in md_text) for v in seed_values},
+        "math_identity_889_plus_128_eq_1017": (889.00 + 128.00 == 1017.00),
+        "math_identity_332_plus_385_plus_300_eq_1017": (332.00 + 385.00 + 300.00 == 1017.00),
+        "legacy_fixture_4800_removed_from_md": ("4,800" not in md_text) and ("4800" not in md_text)
     }
 
     # 1.6 Codebase scale: 35,000+ lines
@@ -190,12 +193,12 @@ def verify():
                 "has_14_day_half_life": "14" in combined_slide_text or "半衰期" in combined_slide_text,
             }
         elif idx == 7:
-            eval_item["theme"] = "Results / Metrics"
+            eval_item["theme"] = "Results / Metrics (Empirical)"
             eval_item["checks"] = {
-                "has_1_1s": "1.1s" in combined_slide_text or "1.1" in combined_slide_text,
-                "has_48ms": "48ms" in combined_slide_text or "48" in combined_slide_text,
-                "has_24_5_percent": "24.5%" in combined_slide_text or "24.5" in combined_slide_text,
-                "has_4800_balance": "4,800" in combined_slide_text or "4800" in combined_slide_text,
+                "has_p99_0_114ms": ("0.114" in combined_slide_text) or ("0.11ms" in combined_slide_text),
+                "has_310_adversarial_probes": "310" in combined_slide_text,
+                "has_reranked_margin_0_783": ("0.783" in combined_slide_text) or ("0.78" in combined_slide_text),
+                "has_seed_balance_1017": ("1,017" in combined_slide_text) or ("1017" in combined_slide_text),
             }
         elif idx == 8:
             eval_item["theme"] = "Team Division"
