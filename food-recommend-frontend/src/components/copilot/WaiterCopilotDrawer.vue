@@ -610,14 +610,48 @@ const sendMessage = async (isVoice = false) => {
   // 自适应打字机：message 帧到达后把回复喂进缓冲，按积压量动态调速
   const typewriter = createAdaptiveTypewriter()
   let typewriterStarted = false
+  let targetText = '' // 本轮已收到的完整回复文本
+  let streamEnded = false // 流是否已结束（收到 done 或异常）
+  let typingFinalized = false
+
+  // 自然收尾：等打字机把已收到的全部文本输出完毕再调用（关键：不能在流结束时就 flush，
+  // 否则 message 帧与 done 帧同批到达会让动画刚启动就被掐断，表现为「整段瞬间全出」）
+  const finalizeTyping = () => {
+    if (typingFinalized) return
+    typingFinalized = true
+    typewriter.stop()
+    assistantMsg.typedText = targetText
+    assistantMsg.narrative = targetText
+    assistantMsg.streaming = false
+  }
+
+  // 立即收尾（异常/降级路径）：不等待动画，直接补全完整文本
   const finishTypewriter = () => {
+    if (typingFinalized) return
+    typingFinalized = true
     const remaining = typewriter.flush()
     if (remaining) {
       assistantMsg.typedText += remaining
     }
-    assistantMsg.narrative = assistantMsg.typedText
     typewriter.stop()
-    typewriterStarted = false
+    if (targetText) {
+      assistantMsg.typedText = targetText
+      assistantMsg.narrative = targetText
+    }
+    assistantMsg.streaming = false
+  }
+
+  const startTypewriterIfNeeded = () => {
+    if (typewriterStarted) return
+    typewriterStarted = true
+    typewriter.start((text) => {
+      assistantMsg.typedText += text
+      scrollToBottom()
+      // 流已结束且缓冲已空、已输出全部文本 → 自然收尾
+      if (streamEnded && assistantMsg.typedText.length >= targetText.length) {
+        finalizeTyping()
+      }
+    })
   }
 
   try {
@@ -635,16 +669,12 @@ const sendMessage = async (isVoice = false) => {
           scrollToBottom()
         }
       } else if (chunk.type === 'message') {
+        // 最终回复帧：喂进打字机缓冲，由动画逐字播出
         const reply = typeof chunk.content === 'string' ? chunk.content : ''
+        targetText = reply
         assistantMsg.narrative = reply
-        if (!typewriterStarted && reply) {
-          typewriter.start((text) => {
-            assistantMsg.typedText += text
-            scrollToBottom()
-          })
-          typewriterStarted = true
-          typewriter.add(reply)
-        } else if (typewriterStarted) {
+        if (reply) {
+          startTypewriterIfNeeded()
           typewriter.add(reply)
         }
       } else if (chunk.type === 'done') {
@@ -663,12 +693,17 @@ const sendMessage = async (isVoice = false) => {
       }
     }
 
-    finishTypewriter()
-    if (!assistantMsg.narrative) {
-      assistantMsg.narrative = '指令已成功执行。'
-      assistantMsg.typedText = '指令已成功执行。'
+    // 流已结束：不立即 flush，交给打字机自然播完（回调内检测到全部输出后收尾）
+    streamEnded = true
+    if (!targetText) {
+      targetText = '指令已成功执行。'
+      assistantMsg.narrative = targetText
+      assistantMsg.typedText = targetText
+      finalizeTyping()
+    } else if (!typewriterStarted || assistantMsg.typedText.length >= targetText.length) {
+      // 打字机未启动或已输出完毕 → 立即收尾
+      finalizeTyping()
     }
-    assistantMsg.streaming = false
   } catch (err) {
     // 流式异常降级：回退旧非流式接口重试一次
     finishTypewriter()

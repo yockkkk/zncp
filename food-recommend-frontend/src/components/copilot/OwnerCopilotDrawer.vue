@@ -196,6 +196,211 @@
                     </el-button>
                   </div>
                 </div>
+
+                <!-- Excel 批量导入预览（本地构造的助手消息，不走后端 chat 链路） -->
+                <div v-if="msg.importPreview" class="import-preview-area">
+                  <div class="import-preview-head">
+                    <el-icon><Document /></el-icon>
+                    <span>Excel 批量导入预览</span>
+                    <span v-if="msg.importPreview.fileName" class="import-file-name">
+                      {{ msg.importPreview.fileName }}
+                    </span>
+                  </div>
+
+                  <div class="import-summary-line">
+                    共 {{ msg.importPreview.totalRows || 0 }} 行 · 可导入
+                    {{ msg.importPreview.validCount || 0 }} 行 · 错误
+                    {{ msg.importPreview.errorCount || 0 }} 行
+                    <span v-if="msg.importPreview.truncated" class="import-truncated-tip">
+                      （已按前 500 行处理）
+                    </span>
+                  </div>
+
+                  <!-- 表头校验未通过：展示错误且禁止确认 -->
+                  <el-alert
+                    v-if="msg.importPreview.headerErrors && msg.importPreview.headerErrors.length"
+                    type="error"
+                    :closable="false"
+                    show-icon
+                    class="import-header-alert"
+                    title="表头校验未通过，请修正表格后重新上传"
+                  >
+                    <ul class="import-header-error-list">
+                      <li v-for="(errText, errIdx) in msg.importPreview.headerErrors" :key="errIdx">
+                        {{ errText }}
+                      </li>
+                    </ul>
+                  </el-alert>
+
+                  <template
+                    v-if="msg.importPreview.validPreview && msg.importPreview.validPreview.length"
+                  >
+                    <div class="import-table-title">
+                      可导入明细（展示前 {{ msg.importPreview.validPreview.length }} 行）
+                    </div>
+                    <el-table
+                      :data="msg.importPreview.validPreview"
+                      size="small"
+                      max-height="220"
+                      class="import-table"
+                    >
+                      <el-table-column prop="rowNum" label="行号" width="62" />
+                      <el-table-column
+                        prop="name"
+                        label="名称"
+                        min-width="96"
+                        show-overflow-tooltip
+                      />
+                      <el-table-column
+                        prop="category"
+                        label="分类"
+                        width="76"
+                        show-overflow-tooltip
+                      />
+                      <el-table-column label="价格" width="72">
+                        <template #default="{ row }">{{ formatPrice(row.price) }}</template>
+                      </el-table-column>
+                    </el-table>
+                  </template>
+
+                  <template
+                    v-if="msg.importPreview.errorRows && msg.importPreview.errorRows.length"
+                  >
+                    <div class="import-table-title is-error">
+                      错误行（{{ msg.importPreview.errorRows.length }}）
+                    </div>
+                    <el-table
+                      :data="msg.importPreview.errorRows"
+                      size="small"
+                      max-height="180"
+                      class="import-table"
+                      :row-class-name="importErrorRowClassName"
+                    >
+                      <el-table-column prop="rowNum" label="行号" width="62" />
+                      <el-table-column
+                        prop="rawName"
+                        label="名称"
+                        min-width="86"
+                        show-overflow-tooltip
+                      />
+                      <el-table-column
+                        prop="reason"
+                        label="原因"
+                        min-width="110"
+                        show-overflow-tooltip
+                      />
+                    </el-table>
+                  </template>
+
+                  <!-- 执行/取消结果 -->
+                  <div
+                    v-if="msg.importPreview.resolved"
+                    class="import-result-line"
+                    :class="importResultClass(msg.importPreview)"
+                  >
+                    <el-icon v-if="msg.importPreview.cancelled"><CircleClose /></el-icon>
+                    <el-icon v-else-if="importResultFailed(msg.importPreview)"><Warning /></el-icon>
+                    <el-icon v-else><CircleCheck /></el-icon>
+                    <span>{{ importResultText(msg.importPreview) }}</span>
+                  </div>
+
+                  <div class="import-action-buttons">
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :loading="msg.importPreview.confirming"
+                      :disabled="importConfirmDisabled(msg.importPreview)"
+                      @click="confirmImport(msg)"
+                    >
+                      确认导入
+                    </el-button>
+                    <el-button
+                      size="small"
+                      :disabled="msg.importPreview.confirming || msg.importPreview.resolved"
+                      @click="cancelImport(msg)"
+                    >
+                      取消
+                    </el-button>
+                  </div>
+                </div>
+
+                <!-- 高危操作二次确认卡片（后端 pendingActions 下发） -->
+                <div
+                  v-if="msg.pendingActions && msg.pendingActions.length"
+                  class="pending-actions-area"
+                >
+                  <div
+                    v-for="(action, actionIdx) in msg.pendingActions"
+                    :key="action.actionId || actionIdx"
+                    class="pending-action-card"
+                    :class="{ 'is-high': action.riskLevel === 'HIGH' }"
+                  >
+                    <div class="pending-action-head">
+                      <el-icon class="pending-action-icon"><Warning /></el-icon>
+                      <div class="pending-action-summary">{{ action.summary }}</div>
+                      <el-tag
+                        size="small"
+                        effect="dark"
+                        round
+                        :type="action.riskLevel === 'HIGH' ? 'danger' : 'warning'"
+                      >
+                        {{ action.riskLevel === 'HIGH' ? '高危操作' : '需确认' }}
+                      </el-tag>
+                    </div>
+
+                    <div class="pending-action-meta">
+                      <span v-if="action.actionType">类型：{{ action.actionType }}</span>
+                      <span v-if="action.expireAt"
+                        >有效期至 {{ formatExpireAt(action.expireAt) }}</span
+                      >
+                    </div>
+
+                    <!-- 执行完成后卡片置为已完成，按钮不可再点 -->
+                    <div
+                      v-if="action.confirmResult || action.cancelled"
+                      class="pending-action-result"
+                      :class="
+                        action.cancelled
+                          ? 'is-cancelled'
+                          : action.confirmResult.success
+                            ? 'is-success'
+                            : 'is-fail'
+                      "
+                    >
+                      <el-icon>
+                        <CircleClose v-if="action.cancelled" />
+                        <CircleCheck v-else-if="action.confirmResult.success" />
+                        <Warning v-else />
+                      </el-icon>
+                      <span v-if="action.cancelled">已取消该操作</span>
+                      <span v-else>
+                        {{ action.confirmResult.message }}
+                        <template v-if="action.confirmResult.affectedCount">
+                          （影响 {{ action.confirmResult.affectedCount }} 项）
+                        </template>
+                      </span>
+                    </div>
+
+                    <div class="pending-action-buttons">
+                      <el-button
+                        type="primary"
+                        size="small"
+                        :loading="action.busy"
+                        :disabled="isActionResolved(action)"
+                        @click="confirmPendingAction(msg, action)"
+                      >
+                        确认执行
+                      </el-button>
+                      <el-button
+                        size="small"
+                        :disabled="isActionResolved(action)"
+                        @click="cancelPendingAction(msg, action)"
+                      >
+                        取消
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -287,6 +492,24 @@
             >
               <el-icon :size="16"><Microphone /></el-icon>
             </button>
+            <!-- Excel 批量导入菜品入口 -->
+            <button
+              type="button"
+              class="capsule-upload-btn"
+              :disabled="loading || importing"
+              :title="importing ? '正在解析 Excel...' : '上传 .xlsx 批量导入菜品'"
+              @click="triggerImportFilePicker"
+            >
+              <el-icon v-if="!importing" :size="16"><Upload /></el-icon>
+              <el-icon v-else :size="16" class="is-loading"><Loading /></el-icon>
+            </button>
+            <input
+              ref="fileInputRef"
+              type="file"
+              accept=".xlsx"
+              class="capsule-file-input"
+              @change="onFileSelected"
+            />
             <button
               class="capsule-send-btn"
               :class="{ active: inputPrompt.trim().length > 0 && !loading }"
@@ -318,9 +541,14 @@ import {
   Loading,
   ChatDotRound,
   Delete,
-  Microphone
+  Microphone,
+  Upload,
+  Document,
+  Warning,
+  CircleCheck,
+  CircleClose
 } from '@element-plus/icons-vue'
-import { sendOwnerCopilotChat, streamCopilotSSE } from '../../api'
+import api, { sendOwnerCopilotChat, streamCopilotSSE } from '../../api'
 import { renderMarkdown } from '../../utils/markdown'
 import { pickThinkingPhrases, phraseForTool } from '../../utils/thinkingPhrases'
 import GenerativeChartWidget from './GenerativeChartWidget.vue'
@@ -697,6 +925,284 @@ const toggleSpeechRecognition = () => {
   startSpeechRecognition()
 }
 
+/* ============ 店主端：Excel 批量导入菜品 + 高危操作二次确认 ============ */
+// 后端统一用 storeId 定位门店，店主端默认门店 1（与 chat 链路保持一致）
+const OWNER_STORE_ID = 1
+const fileInputRef = ref(null)
+const importing = ref(false)
+
+// 打开发送 Excel 选择器（原生 input，不引入额外依赖）
+const triggerImportFilePicker = () => {
+  if (importing.value) return
+  if (fileInputRef.value) fileInputRef.value.click()
+}
+
+// 导入预览以本地构造的助手消息插入会话（不走后端 chat 链路）
+const pushImportPreviewMessage = (preview, fileName) => {
+  messages.value.push({
+    role: 'assistant',
+    narrative: '',
+    typedText: '',
+    thoughtSteps: [],
+    widgets: [],
+    deepLinks: [],
+    showThoughts: false,
+    pendingActions: [],
+    importPreview: {
+      ...preview,
+      fileName: fileName || '',
+      confirming: false,
+      resolved: false,
+      cancelled: false,
+      result: null
+    }
+  })
+  scrollToBottom()
+}
+
+// 选择 Excel 文件 → 调导入预览接口 → 渲染成助手消息
+const onFileSelected = async (event) => {
+  const input = event && event.target ? event.target : null
+  const file = input && input.files && input.files[0] ? input.files[0] : null
+  // 立即重置 input 值，保证再次选择同一文件也能触发 change 事件
+  if (input) input.value = ''
+  if (!file) return
+
+  if (!file.name || !file.name.toLowerCase().endsWith('.xlsx')) {
+    ElMessage.error('仅支持 .xlsx 格式的 Excel 文件，请另存为 xlsx 后重试')
+    return
+  }
+
+  importing.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('storeId', String(OWNER_STORE_ID))
+    // api 已配置 baseURL + JWT 拦截器；multipart 的 boundary 由浏览器自动补齐
+    const res = await api.post('/owner/copilot/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    const preview = (res && res.data) || {}
+    pushImportPreviewMessage(preview, file.name)
+    if (!preview.actionId) {
+      ElMessage.warning('导入预览已生成，但后端未返回 actionId，无法执行导入')
+    } else if (!preview.validCount) {
+      ElMessage.warning('未解析到可导入的菜品行，请检查表头与数据格式')
+    }
+  } catch (err) {
+    ElMessage.error('Excel 解析失败：' + ((err && err.message) || '网络异常'))
+  } finally {
+    importing.value = false
+  }
+}
+
+// 确认 / 取消共用同一动作端点，仅 operation 不同
+const callCopilotAction = (actionId, operation) =>
+  api.post(`/owner/copilot/action/${operation}`, {
+    actionId,
+    storeId: OWNER_STORE_ID
+  })
+
+/* ---------- 导入预览：交互态辅助 ---------- */
+const importConfirmDisabled = (preview) => {
+  if (!preview) return true
+  if (preview.confirming || preview.resolved) return true
+  if (Array.isArray(preview.headerErrors) && preview.headerErrors.length) return true
+  return !preview.actionId || !(preview.validCount > 0)
+}
+
+const importResultClass = (preview) => {
+  if (!preview || !preview.resolved) return ''
+  if (preview.cancelled) return 'is-cancelled'
+  const result = preview.result || {}
+  return result.success === false ? 'is-fail' : 'is-success'
+}
+
+const importResultFailed = (preview) => {
+  if (!preview || !preview.resolved || preview.cancelled) return false
+  return Boolean(preview.result && preview.result.success === false)
+}
+
+const importResultText = (preview) => {
+  if (!preview) return ''
+  if (preview.cancelled) return '已取消本次导入'
+  const result = preview.result || {}
+  const affected =
+    typeof result.affectedCount === 'number' ? result.affectedCount : preview.validCount || 0
+  const title = result.message || (result.success === false ? '导入失败' : '导入完成')
+  return `${title}（影响 ${affected} 道菜）`
+}
+
+const handleImportAction = async (msg, operation) => {
+  const preview = msg && msg.importPreview
+  if (!preview || preview.confirming || preview.resolved) return
+  if (
+    operation === 'confirm' &&
+    Array.isArray(preview.headerErrors) &&
+    preview.headerErrors.length
+  ) {
+    ElMessage.warning('表头校验未通过，请修正表格后重新上传')
+    return
+  }
+  if (!preview.actionId) {
+    ElMessage.error('缺少待确认动作 ID，请重新上传 Excel')
+    return
+  }
+
+  preview.confirming = true
+  try {
+    const res = await callCopilotAction(preview.actionId, operation)
+    if (operation === 'confirm') {
+      const result = (res && res.data) || {}
+      const affected =
+        typeof result.affectedCount === 'number' ? result.affectedCount : preview.validCount || 0
+      const success = result.success !== false
+      preview.result = {
+        success,
+        message: result.message || (success ? '导入完成' : '导入失败'),
+        affectedCount: affected
+      }
+      preview.resolved = true
+      msg.actionResolved = {
+        actionId: preview.actionId,
+        success,
+        message: preview.result.message,
+        affectedCount: affected
+      }
+      if (success) {
+        ElMessage.success(preview.result.message)
+      } else {
+        ElMessage.error(preview.result.message)
+      }
+    } else {
+      preview.resolved = true
+      preview.cancelled = true
+      ElMessage.info('已取消本次导入')
+    }
+  } catch (err) {
+    ElMessage.error(
+      (operation === 'confirm' ? '确认导入失败：' : '取消导入失败：') +
+        ((err && err.message) || '网络异常')
+    )
+  } finally {
+    preview.confirming = false
+  }
+}
+
+const confirmImport = (msg) => handleImportAction(msg, 'confirm')
+const cancelImport = (msg) => handleImportAction(msg, 'cancel')
+
+/* ---------- 聊天响应中的高危操作待确认卡片 ---------- */
+const pickPendingActions = (data) => {
+  if (!data) return []
+  if (Array.isArray(data.pendingActions)) return data.pendingActions
+  if (data.pendingActions && typeof data.pendingActions === 'object') return [data.pendingActions]
+  if (data.pendingAction && typeof data.pendingAction === 'object') return [data.pendingAction]
+  return []
+}
+
+// 补齐本地交互态字段（busy / confirmResult / cancelled），避免模板直接依赖后端字段
+const normalizePendingActions = (list) => {
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      actionId: item.actionId,
+      actionType: item.actionType || '',
+      summary: item.summary || '待确认的高危操作',
+      riskLevel: item.riskLevel === 'HIGH' ? 'HIGH' : 'NORMAL',
+      expireAt: item.expireAt || '',
+      busy: false,
+      confirmResult: null,
+      cancelled: false
+    }))
+}
+
+// 仅在响应确实携带待确认动作时覆盖，避免 done 帧无该字段时清空已渲染卡片
+const applyPendingActions = (msg, data) => {
+  if (!msg) return
+  const normalized = normalizePendingActions(pickPendingActions(data))
+  if (normalized.length) msg.pendingActions = normalized
+}
+
+const isActionResolved = (action) => Boolean(action && (action.confirmResult || action.cancelled))
+
+const handlePendingAction = async (msg, action, operation) => {
+  if (!action || action.busy || isActionResolved(action)) return
+  if (!action.actionId) {
+    ElMessage.error('缺少待确认动作 ID，无法执行该操作')
+    return
+  }
+
+  action.busy = true
+  try {
+    const res = await callCopilotAction(action.actionId, operation)
+    if (operation === 'confirm') {
+      const result = (res && res.data) || {}
+      const success = result.success !== false
+      action.confirmResult = {
+        success,
+        message: result.message || (success ? '执行成功' : '执行失败'),
+        affectedCount: typeof result.affectedCount === 'number' ? result.affectedCount : 0
+      }
+      if (msg) {
+        msg.actionResolved = {
+          actionId: action.actionId,
+          success,
+          message: action.confirmResult.message,
+          affectedCount: action.confirmResult.affectedCount
+        }
+      }
+      if (success) {
+        ElMessage.success(action.confirmResult.message)
+      } else {
+        ElMessage.error(action.confirmResult.message)
+      }
+    } else {
+      action.cancelled = true
+      if (msg) {
+        msg.actionResolved = {
+          actionId: action.actionId,
+          success: false,
+          message: '已取消该操作',
+          affectedCount: 0
+        }
+      }
+      ElMessage.info('已取消该操作')
+    }
+  } catch (err) {
+    ElMessage.error(
+      (operation === 'confirm' ? '确认执行失败：' : '取消失败：') +
+        ((err && err.message) || '网络异常')
+    )
+  } finally {
+    action.busy = false
+  }
+}
+
+const confirmPendingAction = (msg, action) => handlePendingAction(msg, action, 'confirm')
+const cancelPendingAction = (msg, action) => handlePendingAction(msg, action, 'cancel')
+
+/* ---------- 展示格式化 ---------- */
+const formatExpireAt = (value) => {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
+    date.getMinutes()
+  )}`
+}
+
+const formatPrice = (value) => {
+  const num = Number(value)
+  if (Number.isFinite(num)) return num.toFixed(2)
+  return value === null || value === undefined || value === '' ? '-' : String(value)
+}
+
+// 错误行整行浅红底高亮
+const importErrorRowClassName = () => 'import-error-row'
+
 const sendMessage = async () => {
   const query = inputPrompt.value.trim()
   if (!query || loading.value) return
@@ -726,6 +1232,7 @@ const sendMessage = async () => {
     thoughtSteps: [],
     widgets: [],
     deepLinks: [],
+    pendingActions: [],
     showThoughts: true,
     revealedSteps: 0,
     streaming: true
@@ -736,14 +1243,48 @@ const sendMessage = async () => {
   // 自适应打字机：message 帧到达后把 narrative 喂进缓冲，按积压量动态调速
   const typewriter = createAdaptiveTypewriter()
   let typewriterStarted = false
+  let targetText = '' // 本轮已收到的完整回答文本
+  let streamEnded = false // 流是否已结束（收到 done 或异常）
+  let typingFinalized = false
+
+  // 自然收尾：等打字机把已收到的全部文本输出完毕再调用（关键：不能在流结束时就 flush，
+  // 否则 message 帧与 done 帧同批到达会让动画刚启动就被掐断，表现为「整段瞬间全出」）
+  const finalizeTyping = () => {
+    if (typingFinalized) return
+    typingFinalized = true
+    typewriter.stop()
+    assistantMsg.typedText = targetText
+    assistantMsg.narrative = targetText
+    assistantMsg.streaming = false
+  }
+
+  // 立即收尾（异常/降级路径）：不等待动画，直接补全完整文本
   const finishTypewriter = () => {
+    if (typingFinalized) return
+    typingFinalized = true
     const remaining = typewriter.flush()
     if (remaining) {
       assistantMsg.typedText += remaining
     }
-    assistantMsg.narrative = assistantMsg.typedText
     typewriter.stop()
-    typewriterStarted = false
+    if (targetText) {
+      assistantMsg.typedText = targetText
+      assistantMsg.narrative = targetText
+    }
+    assistantMsg.streaming = false
+  }
+
+  const startTypewriterIfNeeded = () => {
+    if (typewriterStarted) return
+    typewriterStarted = true
+    typewriter.start((text) => {
+      assistantMsg.typedText += text
+      scrollToBottom()
+      // 流已结束且缓冲已空、已输出全部文本 → 自然收尾
+      if (streamEnded && assistantMsg.typedText.length >= targetText.length) {
+        finalizeTyping()
+      }
+    })
   }
 
   try {
@@ -766,17 +1307,12 @@ const sendMessage = async () => {
           scrollToBottom()
         }
       } else if (chunk.type === 'message') {
-        // 最终回答帧（整帧 narrative 字符串）
+        // 最终回答帧（整帧 narrative 字符串）：喂进打字机缓冲，由动画逐字播出
         const narrative = typeof chunk.content === 'string' ? chunk.content : ''
+        targetText = narrative
         assistantMsg.narrative = narrative
-        if (!typewriterStarted && narrative) {
-          typewriter.start((text) => {
-            assistantMsg.typedText += text
-            scrollToBottom()
-          })
-          typewriterStarted = true
-          typewriter.add(narrative)
-        } else if (typewriterStarted) {
+        if (narrative) {
+          startTypewriterIfNeeded()
           typewriter.add(narrative)
         }
       } else if (chunk.type === 'done') {
@@ -791,17 +1327,24 @@ const sendMessage = async () => {
         if (Array.isArray(data.deepLinks)) {
           assistantMsg.deepLinks = data.deepLinks
         }
+        // 高危操作待确认卡片（可能为多张）
+        applyPendingActions(assistantMsg, data)
       } else if (chunk.type === 'error') {
         throw new Error(typeof chunk.content === 'string' ? chunk.content : '智能体服务异常')
       }
     }
 
-    finishTypewriter()
-    if (!assistantMsg.narrative) {
-      assistantMsg.narrative = '分析完成。'
-      assistantMsg.typedText = '分析完成。'
+    // 流已结束：不立即 flush，交给打字机自然播完（回调内检测到全部输出后收尾）
+    streamEnded = true
+    if (!targetText) {
+      targetText = '分析完成。'
+      assistantMsg.narrative = targetText
+      assistantMsg.typedText = targetText
+      finalizeTyping()
+    } else if (!typewriterStarted || assistantMsg.typedText.length >= targetText.length) {
+      // 打字机未启动或已输出完毕 → 立即收尾
+      finalizeTyping()
     }
-    assistantMsg.streaming = false
   } catch (err) {
     // 流式异常降级：回退旧非流式接口重试一次
     finishTypewriter()
@@ -826,6 +1369,7 @@ const sendMessage = async () => {
         thoughtSteps: data.thoughtSteps || [],
         widgets: data.generativeWidgets || [],
         deepLinks: data.deepLinks || [],
+        pendingActions: normalizePendingActions(pickPendingActions(data)),
         showThoughts: true,
         revealedSteps: 0,
         typedText: ''
@@ -1623,8 +2167,9 @@ onUnmounted(() => {
   padding: 0;
 }
 
-/* 麦克风按钮样式 */
-.capsule-mic-btn {
+/* 麦克风 / Excel 导入按钮样式 */
+.capsule-mic-btn,
+.capsule-upload-btn {
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -1639,10 +2184,16 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.capsule-mic-btn:hover:not(:disabled) {
+.capsule-mic-btn:hover:not(:disabled),
+.capsule-upload-btn:hover:not(:disabled) {
   background: #e2e8f0;
   color: #1e293b;
   transform: scale(1.05);
+}
+
+.capsule-upload-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .capsule-mic-btn.is-listening {
@@ -1908,5 +2459,199 @@ onUnmounted(() => {
   border: none;
   border-top: 1px solid #e2e8f0;
   margin: 10px 0;
+}
+
+/* ================= Excel 批量导入：隐藏的原生文件选择器 ================= */
+.capsule-file-input {
+  display: none;
+}
+
+/* Excel 导入预览区（限高滚动，避免撑破抽屉布局） */
+.import-preview-area {
+  margin-top: 10px;
+  padding: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.import-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 8px;
+}
+
+.import-file-name {
+  max-width: 170px;
+  font-size: 11px;
+  font-weight: 400;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-summary-line {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+
+.import-truncated-tip {
+  color: #d97706;
+}
+
+.import-header-alert {
+  margin-bottom: 10px;
+}
+
+.import-header-error-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.import-table-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin: 6px 0 4px;
+}
+
+.import-table-title.is-error {
+  color: #dc2626;
+}
+
+.import-table {
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+/* 错误行浅红底高亮（配合 :row-class-name="importErrorRowClassName"） */
+.import-table :deep(.import-error-row td.el-table__cell) {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.import-result-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  border-radius: 8px;
+  margin: 8px 0;
+}
+
+.import-result-line.is-success {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.import-result-line.is-fail {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.import-result-line.is-cancelled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.import-action-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ================= 高危操作二次确认卡片 ================= */
+.pending-actions-area {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pending-action-card {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.pending-action-card.is-high {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.pending-action-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pending-action-icon {
+  color: #d97706;
+  margin-top: 2px;
+}
+
+.pending-action-card.is-high .pending-action-icon {
+  color: #dc2626;
+}
+
+.pending-action-summary {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.pending-action-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #64748b;
+  margin: 6px 0 8px;
+}
+
+.pending-action-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.pending-action-result.is-success {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.pending-action-result.is-fail {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.pending-action-result.is-cancelled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.pending-action-buttons {
+  display: flex;
+  gap: 8px;
 }
 </style>
