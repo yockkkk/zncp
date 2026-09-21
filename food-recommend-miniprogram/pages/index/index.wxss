@@ -902,21 +902,22 @@ page {
 .copilot-fab-txt {
   font-size: 20rpx;
   font-weight: 800;
-  color: #a5b4fc;
+  color: #4f46e5;
   margin-top: 6rpx;
-  background: rgba(15, 23, 42, 0.75);
+  background: rgba(255, 255, 255, 0.92);
   padding: 2rpx 10rpx;
   border-radius: 12rpx;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
-/* 抽屉弹窗 */
+/* 抽屉弹窗（亮色主题） */
 .copilot-modal-mask {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(15, 23, 42, 0.45);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -924,10 +925,10 @@ page {
 }
 
 .copilot-drawer {
-  background: #0f172a;
+  background: #f8fafc;
   border-top-left-radius: 36rpx;
   border-top-right-radius: 36rpx;
-  border-top: 2rpx solid rgba(99, 102, 241, 0.4);
+  border-top: 2rpx solid rgba(99, 102, 241, 0.25);
   padding: 28rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
   /* 固定高度 + 纵向 flex：消息区自动占满剩余空间，避免 80vh/48vh 双硬顶造成的拥挤 */
   height: 84vh;
@@ -939,7 +940,7 @@ page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1rpx solid rgba(148, 163, 184, 0.15);
+  border-bottom: 1rpx solid #e2e8f0;
   padding-bottom: 18rpx;
   margin-bottom: 16rpx;
   flex-shrink: 0;
@@ -953,12 +954,12 @@ page {
 .copilot-badge {
   font-size: 30rpx;
   font-weight: 800;
-  color: #818cf8;
+  color: #4f46e5;
 }
 
 .copilot-sub {
   font-size: 20rpx;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 4rpx;
 }
 
@@ -978,9 +979,9 @@ page {
 }
 
 .copilot-chip {
-  background: rgba(99, 102, 241, 0.15);
-  border: 1rpx solid rgba(99, 102, 241, 0.35);
-  color: #a5b4fc;
+  background: rgba(79, 70, 229, 0.06);
+  border: 1rpx solid rgba(79, 70, 229, 0.25);
+  color: #4f46e5;
   font-size: 22rpx;
   padding: 8rpx 16rpx;
   border-radius: 20rpx;
@@ -1034,16 +1035,17 @@ page {
 }
 
 .copilot-msg-item.user .copilot-msg-bubble {
-  background: #4f46e5;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
   color: #ffffff;
   border-bottom-right-radius: 4rpx;
 }
 
 .copilot-msg-item.assistant .copilot-msg-bubble {
-  background: #1e293b;
-  color: #f1f5f9;
+  background: #ffffff;
+  color: #1e293b;
   border-bottom-left-radius: 4rpx;
-  border: 1rpx solid rgba(148, 163, 184, 0.2);
+  border: 1rpx solid #e2e8f0;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.04);
 }
 
 /* 思考中占位气泡 */
@@ -1057,8 +1059,8 @@ page {
   width: 30rpx;
   height: 30rpx;
   border-radius: 50%;
-  border: 4rpx solid rgba(99, 102, 241, 0.25);
-  border-top-color: #818cf8;
+  border: 4rpx solid rgba(99, 102, 241, 0.2);
+  border-top-color: #6366f1;
   animation: copilot-ring-rotate 0.8s linear infinite;
   flex-shrink: 0;
 }
@@ -1073,7 +1075,7 @@ page {
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;
-  background: #818cf8;
+  background: #6366f1;
   animation: copilot-dot-bounce 1.2s ease-in-out infinite;
 }
 
@@ -1087,7 +1089,7 @@ page {
 
 .thinking-text {
   font-size: 22rpx;
-  color: #a5b4fc;
+  color: #64748b;
 }
 
 @keyframes copilot-ring-rotate {
@@ -1103,7 +1105,7 @@ page {
 /* 打字机光标 */
 .typing-cursor {
   display: inline-block;
-  color: #818cf8;
+  color: #6366f1;
   animation: copilot-cursor-blink 0.8s step-end infinite;
   margin-left: 2rpx;
 }
@@ -1115,8 +1117,8 @@ page {
 
 /* 推荐快捷建议 */
 .copilot-suggestions {
-  background: rgba(30, 41, 59, 0.7);
-  border: 1rpx dashed rgba(99, 102, 241, 0.35);
+  background: #ffffff;
+  border: 1rpx dashed rgba(79, 70, 229, 0.35);
   border-radius: 16rpx;
   padding: 16rpx;
   margin: 10rpx 0 16rpx 0;
@@ -1125,7 +1127,7 @@ page {
 
 .sug-title {
   font-size: 20rpx;
-  color: #a5b4fc;
+  color: #4f46e5;
   font-weight: 600;
   display: block;
   margin-bottom: 10rpx;
@@ -1138,12 +1140,12 @@ page {
 }
 
 .sug-chip {
-  background: rgba(99, 102, 241, 0.2);
-  color: #c7d2fe;
+  background: rgba(79, 70, 229, 0.06);
+  color: #4f46e5;
   font-size: 22rpx;
   padding: 6rpx 14rpx;
   border-radius: 14rpx;
-  border: 1rpx solid rgba(99, 102, 241, 0.4);
+  border: 1rpx solid rgba(79, 70, 229, 0.3);
 }
 
 /* 底部输入栏 */
@@ -1157,11 +1159,11 @@ page {
 
 .copilot-text-input {
   flex: 1;
-  background: #1e293b;
-  border: 1rpx solid rgba(148, 163, 184, 0.3);
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
   border-radius: 32rpx;
   padding: 12rpx 24rpx;
-  color: #ffffff;
+  color: #1e293b;
   font-size: 26rpx;
   height: 68rpx;
   box-sizing: border-box;
@@ -1180,7 +1182,7 @@ page {
 }
 
 .copilot-send-btn[disabled] {
-  opacity: 0.5;
-  background: #475569 !important;
+  opacity: 0.6;
+  background: #e2e8f0 !important;
   color: #94a3b8 !important;
 }
