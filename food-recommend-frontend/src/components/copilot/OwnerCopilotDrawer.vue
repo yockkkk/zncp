@@ -307,7 +307,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElNotification } from 'element-plus'
 import {
@@ -323,7 +323,7 @@ import {
   Delete,
   Microphone
 } from '@element-plus/icons-vue'
-import { sendOwnerCopilotChat } from '../../api'
+import { sendOwnerCopilotChat, streamCopilotSSE } from '../../api'
 import { renderMarkdown } from '../../utils/markdown'
 import GenerativeChartWidget from './GenerativeChartWidget.vue'
 
@@ -453,7 +453,55 @@ const stopThinkingRotation = () => {
   }
 }
 
-/* ============ 思维链逐步点亮 + 打字机流式输出 ============ */
+/* ============ 自适应打字机（借鉴 aichat 模板 createTypewriter） ============ */
+// 16ms tick（~60fps），按缓冲积压量动态调速：积压大时加速追赶，避免延迟累积
+const createAdaptiveTypewriter = () => {
+  let buffer = ''
+  let timer = null
+  let callback = null
+  const TICK_INTERVAL = 16
+  const MAX_BUFFER = 100
+
+  function start(cb) {
+    callback = cb
+    timer = setInterval(() => {
+      if (buffer.length > 0 && callback) {
+        let count
+        if (buffer.length > MAX_BUFFER) {
+          count = buffer.length // 一次性全吐追赶
+        } else if (buffer.length > 50) count = 15
+        else if (buffer.length > 20) count = 8
+        else if (buffer.length > 8) count = 4
+        else count = 2
+        count = Math.min(count, buffer.length)
+        const text = buffer.slice(0, count)
+        buffer = buffer.slice(count)
+        callback(text)
+      }
+    }, TICK_INTERVAL)
+  }
+
+  function add(text) {
+    buffer += text
+  }
+
+  function stop() {
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+
+  function flush() {
+    const remaining = buffer
+    buffer = ''
+    return remaining
+  }
+
+  return { start, add, stop, flush }
+}
+
+/* ============ 思维链逐步点亮 + 打字机流式输出（非流式降级路径用） ============ */
 // 定时器统一存模块级 Map（不挂在消息对象上，避免被响应式系统 observe）
 const stepTimerMap = new Map()
 const typeTimerMap = new Map()
@@ -657,42 +705,129 @@ const sendMessage = async () => {
   startThinkingRotation()
   scrollToBottom()
 
+  // 流式路径：先推入空助手消息占位，thought 帧即推即亮，message 帧驱动自适应打字机
+  const assistantMsg = reactive({
+    role: 'assistant',
+    narrative: '',
+    typedText: '',
+    thoughtSteps: [],
+    widgets: [],
+    deepLinks: [],
+    showThoughts: true,
+    revealedSteps: 0,
+    streaming: true
+  })
+  messages.value.push(assistantMsg)
+  scrollToBottom()
+
+  // 自适应打字机：message 帧到达后把 narrative 喂进缓冲，按积压量动态调速
+  const typewriter = createAdaptiveTypewriter()
+  let typewriterStarted = false
+  const finishTypewriter = () => {
+    const remaining = typewriter.flush()
+    if (remaining) {
+      assistantMsg.typedText += remaining
+    }
+    assistantMsg.narrative = assistantMsg.typedText
+    typewriter.stop()
+    typewriterStarted = false
+  }
+
   try {
-    const res = await sendOwnerCopilotChat({
+    for await (const chunk of streamCopilotSSE('/owner/copilot/chat/stream', {
       message: query,
       storeId: 1,
       conversationId: conversationId.value || undefined
-    })
-
-    const data = res.data || {}
-    if (data.conversationId) {
-      conversationId.value = data.conversationId
+    })) {
+      if (chunk.type === 'thought') {
+        // 每轮工具调用真实完成即推送：立即点亮（真实实时，非演示节奏）
+        const step = chunk.content
+        if (step && typeof step === 'object') {
+          assistantMsg.thoughtSteps.push(step)
+          assistantMsg.revealedSteps = assistantMsg.thoughtSteps.length
+          scrollToBottom()
+        }
+      } else if (chunk.type === 'message') {
+        // 最终回答帧（整帧 narrative 字符串）
+        const narrative = typeof chunk.content === 'string' ? chunk.content : ''
+        assistantMsg.narrative = narrative
+        if (!typewriterStarted && narrative) {
+          typewriter.start((text) => {
+            assistantMsg.typedText += text
+            scrollToBottom()
+          })
+          typewriterStarted = true
+          typewriter.add(narrative)
+        } else if (typewriterStarted) {
+          typewriter.add(narrative)
+        }
+      } else if (chunk.type === 'done') {
+        // 完整载荷落地（widgets/deepLinks/lineage 等）
+        const data = typeof chunk.content === 'object' && chunk.content ? chunk.content : {}
+        if (data.conversationId) {
+          conversationId.value = data.conversationId
+        }
+        if (Array.isArray(data.generativeWidgets)) {
+          assistantMsg.widgets = data.generativeWidgets
+        }
+        if (Array.isArray(data.deepLinks)) {
+          assistantMsg.deepLinks = data.deepLinks
+        }
+      } else if (chunk.type === 'error') {
+        throw new Error(typeof chunk.content === 'string' ? chunk.content : '智能体服务异常')
+      }
     }
-    messages.value.push({
-      role: 'assistant',
-      narrative: data.narrative || '分析完成。',
-      thoughtSteps: data.thoughtSteps || [],
-      widgets: data.generativeWidgets || [],
-      deepLinks: data.deepLinks || [],
-      showThoughts: true,
-      // 思维链从 0 步开始逐步点亮；打字机从空串开始流式输出
-      revealedSteps: 0,
-      typedText: ''
-    })
-    // 从响应式数组取回代理对象再启动动画，保证 revealedSteps/typedText 变更可触发视图更新
-    startStepReveal(messages.value[messages.value.length - 1])
+
+    finishTypewriter()
+    if (!assistantMsg.narrative) {
+      assistantMsg.narrative = '分析完成。'
+      assistantMsg.typedText = '分析完成。'
+    }
+    assistantMsg.streaming = false
   } catch (err) {
-    messages.value.push({
-      role: 'assistant',
-      narrative: '抱歉，调度多智能体工具时发生异常：' + (err.message || '网络通讯超时'),
-      thoughtSteps: [],
-      widgets: [],
-      deepLinks: [],
-      showThoughts: false,
-      revealedSteps: 0,
-      typedText: ''
-    })
-    startStepReveal(messages.value[messages.value.length - 1])
+    // 流式异常降级：回退旧非流式接口重试一次
+    finishTypewriter()
+    assistantMsg.streaming = false
+    console.warn('[OwnerCopilot] 流式链路异常，降级非流式接口:', err.message)
+    try {
+      const res = await sendOwnerCopilotChat({
+        message: query,
+        storeId: 1,
+        conversationId: conversationId.value || undefined
+      })
+      const data = res.data || {}
+      if (data.conversationId) {
+        conversationId.value = data.conversationId
+      }
+      // 移除流式占位消息，走既有一次性渲染+动画路径
+      const idx = messages.value.indexOf(assistantMsg)
+      if (idx >= 0) messages.value.splice(idx, 1)
+      messages.value.push({
+        role: 'assistant',
+        narrative: data.narrative || '分析完成。',
+        thoughtSteps: data.thoughtSteps || [],
+        widgets: data.generativeWidgets || [],
+        deepLinks: data.deepLinks || [],
+        showThoughts: true,
+        revealedSteps: 0,
+        typedText: ''
+      })
+      startStepReveal(messages.value[messages.value.length - 1])
+    } catch (fallbackErr) {
+      const idx = messages.value.indexOf(assistantMsg)
+      if (idx >= 0) messages.value.splice(idx, 1)
+      messages.value.push({
+        role: 'assistant',
+        narrative: '抱歉，调度多智能体工具时发生异常：' + (fallbackErr.message || '网络通讯超时'),
+        thoughtSteps: [],
+        widgets: [],
+        deepLinks: [],
+        showThoughts: false,
+        revealedSteps: 0,
+        typedText: ''
+      })
+      startStepReveal(messages.value[messages.value.length - 1])
+    }
   } finally {
     loading.value = false
     // 响应返回，停止轮播文案
@@ -1703,13 +1838,33 @@ onUnmounted(() => {
   color: #0f172a;
 }
 
-/* 代码块：深色底 + 横向滚动 */
+/* 代码块：外包容器 + 语言角标 + 深色底 + 横向滚动 */
+.md-body :deep(.code-block-wrapper) {
+  position: relative;
+  margin: 8px 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+.md-body :deep(.code-lang) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  color: #94a3b8;
+  background: rgba(226, 232, 240, 0.9);
+  border-bottom-left-radius: 6px;
+}
+
 .md-body :deep(pre) {
   background: #0f172a;
   padding: 10px 12px;
-  border-radius: 8px;
   overflow-x: auto;
-  margin: 8px 0;
+  margin: 0;
+  border-radius: 0;
 }
 
 .md-body :deep(pre code) {

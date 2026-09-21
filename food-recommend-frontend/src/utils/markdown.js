@@ -1,11 +1,41 @@
 // Markdown 渲染工具：供 AI 助手抽屉把 narrative 等文本渲染为安全的 HTML
-import { marked } from 'marked'
+import { marked, Renderer } from 'marked'
 import DOMPurify from 'dompurify'
+
+// 代码块定制渲染：外包 code-block-wrapper 容器 + 右上角语言角标（借鉴 aichat 模板 useMarkdown）
+const renderer = new Renderer()
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+renderer.code = function (tokenOrText, langArg) {
+  const text = typeof tokenOrText === 'object' ? tokenOrText.text : tokenOrText
+  const lang = typeof tokenOrText === 'object' ? tokenOrText.lang : langArg
+  const langLabel = lang ? `<span class="code-lang">${escapeHtml(lang)}</span>` : ''
+  const escaped = escapeHtml(text)
+  return `<div class="code-block-wrapper">${langLabel}<pre><code>${escaped}</code></pre></div>`
+}
+
+renderer.codespan = function (tokenOrText) {
+  const text = typeof tokenOrText === 'object' ? tokenOrText.text : tokenOrText
+  return `<code>${escapeHtml(text)}</code>`
+}
+
+renderer.link = function (tokenOrHref, titleArg, textArg) {
+  const href = typeof tokenOrHref === 'object' ? tokenOrHref.href : tokenOrHref
+  const text = typeof tokenOrHref === 'object' ? tokenOrHref.text : textArg
+  return `<a href="${escapeHtml(href).replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${text ?? ''}</a>`
+}
 
 // 全局配置：GitHub 风格 Markdown；breaks 让单个换行也生效（适配聊天短文本）
 marked.setOptions({
   gfm: true,
-  breaks: true
+  breaks: true,
+  renderer
 })
 
 /**

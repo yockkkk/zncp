@@ -78,6 +78,21 @@ public class BiAgentOrchestrator {
     /** 会话记忆由 CopilotMemoryService（DB 持久化）负责，本类仅保留工具执行状态 */
 
     public OwnerCopilotChatResponse run(OwnerCopilotChatRequest request) {
+        return run(request, null);
+    }
+
+    /**
+     * SSE 流式监听器：轮次思维帧 / 最终回答帧 / 完成帧 / 错误帧。
+     * JSON mode 约束下每轮输出必须整段解析，故 thought 为整帧粒度（真实实时——每轮工具执行完立刻回调）。
+     */
+    public interface StreamListener {
+        void onThought(ThoughtStepVO step);
+        void onMessage(String narrative);
+        void onComplete(OwnerCopilotChatResponse resp);
+        void onError(String message);
+    }
+
+    public OwnerCopilotChatResponse run(OwnerCopilotChatRequest request, StreamListener listener) {
         AiModelConfig.Bi cfg = aiModelConfig.getBi();
         int maxRounds = cfg != null && cfg.getMaxRounds() > 0 ? cfg.getMaxRounds() : 8;
         String msg = request.getMessage() != null ? request.getMessage().trim() : "";
@@ -124,6 +139,7 @@ public class BiAgentOrchestrator {
                 messages.add(Map.of("role", "user", "content",
                         "上一轮输出不是合法 JSON。请严格只输出一个 JSON 对象：{\"thought\":\"...\",\"tool\":\"工具名\",\"arguments\":{...}}"));
                 steps.add(stepVO(round, "输出协议纠错", "模型输出非法 JSON，已要求严格按协议重试", null, null, dur, "FAILED"));
+                emitThought(listener, steps.get(steps.size() - 1));
                 continue;
             }
 
@@ -137,6 +153,7 @@ public class BiAgentOrchestrator {
                     throw new BiAgentUnavailableException("模型返回空回答");
                 }
                 steps.add(stepVO(round, "综合研判与最终回答", thought, null, null, dur, "SUCCESS"));
+                emitThought(listener, steps.get(steps.size() - 1));
                 finalNarrative = narrative;
                 messages.add(Map.of("role", "assistant", "content", raw));
                 break;
@@ -150,6 +167,7 @@ public class BiAgentOrchestrator {
                     failed ? null : tool,
                     failed ? null : argsToMap(args),
                     dur, failed ? "FAILED" : "SUCCESS"));
+            emitThought(listener, steps.get(steps.size() - 1));
 
             if (exec.widget() != null) {
                 widgets.add(exec.widget());
@@ -184,7 +202,7 @@ public class BiAgentOrchestrator {
 
         saveHistory(convId, storeId, messages);
 
-        return OwnerCopilotChatResponse.builder()
+        OwnerCopilotChatResponse resp = OwnerCopilotChatResponse.builder()
                 .conversationId(convId)
                 .query(msg)
                 .narrative(finalNarrative)
@@ -193,6 +211,24 @@ public class BiAgentOrchestrator {
                 .deepLinks(links)
                 .dataLineage(lineage)
                 .build();
+        if (listener != null) {
+            try {
+                listener.onMessage(finalNarrative);
+                listener.onComplete(resp);
+            } catch (Exception e) {
+                log.warn("BI 流式回调发送失败（不影响结果）: {}", e.getMessage());
+            }
+        }
+        return resp;
+    }
+
+    private void emitThought(StreamListener listener, ThoughtStepVO step) {
+        if (listener == null || step == null) return;
+        try {
+            listener.onThought(step);
+        } catch (Exception e) {
+            log.warn("BI thought 帧推送失败（不影响主流程）: {}", e.getMessage());
+        }
     }
 
     // =========================================================================

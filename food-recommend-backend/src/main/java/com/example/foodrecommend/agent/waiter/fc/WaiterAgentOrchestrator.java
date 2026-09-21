@@ -47,6 +47,21 @@ public class WaiterAgentOrchestrator {
     private final ObjectMapper om = new ObjectMapper();
 
     public WaiterCopilotCommandResponse run(WaiterCopilotCommandRequest request, UserPrincipal principal) {
+        return run(request, principal, null);
+    }
+
+    /**
+     * SSE 流式监听器：与 BI 同构。waiter 无 thoughtSteps 列表，
+     * 每轮以「thought 文本 + 工具名」构造简版 ThoughtStepVO 整帧回调。
+     */
+    public interface StreamListener {
+        void onThought(ThoughtStepVO step);
+        void onMessage(String reply);
+        void onComplete(WaiterCopilotCommandResponse resp);
+        void onError(String message);
+    }
+
+    public WaiterCopilotCommandResponse run(WaiterCopilotCommandRequest request, UserPrincipal principal, StreamListener listener) {
         AiModelConfig.Bi cfg = aiModelConfig.getBi();
         String rawText = request.getCommandText() != null ? request.getCommandText().trim() : "";
         Long storeId = request.getStoreId() != null ? request.getStoreId() : 1L;
@@ -94,12 +109,15 @@ public class WaiterAgentOrchestrator {
 
                 String tool = turn.path("tool").asText("");
                 JsonNode args = turn.path("arguments").isObject() ? turn.path("arguments") : om.createObjectNode();
+                long roundDur = 1L;
 
                 if ("reply_directly".equals(tool)) {
                     String narrative = args.path("narrative").asText("");
                     if (narrative.trim().isEmpty()) {
                         throw new BiAgentUnavailableException("模型返回空回答");
                     }
+                    emitThought(listener, stepVO(round, "综合研判并组织回答",
+                            turn.path("thought").asText(""), null, roundDur));
                     finalReply = narrative;
                     // 允许模型显式声明意图（如澄清/越界），供下游复用 legacy 意图语义
                     String hint = args.path("intent").asText("");
@@ -112,6 +130,7 @@ public class WaiterAgentOrchestrator {
 
                 ToolResult tr = executeTool(storeId, tool, args, principal);
                 if (tr.error != null) {
+                    emitThought(listener, stepVO(round, "工具调用失败: " + tool, tr.error, null, roundDur));
                     messages.add(Map.of("role", "assistant", "content", raw));
                     messages.add(Map.of("role", "user", "content",
                             "工具 " + tool + " 调用失败：" + tr.error + "。请修正参数重试，或改用其他工具。"));
@@ -125,6 +144,9 @@ public class WaiterAgentOrchestrator {
                     if (tr.actionData != null) {
                         finalActionData = tr.actionData;
                     }
+                    emitThought(listener, stepVO(round,
+                            tr.executed ? "执行操作: " + tool : "查询: " + tool,
+                            turn.path("thought").asText(""), tool, roundDur));
                     messages.add(Map.of("role", "assistant", "content", raw));
                     messages.add(Map.of("role", "user", "content", "工具 " + tool + " 返回：" + tr.compact));
                 }
@@ -151,7 +173,7 @@ public class WaiterAgentOrchestrator {
             }
             memoryService.saveMessages(AGENT_TYPE, convId, storeId, messages);
         } catch (BiAgentUnavailableException e) {
-            return WaiterCopilotCommandResponse.builder()
+            WaiterCopilotCommandResponse fallback = WaiterCopilotCommandResponse.builder()
                     .conversationId(convId)
                     .reply("抱歉，服务员智能助手暂时不可用（原因：" + e.getMessage() + "）。当前无法执行操作，请在后厨/点单页手动办理。")
                     .intent("OUT_OF_SCOPE_FALLBACK")
@@ -159,11 +181,28 @@ public class WaiterAgentOrchestrator {
                     .actionType("NONE")
                     .suggestions(List.of("查看所有待出餐订单", "查看所有待清台桌位"))
                     .build();
+            if (listener != null) {
+                try {
+                    listener.onMessage(fallback.getReply());
+                    listener.onComplete(fallback);
+                } catch (Exception ex) {
+                    log.warn("Waiter 降级帧推送失败: {}", ex.getMessage());
+                }
+            }
+            return fallback;
         } catch (Exception e) {
             log.error("Waiter FC 智能体未预期异常", e);
+            String errReply = "服务内部异常：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            if (listener != null) {
+                try {
+                    listener.onError(errReply);
+                } catch (Exception ex) {
+                    log.warn("Waiter error 帧推送失败: {}", ex.getMessage());
+                }
+            }
             return WaiterCopilotCommandResponse.builder()
                     .conversationId(convId)
-                    .reply("服务内部异常：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()))
+                    .reply(errReply)
                     .intent("UNKNOWN")
                     .executed(false)
                     .actionType("NONE")
@@ -171,7 +210,7 @@ public class WaiterAgentOrchestrator {
                     .build();
         }
 
-        return WaiterCopilotCommandResponse.builder()
+        WaiterCopilotCommandResponse resp = WaiterCopilotCommandResponse.builder()
                 .conversationId(convId)
                 .reply(finalReply)
                 .intent(finalIntent)
@@ -180,6 +219,36 @@ public class WaiterAgentOrchestrator {
                 .actionData(finalActionData)
                 .suggestions(finalSuggestions)
                 .build();
+        if (listener != null) {
+            try {
+                listener.onMessage(finalReply);
+                listener.onComplete(resp);
+            } catch (Exception e) {
+                log.warn("Waiter 流式回调发送失败（不影响结果）: {}", e.getMessage());
+            }
+        }
+        return resp;
+    }
+
+    /** 简版思维步构造（waiter 无完整 thoughtSteps 列表，仅供 SSE thought 帧使用） */
+    private ThoughtStepVO stepVO(int step, String title, String description, String toolName, long durMs) {
+        return ThoughtStepVO.builder()
+                .step(step)
+                .title(title)
+                .description(description)
+                .toolName(toolName)
+                .executionDurationMs(durMs)
+                .status("SUCCESS")
+                .build();
+    }
+
+    private void emitThought(StreamListener listener, ThoughtStepVO vo) {
+        if (listener == null || vo == null) return;
+        try {
+            listener.onThought(vo);
+        } catch (Exception e) {
+            log.warn("Waiter thought 帧推送失败（不影响主流程）: {}", e.getMessage());
+        }
     }
 
     // =========================================================================
