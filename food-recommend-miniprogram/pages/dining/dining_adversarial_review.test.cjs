@@ -597,6 +597,7 @@ test('[REV-ADV-15] Concurrent onLoad and onShow lifecycle preserves scanned QR t
   assert.equal(page.data.tableNumber, 'A03', 'tableNumber must be A03')
   assert.equal(page.data.isTableAndPartyConfirmed, true, 'isTableAndPartyConfirmed must be true')
   assert.equal(page.data.tableAndPartyModalVisible, false, 'table picker modal must remain closed')
+  page.onUnload()
 })
 
 // ----------------------------------------------------------------------------
