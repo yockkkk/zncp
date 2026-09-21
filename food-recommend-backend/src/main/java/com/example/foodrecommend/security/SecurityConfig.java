@@ -1,5 +1,6 @@
 package com.example.foodrecommend.security;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -29,6 +30,10 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                // 异步派发放行（SseEmitter 完成阶段）：此时原请求线程已结束、SecurityContext 已清空，
+                // 若不放行会在 SSE 流收尾时抛 AccessDenied，而响应已提交无法处理，导致连接被重置、chunked 终止符丢失。
+                // 真正的鉴权仍发生在 REQUEST 派发（URL 规则 + 控制器方法级 @PreAuthorize），安全语义不变。
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // Swagger UI
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Actuator health check
@@ -37,8 +42,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 // 顾客登录入口公开（签发绑定 openid 的 JWT）
                 .requestMatchers("/api/customer/auth/**").permitAll()
-                // 顾客语音录入放行（双层防御：避免小程序 wx.uploadFile 在 iOS/代理环境下 Header 丢失导致 401 误杀）
-                .requestMatchers("/api/customer/session/voice", "/api/customer/session/voice-text", "/api/customer/voice", "/api/customer/voice-text").permitAll()
+                // 顾客语音与结构化标签录入放行（双层防御：避免小程序在未登录或网络波动时 401 误杀）
+                .requestMatchers("/api/customer/session/voice", "/api/customer/session/voice-text", "/api/customer/voice", "/api/customer/voice-text", "/api/customer/session/tags/update").permitAll()
                 // 其余顾客接口必须持顾客/员工令牌访问，openid 以令牌为准（SEC-1）
                 .requestMatchers("/api/customer/**").authenticated()
                 // WebSocket 握手放行，STOMP CONNECT/SUBSCRIBE 帧由 ChannelInterceptor 鉴权（SEC-3）
