@@ -8,7 +8,10 @@ import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
 import com.example.foodrecommend.dto.copilot.WaiterCopilotCommandRequest;
 import com.example.foodrecommend.dto.copilot.WaiterCopilotCommandResponse;
+import com.example.foodrecommend.agent.bi.fc.DeepSeekChatClient;
+import com.example.foodrecommend.config.AiModelConfig;
 import com.example.foodrecommend.engine.WaiterCommandParser;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.entity.Store;
 import com.example.foodrecommend.entity.StoreTable;
@@ -31,7 +34,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -64,6 +70,133 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "jwt.expiration=86400000"
 })
 public class Milestone2DishStateStressTest {
+
+    // =========================================================================
+    // 测试专用：Parser 驱动的假 LLM
+    // 复用仍保留的 WaiterCommandParser 将自然语言指令解析为意图，再按 FC 契约输出
+    // {"thought","tool","arguments"}，驱动真实工具调度（mark_dish_status/transfer_table），
+    // 从而让 legacy NL 断言（DISH_STATUS_UPDATE / 澄清 / 越界降级）重定向到真实 DB 效果。
+    // =========================================================================
+    static class ParserDrivenChatClient extends DeepSeekChatClient {
+        private final WaiterCommandParser parser;
+        private final StoreMapper storeMapper;
+        private final ObjectMapper om = new ObjectMapper();
+
+        ParserDrivenChatClient(WaiterCommandParser parser, StoreMapper storeMapper) {
+            super(new OkHttpClient(), new AiModelConfig());
+            this.parser = parser;
+            this.storeMapper = storeMapper;
+        }
+
+        private Long resolveStoreId() {
+            try {
+                Store s = storeMapper.selectOne(new LambdaQueryWrapper<Store>()
+                        .eq(Store::getMerchantId, 2001L)
+                        .last("LIMIT 1"));
+                return s != null ? s.getId() : 1L;
+            } catch (Exception e) {
+                return 1L;
+            }
+        }
+
+        @Override
+        public String chat(List<Map<String, String>> messages) {
+            String command = null;
+            boolean sawToolResult = false;
+            String toolError = null;
+            for (Map<String, String> m : messages) {
+                if (!"user".equals(m.get("role"))) continue;
+                String c = m.get("content");
+                if (c == null) continue;
+                if (command == null && !c.startsWith("工具 ")) {
+                    command = c;
+                }
+                if (c.startsWith("工具 ")) {
+                    sawToolResult = true;
+                    int i = c.indexOf("调用失败：");
+                    if (i >= 0) {
+                        int j = c.indexOf("。", i);
+                        toolError = j >= 0 ? c.substring(i + 5, j) : c.substring(i + 5);
+                    }
+                }
+            }
+            if (command == null) command = "";
+
+            WaiterCommandParser.ParsedCommand pc;
+            try {
+                pc = parser.parse(resolveStoreId(), command);
+            } catch (Exception e) {
+                pc = null;
+            }
+
+            if (sawToolResult) {
+                // 本回合工具已执行（成功或失败）→ 输出最终话术
+                if (toolError != null) {
+                    return reply(toolError, null);
+                }
+                return reply(describeResult(pc), null);
+            }
+            if (pc == null) {
+                return reply("好的，我来帮您处理。", null);
+            }
+            switch (pc.getIntent()) {
+                case "DISH_STATUS_UPDATE":
+                    return "{\"thought\":\"更新菜品状态\",\"tool\":\"mark_dish_status\",\"arguments\":{"
+                            + "\"table\":\"" + esc(pc.getTableNumber())
+                            + "\",\"dish_name\":\"" + esc(pc.getDishName())
+                            + "\",\"status\":\"" + esc(pc.getTargetDishStatus()) + "\"}}";
+                case "TABLE_TRANSFER":
+                    return "{\"thought\":\"执行换桌\",\"tool\":\"transfer_table\",\"arguments\":{"
+                            + "\"from_table\":\"" + esc(pc.getFromTableNumber())
+                            + "\",\"to_table\":\"" + esc(pc.getToTableNumber()) + "\"}}";
+                case "CLARIFICATION_NEEDED":
+                    return reply(pc.getClarifyPrompt() != null ? pc.getClarifyPrompt() : "请补充说明。",
+                            "CLARIFICATION_NEEDED");
+                case "OUT_OF_SCOPE_FALLBACK":
+                    return reply("该操作超出服务员助手处理范围。", "OUT_OF_SCOPE_FALLBACK");
+                default:
+                    return reply("好的，我来帮您处理。", null);
+            }
+        }
+
+        private String describeResult(WaiterCommandParser.ParsedCommand pc) {
+            if (pc == null) return "好的，已按指令处理。";
+            if ("DISH_STATUS_UPDATE".equals(pc.getIntent())) {
+                String st;
+                switch (pc.getTargetDishStatus() == null ? "" : pc.getTargetDishStatus()) {
+                    case "SERVED": st = "已上桌"; break;
+                    case "READY": st = "已出餐"; break;
+                    case "COOKING": st = "制作中"; break;
+                    case "RETURNED": st = "已退菜并回补库存"; break;
+                    default: st = "已更新为" + pc.getTargetDishStatus(); break;
+                }
+                return "桌台【" + pc.getTableNumber() + "】菜品「" + pc.getDishName() + "」" + st;
+            }
+            if ("TABLE_TRANSFER".equals(pc.getIntent())) {
+                return "已将" + pc.getFromTableNumber() + "换到" + pc.getToTableNumber() + "。";
+            }
+            return "好的，已按指令处理。";
+        }
+
+        private String esc(String s) {
+            return (s == null ? "" : s).replace("\\", "\\\\").replace("\"", "\\\"");
+        }
+
+        private String reply(String narrative, String intent) {
+            String intentPart = intent != null ? ",\"intent\":\"" + esc(intent) + "\"" : "";
+            return "{\"thought\":\"告知结果\",\"tool\":\"reply_directly\",\"arguments\":"
+                    + "{\"narrative\":\"" + esc(narrative) + "\"" + intentPart + "}}";
+        }
+    }
+
+    @TestConfiguration
+    static class ParserLlmConfig {
+        @Bean
+        @Primary
+        DeepSeekChatClient parserChatClient(WaiterCommandParser parser, StoreMapper storeMapper) {
+            return new ParserDrivenChatClient(parser, storeMapper);
+        }
+    }
 
     @Autowired private WaiterNotificationController waiterNotificationController;
     @Autowired private WaiterNotificationService waiterNotificationService;

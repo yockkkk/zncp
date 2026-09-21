@@ -15,6 +15,7 @@ import com.example.foodrecommend.mapper.DishMapper;
 import com.example.foodrecommend.mapper.UserMapper;
 import com.example.foodrecommend.model.bi.DataLineageVO;
 import com.example.foodrecommend.service.OwnerBiToolRegistry;
+import com.example.foodrecommend.service.CopilotMemoryService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -28,7 +29,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * BI 智能体 FC 主循环（Function Calling Orchestrator）。
@@ -50,13 +50,13 @@ public class BiAgentOrchestrator {
     private final UserMapper userMapper;
     private final AiModelConfig aiModelConfig;
     private final com.example.foodrecommend.service.TableService tableService;
+    private final CopilotMemoryService memoryService;
 
     private final ObjectMapper om = new ObjectMapper();
 
     private static final int COMPACT_ARRAY_CAP = 20;
     private static final int COMPACT_JSON_MAX = 4000;
-    private static final int HISTORY_CAP = 12;
-    private static final long HISTORY_TTL_MS = 30 * 60 * 1000L;
+    private static final int HISTORY_CAP = 24;
 
     /** 页面白名单：page -> (路径, 中文名, 图标) */
     private static final Map<String, String[]> NAV_PAGES = Map.of(
@@ -75,8 +75,7 @@ public class BiAgentOrchestrator {
             "query_session_stats", "query_revenue_summary", "query_waiter_performance",
             "query_table_panorama", "query_abnormal_clear_logs", "query_customer_profiles");
 
-    /** 会话记忆：convId -> 消息队列（不含 system），惰性 TTL 清理 */
-    private final Map<String, Deque<Map<String, String>>> conversations = new ConcurrentHashMap<>();
+    /** 会话记忆由 CopilotMemoryService（DB 持久化）负责，本类仅保留工具执行状态 */
 
     public OwnerCopilotChatResponse run(OwnerCopilotChatRequest request) {
         AiModelConfig.Bi cfg = aiModelConfig.getBi();
@@ -94,7 +93,12 @@ public class BiAgentOrchestrator {
         List<String> queryTraces = new ArrayList<>();
 
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", context.buildSystemPrompt()));
+        String system = context.buildSystemPrompt();
+        String longTerm = memoryService.loadLongTermMemory("bi", storeId);
+        if (longTerm != null && !longTerm.isBlank()) {
+            system += "\n\n【你记住的关于本店主的长期记忆（跨会话）】\n" + longTerm;
+        }
+        messages.add(Map.of("role", "system", "content", system));
         messages.addAll(loadHistory(convId));
         messages.add(Map.of("role", "user", "content", msg));
 
@@ -167,7 +171,18 @@ public class BiAgentOrchestrator {
             throw new BiAgentUnavailableException("模型未在 " + maxRounds + " 轮内给出最终回答，已熔断");
         }
 
-        saveHistory(convId, messages);
+        // 蒸馏：把本轮"用户提问 → AI 结论"收敛成一两条长期印象，供下次新会话默认携带。
+        // 记忆写失败不阻塞主流程（记忆属增强能力）。
+        try {
+            String distilled = distill(msg, finalNarrative);
+            if (distilled != null && !distilled.isBlank()) {
+                memoryService.appendLongTermMemory("bi", storeId, distilled, 1200);
+            }
+        } catch (Exception e) {
+            log.debug("BI 长期记忆蒸馏跳过（不影响主流程）: {}", e.getMessage());
+        }
+
+        saveHistory(convId, storeId, messages);
 
         return OwnerCopilotChatResponse.builder()
                 .conversationId(convId)
@@ -650,44 +665,32 @@ public class BiAgentOrchestrator {
     }
 
     // =========================================================================
-    // 会话记忆
+    // 会话记忆（DB 持久化，经 CopilotMemoryService）
     // =========================================================================
 
     private List<Map<String, String>> loadHistory(String convId) {
-        Deque<Map<String, String>> buf = conversations.get(convId);
-        if (buf == null) return List.of();
-        synchronized (buf) {
-            long now = System.currentTimeMillis();
-            buf.removeIf(m -> {
-                long ts = Long.parseLong(m.getOrDefault("_ts", "0"));
-                return now - ts > HISTORY_TTL_MS;
-            });
-            // 剔除内部时间戳字段后再发送给模型
-            List<Map<String, String>> clean = new ArrayList<>();
-            for (Map<String, String> m : buf) {
-                Map<String, String> c = new LinkedHashMap<>();
-                c.put("role", m.get("role"));
-                c.put("content", m.get("content"));
-                clean.add(c);
-            }
-            return clean;
-        }
+        return memoryService.loadMessages("bi", convId, HISTORY_CAP);
     }
 
-    private void saveHistory(String convId, List<Map<String, String>> messages) {
-        Deque<Map<String, String>> buf = conversations.computeIfAbsent(convId, k -> new ArrayDeque<>());
-        synchronized (buf) {
-            long now = System.currentTimeMillis();
-            buf.removeIf(m -> now - Long.parseLong(m.getOrDefault("_ts", "0")) > HISTORY_TTL_MS);
-            for (Map<String, String> m : messages) {
-                if ("system".equals(m.get("role"))) continue;
-                Map<String, String> copy = new LinkedHashMap<>(m);
-                copy.put("_ts", String.valueOf(now));
-                buf.addLast(copy);
-            }
-            while (buf.size() > HISTORY_CAP) {
-                buf.pollFirst();
-            }
+    private void saveHistory(String convId, Long storeId, List<Map<String, String>> messages) {
+        memoryService.saveMessages("bi", convId, storeId, messages);
+    }
+
+    /** 轻量蒸馏：把本轮提问与结论抽象成跨会话长期印象（无 LLM，纯字符串收敛，安全兜底）。 */
+    private String distill(String question, String answer) {
+        if (question == null || question.isBlank()) return null;
+        String q = question.trim();
+        if (q.length() > 120) {
+            q = q.substring(0, 120) + "…";
         }
+        StringBuilder sb = new StringBuilder("用户曾在经营分析中问过：「" + q + "」");
+        if (answer != null && !answer.isBlank()) {
+            String a = answer.replaceAll("\\s+", " ").trim();
+            if (a.length() > 160) {
+                a = a.substring(0, 160) + "…";
+            }
+            sb.append("，当时结论要点：").append(a);
+        }
+        return sb.toString();
     }
 }

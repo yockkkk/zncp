@@ -74,7 +74,52 @@ class BiAgentOrchestratorTest {
         TableService tableService = mock(TableService.class);
         BiAgentContext context = new BiAgentContext(dishMapper, userMapper, registry);
         orchestrator = new BiAgentOrchestrator(chatClient, context, registry, dataMapper,
-                dishMapper, userMapper, aiModelConfig, tableService);
+                dishMapper, userMapper, aiModelConfig, tableService, new InMemoryCopilotMemoryService());
+    }
+
+    /**
+     * 内存版记忆桩：模拟 DB 记忆服务，保证单元测试的会话/长期记忆断言不依赖真实数据库。
+     */
+    static class InMemoryCopilotMemoryService implements com.example.foodrecommend.service.CopilotMemoryService {
+        final Map<String, List<Map<String, String>>> sessions = new java.util.HashMap<>();
+        final Map<String, StringBuilder> longTerm = new java.util.HashMap<>();
+
+        @Override
+        public List<Map<String, String>> loadMessages(String agentType, String conversationId, int limit) {
+            List<Map<String, String>> all = sessions.getOrDefault(conversationId, new ArrayList<>());
+            if (all.size() <= limit || limit <= 0) return new ArrayList<>(all);
+            return new ArrayList<>(all.subList(all.size() - limit, all.size()));
+        }
+
+        @Override
+        public void saveMessages(String agentType, String conversationId, Long storeId,
+                                 List<Map<String, String>> messages) {
+            List<Map<String, String>> list = new ArrayList<>();
+            for (Map<String, String> m : messages) {
+                if (!"system".equals(m.get("role"))) {
+                    list.add(new java.util.LinkedHashMap<>(m));
+                }
+            }
+            sessions.put(conversationId, list);
+        }
+
+        @Override
+        public String loadLongTermMemory(String agentType, Long storeId) {
+            StringBuilder b = longTerm.get(agentType + ":" + storeId);
+            return b != null ? b.toString() : "";
+        }
+
+        @Override
+        public void updateLongTermMemory(String agentType, Long storeId, String content) {
+            longTerm.put(agentType + ":" + storeId, new StringBuilder(content));
+        }
+
+        @Override
+        public void appendLongTermMemory(String agentType, Long storeId, String extra, int maxLen) {
+            String existing = loadLongTermMemory(agentType, storeId);
+            String combined = existing.isBlank() ? extra : existing + "\n" + extra;
+            longTerm.put(agentType + ":" + storeId, new StringBuilder(combined));
+        }
     }
 
     private OwnerCopilotChatRequest request(String message, String convId) {

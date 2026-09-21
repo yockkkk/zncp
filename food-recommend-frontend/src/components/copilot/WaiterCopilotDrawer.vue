@@ -266,11 +266,15 @@ const messages = ref([
   }
 ])
 
+// 多轮会话ID：同一抽屉会话内持续回传，驱动后端 DB 长期记忆
+const conversationId = ref(null)
+
 const toggleDrawer = () => {
   drawerVisible.value = !drawerVisible.value
 }
 
 const clearMessages = () => {
+  conversationId.value = null
   messages.value = [
     {
       role: 'assistant',
@@ -409,10 +413,14 @@ const sendMessage = async (isVoice = false) => {
       waiterId: auth.user?.id || 1,
       command: query,
       commandText: query,
-      voiceMode: Boolean(isVoice)
+      voiceMode: Boolean(isVoice),
+      conversationId: conversationId.value || undefined
     })
 
     const data = res.data || {}
+    if (data.conversationId) {
+      conversationId.value = data.conversationId
+    }
     const newMsg = {
       role: 'assistant',
       narrative: data.reply || '指令已成功执行。',

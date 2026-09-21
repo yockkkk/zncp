@@ -207,7 +207,15 @@
             <div class="dish-table-wrapper">
               <div class="dish-list-header">
                 <span>消费菜品清单</span>
-                <span class="amount-total">{{ order.paymentStatus === 'PAID' ? '已付金额' : (order.paymentStatus === 'ABNORMAL_CLEARED' ? '损失挂账' : '待付金额') }}: ¥{{ formatPrice(order.totalAmount) }}</span>
+                <span class="amount-total"
+                  >{{
+                    order.paymentStatus === 'PAID'
+                      ? '已付金额'
+                      : order.paymentStatus === 'ABNORMAL_CLEARED'
+                        ? '损失挂账'
+                        : '待付金额'
+                  }}: ¥{{ formatPrice(order.totalAmount) }}</span
+                >
               </div>
               <div class="dish-items">
                 <div v-for="(dish, idx) in order.items || []" :key="idx" class="dish-item-row">
