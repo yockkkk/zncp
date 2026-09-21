@@ -370,7 +370,8 @@
                   placement="top"
                 >
                   <span v-if="isAiRecommendedDish(detail, fb.adoptedDishId)">
-                    💡 采纳 AI 推荐菜品 <strong>{{ getDishName(detail, fb.adoptedDishId) }}</strong> ×
+                    💡 采纳 AI 推荐菜品
+                    <strong>{{ getDishName(detail, fb.adoptedDishId) }}</strong> ×
                     {{ fb.quantity || 1 }} 份
                   </span>
                   <span v-else>
@@ -409,7 +410,13 @@
                   匹配度 {{ dish.score ?? '-' }}分
                 </el-tag>
                 <el-tag size="small">¥{{ dish.price ?? '-' }}</el-tag>
-                <el-tag v-if="isAdoptedDish(detail, dish.dishId) && isAiRecommendedDish(detail, dish.dishId)" type="success" size="small">
+                <el-tag
+                  v-if="
+                    isAdoptedDish(detail, dish.dishId) && isAiRecommendedDish(detail, dish.dishId)
+                  "
+                  type="success"
+                  size="small"
+                >
                   已采纳 {{ getAdoptedQuantity(detail, dish.dishId) }} 份
                 </el-tag>
               </div>
@@ -428,7 +435,11 @@
             />
 
             <!-- 如果同单有顾客自主加菜，清晰独立展示 -->
-            <div v-if="getAutonomousDishes(detail).length > 0" class="autonomous-dishes-section" style="margin-top: 20px">
+            <div
+              v-if="getAutonomousDishes(detail).length > 0"
+              class="autonomous-dishes-section"
+              style="margin-top: 20px"
+            >
               <h4 class="sec-title" style="color: #409eff">
                 🛒 顾客同单自主加菜明细
                 <el-tag type="primary" size="small" style="margin-left: 8px">
@@ -446,7 +457,9 @@
                   <el-tag size="small" type="info">自主选菜 × {{ autoDish.quantity }} 份</el-tag>
                   <el-tag size="small">单价: ¥{{ autoDish.price }}</el-tag>
                 </div>
-                <div class="dd-reason" style="color: #909399">顾客直接从常规菜单自主加点，未计入AI辅助推荐采纳指标</div>
+                <div class="dd-reason" style="color: #909399">
+                  顾客直接从常规菜单自主加点，未计入AI辅助推荐采纳指标
+                </div>
               </div>
             </div>
           </div>

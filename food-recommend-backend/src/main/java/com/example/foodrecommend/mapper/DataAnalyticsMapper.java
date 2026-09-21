@@ -224,6 +224,76 @@ public interface DataAnalyticsMapper {
     @Select("SELECT COUNT(DISTINCT openid) FROM dining_session_member")
     Integer countDistinctDiningMembers();
 
+    /**
+     * 通用销售聚合（BI 智能体 FC 工具 query_sales_aggregation 底层）。
+     * dimension 只允许 dish/category/day/waiter 四值，由 Java 层枚举白名单校验后传入；
+     * 每行同时返回 servings(出餐份数)/revenue(销售额)/orders(订单明细数) 三种指标。
+     * 注意：waiter 维度 real_name 可能为 enc: 加密串，由 Java 层解密后再排序返回。
+     */
+    @Select("<script>" +
+            "SELECT " +
+            "  <choose>" +
+            "    <when test=\"dimension == 'dish'\"> d.id AS groupKey, d.name AS groupName, d.category AS extra </when>" +
+            "    <when test=\"dimension == 'category'\"> d.category AS groupKey, d.category AS groupName, COUNT(DISTINCT d.id) AS extra </when>" +
+            "    <when test=\"dimension == 'waiter'\"> COALESCE(fb.waiter_id, 0) AS groupKey, " +
+            "        COALESCE(u.real_name, CONCAT('服务员#', CAST(COALESCE(fb.waiter_id, 0) AS CHAR(20)))) AS groupName, " +
+            "        COALESCE(fb.waiter_id, 0) AS extra </when>" +
+            "    <otherwise> CAST(DATE(fb.create_time) AS CHAR(10)) AS groupKey, CAST(DATE(fb.create_time) AS CHAR(10)) AS groupName, NULL AS extra </otherwise>" +
+            "  </choose>" +
+            "  , COALESCE(SUM(fb.quantity), 0) AS servings " +
+            "  , COALESCE(SUM(fb.quantity * d.price), 0) AS revenue " +
+            "  , COUNT(DISTINCT fb.id) AS orders " +
+            "FROM recommendation_feedback fb " +
+            "JOIN dish d ON fb.adopted_dish_id = d.id " +
+            "LEFT JOIN sys_user u ON fb.waiter_id = u.id " +
+            "WHERE (fb.status IS NULL OR fb.status != 'CANCELLED') " +
+            "  <if test='dishName != null'> AND d.name LIKE CONCAT('%', #{dishName}, '%') </if>" +
+            "  <if test='category != null'> AND d.category = #{category} </if>" +
+            "  <if test='start != null'> AND fb.create_time &gt;= #{start} </if>" +
+            "  <if test='end != null'> AND fb.create_time &lt;= #{end} </if>" +
+            "  <choose>" +
+            "    <when test=\"dimension == 'dish'\"> GROUP BY d.id, d.name, d.category </when>" +
+            "    <when test=\"dimension == 'category'\"> GROUP BY d.category </when>" +
+            "    <when test=\"dimension == 'waiter'\"> GROUP BY fb.waiter_id, u.real_name </when>" +
+            "    <otherwise> GROUP BY CAST(DATE(fb.create_time) AS CHAR(10)) </otherwise>" +
+            "  </choose>" +
+            " ORDER BY servings DESC" +
+            "</script>")
+    List<Map<String, Object>> querySalesAggregation(
+            @Param("dimension") String dimension,
+            @Param("dishName") String dishName,
+            @Param("category") String category,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
+
+    /**
+     * 菜品评价明细检索（BI 智能体 FC 工具 query_dish_reviews 底层）。
+     * 仅返回审核通过评价；正面/负面情绪过滤由 Java 层按 rating 阈值实现（避免 DB 方言差异）。
+     */
+    @Select("<script>" +
+            "SELECT dr.id AS reviewId, d.name AS dishName, dr.rating AS rating, " +
+            "    dr.overall_rating AS overallRating, dr.service_rating AS serviceRating, " +
+            "    COALESCE(dr.cleaned_content, dr.content) AS content, " +
+            "    dr.feedback_type AS feedbackType, dr.create_time AS createTime " +
+            "FROM dish_review dr " +
+            "JOIN dish d ON dr.dish_id = d.id " +
+            "WHERE dr.audit_status = 'APPROVED' " +
+            "  <if test='dishName != null'> AND d.name LIKE CONCAT('%', #{dishName}, '%') </if>" +
+            "  <if test='ratingMin != null'> AND dr.rating &gt;= #{ratingMin} </if>" +
+            "  <if test='ratingMax != null'> AND dr.rating &lt;= #{ratingMax} </if>" +
+            "  <if test='start != null'> AND dr.create_time &gt;= #{start} </if>" +
+            "  <if test='end != null'> AND dr.create_time &lt;= #{end} </if>" +
+            "ORDER BY dr.create_time DESC " +
+            "LIMIT #{limit}" +
+            "</script>")
+    List<Map<String, Object>> queryDishReviews(
+            @Param("dishName") String dishName,
+            @Param("ratingMin") Integer ratingMin,
+            @Param("ratingMax") Integer ratingMax,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            @Param("limit") int limit);
+
     // =========================================================================
     // 2. 接口契约实现（高阶业务聚合装配）
     // =========================================================================

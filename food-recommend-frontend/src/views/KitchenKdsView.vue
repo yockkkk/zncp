@@ -61,7 +61,9 @@
     <div class="filter-toolbar">
       <el-radio-group v-model="filterMode" size="large">
         <el-radio-button value="ACTIVE">制作中订单 ({{ activeOrders.length }})</el-radio-button>
-        <el-radio-button value="COMPLETED">已完成订单 ({{ completedOrders.length }})</el-radio-button>
+        <el-radio-button value="COMPLETED"
+          >已完成订单 ({{ completedOrders.length }})</el-radio-button
+        >
         <el-radio-button value="ALL">全部订单 ({{ orders.length }})</el-radio-button>
       </el-radio-group>
     </div>
@@ -75,7 +77,10 @@
         :key="order.id"
         class="kds-card"
         :class="{
-          'is-urgent': order.status !== 'SERVED' && order.status !== 'COMPLETED' && getWaitingMinutes(order.createTime) >= 20
+          'is-urgent':
+            order.status !== 'SERVED' &&
+            order.status !== 'COMPLETED' &&
+            getWaitingMinutes(order.createTime) >= 20
         }"
       >
         <!-- 卡片头部：桌号与等待时间（已完成订单停止等待计时） -->
@@ -84,17 +89,31 @@
             <span class="table-num">{{ order.tableNumber || '#' + order.tableId }}</span>
             <span class="table-suffix">桌</span>
             <el-tag
-              :type="order.status === 'SERVED' || order.status === 'COMPLETED' ? 'success' : order.status === 'CONFIRMED' ? 'warning' : 'info'"
+              :type="
+                order.status === 'SERVED' || order.status === 'COMPLETED'
+                  ? 'success'
+                  : order.status === 'CONFIRMED'
+                    ? 'warning'
+                    : 'info'
+              "
               effect="light"
               size="small"
               style="margin-left: 8px; font-weight: 600"
             >
-              {{ order.status === 'SERVED' || order.status === 'COMPLETED' ? '已上齐' : order.status === 'CONFIRMED' ? '烹饪中' : '待接单' }}
+              {{
+                order.status === 'SERVED' || order.status === 'COMPLETED'
+                  ? '已上齐'
+                  : order.status === 'CONFIRMED'
+                    ? '烹饪中'
+                    : '待接单'
+              }}
             </el-tag>
           </div>
           <div class="time-area">
             <span
-              v-if="order.status === 'SERVED' || order.status === 'COMPLETED' || order.status === 'PAID'"
+              v-if="
+                order.status === 'SERVED' || order.status === 'COMPLETED' || order.status === 'PAID'
+              "
               class="wait-time"
               style="color: #67c23a; font-weight: 600"
             >
@@ -140,7 +159,12 @@
               <!-- 退菜按钮（符合批次流转规范：单菜只允许退菜，不允许单独流转出餐/上菜） -->
               <div class="dish-btns">
                 <el-button
-                  v-if="order.status !== 'SERVED' && order.status !== 'COMPLETED' && order.status !== 'CANCELLED' && item.dishStatus !== 'RETURNED'"
+                  v-if="
+                    order.status !== 'SERVED' &&
+                    order.status !== 'COMPLETED' &&
+                    order.status !== 'CANCELLED' &&
+                    item.dishStatus !== 'RETURNED'
+                  "
                   type="danger"
                   link
                   size="small"
@@ -157,7 +181,9 @@
         <!-- 卡片底部一键批量操作 -->
         <div class="card-bottom">
           <div class="dish-summary">
-            共 {{ order.totalQuantity || order.items?.length || 0 }} 份 · 合计 ¥{{ formatPrice(order.totalAmount) }}
+            共 {{ order.totalQuantity || order.items?.length || 0 }} 份 · 合计 ¥{{
+              formatPrice(order.totalAmount)
+            }}
           </div>
           <div class="bottom-actions">
             <el-button
@@ -203,7 +229,7 @@ const filterMode = ref('ACTIVE')
 const soundEnabled = ref(true)
 const isFullscreen = ref(false)
 
-const { isConnected, isRushed, subscribe, connect } = useRealtimeOrders()
+const { isConnected, subscribe, connect } = useRealtimeOrders()
 let unsubscribe = null
 
 // 核心统计指标计算：严格聚焦于在制与完成
@@ -212,7 +238,9 @@ const activeOrders = computed(() => {
 })
 
 const completedOrders = computed(() => {
-  return orders.value.filter((o) => o.status === 'SERVED' || o.status === 'COMPLETED' || o.status === 'PAID')
+  return orders.value.filter(
+    (o) => o.status === 'SERVED' || o.status === 'COMPLETED' || o.status === 'PAID'
+  )
 })
 
 const displayOrders = computed(() => {
@@ -247,48 +275,6 @@ const fetchOrders = async () => {
     ElMessage.error(err.message || '获取后厨点单数据失败')
   } finally {
     loading.value = false
-  }
-}
-
-const getDishTagType = (status) => {
-  switch (status) {
-    case 'COOKING':
-      return 'warning'
-    case 'READY':
-      return 'success'
-    case 'SERVED':
-      return 'info'
-    case 'RETURNED':
-      return 'danger'
-    case 'PENDING':
-    default:
-      return 'primary'
-  }
-}
-
-const getDishStatusLabel = (status) => {
-  switch (status) {
-    case 'COOKING':
-      return '烹饪制作中'
-    case 'READY':
-      return '出餐完成 (待传菜)'
-    case 'SERVED':
-      return '已上桌'
-    case 'RETURNED':
-      return '已退菜'
-    case 'PENDING':
-    default:
-      return '待开始'
-  }
-}
-
-const handleDishStatusChange = async (orderId, dishId, status) => {
-  try {
-    await updateDishStatus(orderId, dishId, status)
-    ElMessage.success('操作成功')
-    await fetchOrders()
-  } catch (err) {
-    ElMessage.error(err.message || '更新菜品状态失败')
   }
 }
 

@@ -50,6 +50,15 @@ ai:
     base-url: https://api.deepseek.com
     model: deepseek-flash
     max-tokens: 1500
+  # 店主 BI Copilot 智能体：Function Calling 工具循环。
+  # 模型只能用 flash 系列（deepseek-flash）；pro 系列成本高且被明确禁用。
+  bi:
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: https://api.deepseek.com
+    model: deepseek-flash
+    max-rounds: 8
+    timeout-ms: 20000
+    enabled: ${BI_COPILOT_ENABLED:true}
 
 # Qdrant 向量数据库配置
 qdrant:

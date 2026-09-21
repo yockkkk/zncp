@@ -1,0 +1,72 @@
+package com.example.foodrecommend.agent.bi.fc;
+
+import java.util.List;
+
+/**
+ * BI 智能体工具目录（暴露给 LLM 的工具清单与参数说明）。
+ * 所有查询工具均映射到真实 SQL（OwnerBiToolRegistry / DataAnalyticsMapper），
+ * render_chart / navigate / reply_directly 由 Orchestrator 直接处理。
+ */
+public final class BiToolCatalog {
+
+    public record ToolDef(String name, String description, String params) {}
+
+    public static final List<ToolDef> TOOLS = List.of(
+            new ToolDef("query_sales_aggregation",
+                    "通用销售聚合：按菜品/分类/日期/服务员维度统计出餐份数、销售额、订单明细数（排除已冲销 CANCELLED 流水）。适合：最火爆的菜、各菜品销量排行、哪天营业额最高、谁出餐最多。",
+                    "{\"dimension\":\"dish|category|day|waiter 必填\",\"dish_name\":\"可选，菜品名模糊过滤\",\"category\":\"可选，菜品分类精确过滤\",\"start\":\"可选 yyyy-MM-dd\",\"end\":\"可选 yyyy-MM-dd\",\"limit\":\"可选 1-50 默认10，按出餐份数降序\"}"),
+            new ToolDef("compare_ingredients",
+                    "多食材出餐对比：分别统计每种食材关联菜品的出餐份数、订单明细数、就餐人次、关联桌次。适合：客人点了多少份猪肉多少份牛肉这类对比问题。",
+                    "{\"ingredients\":\"字符串数组，1-5 个食材名，如 [\\\"猪肉\\\",\\\"牛肉\\\"]\",\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("query_ingredient_detail",
+                    "单食材出餐明细：含该食材的各菜品出餐明细、就餐人次、关联桌次、配方理论消耗估算。",
+                    "{\"ingredient\":\"食材名 必填\",\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("query_all_ingredients_ranking",
+                    "全食材出餐排行榜：六大核心食材类（鸡肉/猪肉/蛋/鱼/虾/牛肉）关联出餐量降序排名。",
+                    "{\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("search_dishes",
+                    "菜品目录检索：按名称/分类/配料反查在售菜品与价格、销量、库存、毛利率。",
+                    "{\"keyword\":\"可选，菜名模糊\",\"category\":\"可选\",\"ingredient\":\"可选，含该配料\",\"limit\":\"可选 1-20 默认10\"}"),
+            new ToolDef("query_dish_reviews",
+                    "顾客评价检索：已审核通过的真实评价明细，支持按菜名、星级、正负面过滤。",
+                    "{\"dish_name\":\"可选，菜名模糊\",\"sentiment\":\"可选 positive|negative|all\",\"rating_min\":\"可选 1-5\",\"start\":\"可选\",\"end\":\"可选\",\"limit\":\"可选 1-20 默认10\"}"),
+            new ToolDef("query_session_stats",
+                    "就餐会话统计：day=每日就餐人数/批次走势与日均（严谨口径：有效营业日总和÷有效天数）；table=餐桌翻台率与近7天走势。",
+                    "{\"dimension\":\"day|table 必填\",\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("query_revenue_summary",
+                    "全店营收对账：总销售额、实收营业额、异常清台损失（跑单/换桌未结）与损耗率、服务员营收分解。",
+                    "{\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("query_waiter_performance",
+                    "服务员绩效：个人营收、完成单量、推荐采纳率、责任异常损失。支持按姓名过滤。",
+                    "{\"waiter_name\":\"可选，如 小李\",\"start\":\"可选\",\"end\":\"可选\"}"),
+            new ToolDef("query_table_panorama",
+                    "餐桌全景实时状态：空闲/就餐中/待清理桌数与每张桌的状态。",
+                    "{}"),
+            new ToolDef("query_abnormal_clear_logs",
+                    "异常清台日志明细：跑单、换桌未结的桌号、责任人、原因与金额。",
+                    "{\"start\":\"可选\",\"end\":\"可选\",\"limit\":\"可选 1-20 默认10\"}"),
+            new ToolDef("query_customer_profiles",
+                    "顾客全局画像分布：饮食生活方式、忌口食材、过敏原、疾病、口味标签分布统计。",
+                    "{}"),
+            new ToolDef("render_chart",
+                    "生成可视化图表（对比/趋势/占比时才调用）。data 必须逐字引用你刚通过查询工具拿到的真实数据点，严禁编造。",
+                    "{\"type\":\"bar|line|pie 必填\",\"title\":\"图表标题\",\"data\":\"[{\\\"name\\\":\\\"农家小炒肉\\\",\\\"value\\\":12},...] 1-50 个点\",\"x_label\":\"可选\",\"y_label\":\"可选\",\"series_name\":\"可选\"}"),
+            new ToolDef("navigate",
+                    "提供跳转管理页面的深链卡片（用户问在哪看/带我去/打开看板，或答案有对应管理页时调用）。",
+                    "{\"page\":\"analytics|dishes|tables|users|dish-reputation|records|dashboard 必填\",\"reason\":\"一句话说明为什么推荐去这个页面\",\"params\":\"可选，预填筛选参数对象\"}"),
+            new ToolDef("reply_directly",
+                    "最终回答（结束循环）。narrative 为给店主看的一段完整 markdown 回答；也可用于需要澄清时的礼貌追问、或职责范围外的礼貌拒答。",
+                    "{\"narrative\":\"markdown 文本 必填\"}")
+    );
+
+    private BiToolCatalog() {}
+
+    /** 渲染进 System Prompt 的紧凑工具目录文本 */
+    public static String render() {
+        StringBuilder sb = new StringBuilder();
+        for (ToolDef t : TOOLS) {
+            sb.append("- ").append(t.name()).append("：").append(t.description()).append("\n  参数: ").append(t.params()).append("\n");
+        }
+        return sb.toString();
+    }
+}

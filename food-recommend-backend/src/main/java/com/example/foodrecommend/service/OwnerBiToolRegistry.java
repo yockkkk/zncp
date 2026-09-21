@@ -549,13 +549,45 @@ public class OwnerBiToolRegistry {
         if (user == null) return "服务员#" + id;
         String raw = user.getRealName();
         if (raw == null || raw.trim().isEmpty()) raw = user.getUsername();
-        if (privacyCryptoService != null && raw != null && raw.startsWith("enc:")) {
+        return decryptUserName(raw, id);
+    }
+
+    /** 解密用户名（enc: 前缀隐私字段），供 BI 智能体词汇表装配复用 */
+    public String decryptUserName(String raw, Long id) {
+        if (raw == null || raw.trim().isEmpty()) return "服务员#" + id;
+        if (privacyCryptoService != null && raw.startsWith("enc:")) {
             try {
                 String dec = privacyCryptoService.decryptNullable(raw);
                 if (dec != null && !dec.trim().isEmpty()) return dec;
             } catch (Exception ignored) {}
         }
-        return raw != null ? raw : "服务员#" + id;
+        return raw;
+    }
+
+    /**
+     * 全店菜品配料去重词典（BI 智能体实时词汇表 + 食材参数校验白名单）。
+     * dish.ingredients 为逗号分隔串，兼容中英文逗号/顿号/分号。
+     */
+    public List<String> listKnownIngredientTokens() {
+        List<String> tokens = new ArrayList<>();
+        try {
+            List<Dish> dishes = dishMapper.selectList(new LambdaQueryWrapper<Dish>().select(Dish::getIngredients));
+            Set<String> seen = new LinkedHashSet<>();
+            for (Dish d : dishes) {
+                String raw = d.getIngredients();
+                if (raw == null || raw.trim().isEmpty()) continue;
+                for (String t : raw.split("[,，、;；\\s]+")) {
+                    String trimmed = t.trim();
+                    if (!trimmed.isEmpty() && !"无".equals(trimmed) && !"暂无".equals(trimmed)) {
+                        seen.add(trimmed);
+                    }
+                }
+            }
+            tokens.addAll(seen);
+        } catch (Exception e) {
+            log.warn("加载配料词典失败: {}", e.getMessage());
+        }
+        return tokens;
     }
 
     // =========================================================================
@@ -773,7 +805,7 @@ public class OwnerBiToolRegistry {
     private String resolveIngredientTag(String input) {
         if (input == null || input.trim().isEmpty()) return null;
         String lower = input.trim().toLowerCase();
-        if (lower.contains("pork") || lower.contains("猪") || lower.contains("排骨") || lower.contains("肉")) return "pork";
+        if (lower.contains("pork") || lower.contains("猪") || lower.contains("排骨") || lower.contains("五花肉") || lower.contains("里脊") || lower.equals("肉")) return "pork";
         if (lower.contains("beef") || lower.contains("牛")) return "beef";
         if (lower.contains("chicken") || lower.contains("鸡")) return "chicken";
         if (lower.contains("egg") || lower.contains("蛋")) return "egg";

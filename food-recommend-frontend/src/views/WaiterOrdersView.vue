@@ -92,7 +92,11 @@
                 已退菜
               </el-tag>
               <div
-                v-if="order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && order.status !== 'SERVED'"
+                v-if="
+                  order.status !== 'CANCELLED' &&
+                  order.status !== 'COMPLETED' &&
+                  order.status !== 'SERVED'
+                "
                 class="dish-ops"
               >
                 <el-button
@@ -172,7 +176,7 @@ const loading = ref(false)
 const orders = ref([])
 const currentStatus = ref('ACTIVE')
 
-const { isConnected, isRushed, subscribe, connect } = useRealtimeOrders()
+const { isConnected, subscribe, connect } = useRealtimeOrders()
 let unsubscribe = null
 
 const activeCount = computed(
@@ -237,48 +241,6 @@ const handleCancelOrder = async (orderId) => {
     if (err !== 'cancel') {
       ElMessage.error(err.message || '取消失败')
     }
-  }
-}
-
-const getDishStatusType = (status) => {
-  switch (status) {
-    case 'COOKING':
-      return 'primary'
-    case 'READY':
-      return 'warning'
-    case 'SERVED':
-      return 'success'
-    case 'RETURNED':
-      return 'danger'
-    case 'PENDING':
-    default:
-      return 'info'
-  }
-}
-
-const getDishStatusText = (status) => {
-  switch (status) {
-    case 'COOKING':
-      return '制作中'
-    case 'READY':
-      return '待上菜'
-    case 'SERVED':
-      return '已上桌'
-    case 'RETURNED':
-      return '已退菜'
-    case 'PENDING':
-    default:
-      return '待制作'
-  }
-}
-
-const handleUpdateDish = async (orderId, dishId, status) => {
-  try {
-    await updateDishStatus(orderId, dishId, status)
-    ElMessage.success('菜品状态已更新')
-    fetchOrders()
-  } catch (err) {
-    ElMessage.error(err.message || '更新菜品状态失败')
   }
 }
 
