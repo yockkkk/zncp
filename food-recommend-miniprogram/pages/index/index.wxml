@@ -267,8 +267,30 @@
       <!-- 聊天消息流 -->
       <scroll-view class="copilot-msg-list" scroll-y="true" scroll-into-view="{{copilotScrollTarget}}">
         <view wx:for="{{copilotMessages}}" wx:key="index" class="copilot-msg-item {{item.role}}">
+          <view class="copilot-avatar" wx:if="{{item.role === 'assistant'}}">
+            <text class="copilot-avatar-icon">🤖</text>
+          </view>
           <view class="copilot-msg-bubble">
-            <text>{{item.content}}</text>
+            <!-- 助手消息走富文本渲染（markdown 已由 mdParser 转为安全 HTML） -->
+            <rich-text wx:if="{{item.role === 'assistant' && item.html}}" nodes="{{item.html}}"></rich-text>
+            <text wx:else>{{item.content}}</text>
+            <text class="typing-cursor" wx:if="{{item.typing}}">▌</text>
+          </view>
+        </view>
+
+        <!-- 思考中占位气泡：旋转圆环 + 跳动圆点 + 轮播文案 -->
+        <view class="copilot-msg-item assistant" wx:if="{{copilotLoading}}">
+          <view class="copilot-avatar">
+            <text class="copilot-avatar-icon">🤖</text>
+          </view>
+          <view class="copilot-msg-bubble thinking-bubble">
+            <view class="thinking-ring"></view>
+            <view class="thinking-dots">
+              <view class="thinking-dot d1"></view>
+              <view class="thinking-dot d2"></view>
+              <view class="thinking-dot d3"></view>
+            </view>
+            <text class="thinking-text">智能体正在思考…</text>
           </view>
         </view>
 

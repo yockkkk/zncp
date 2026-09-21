@@ -928,8 +928,9 @@ page {
   border-top-left-radius: 36rpx;
   border-top-right-radius: 36rpx;
   border-top: 2rpx solid rgba(99, 102, 241, 0.4);
-  padding: 28rpx 28rpx 40rpx;
-  max-height: 80vh;
+  padding: 28rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
+  /* 固定高度 + 纵向 flex：消息区自动占满剩余空间，避免 80vh/48vh 双硬顶造成的拥挤 */
+  height: 84vh;
   display: flex;
   flex-direction: column;
 }
@@ -941,6 +942,7 @@ page {
   border-bottom: 1rpx solid rgba(148, 163, 184, 0.15);
   padding-bottom: 18rpx;
   margin-bottom: 16rpx;
+  flex-shrink: 0;
 }
 
 .copilot-header-left {
@@ -972,6 +974,7 @@ page {
   flex-wrap: wrap;
   gap: 12rpx;
   margin-bottom: 16rpx;
+  flex-shrink: 0;
 }
 
 .copilot-chip {
@@ -983,16 +986,17 @@ page {
   border-radius: 20rpx;
 }
 
-/* 消息流 */
+/* 消息流：flex:1 占满抽屉剩余高度 */
 .copilot-msg-list {
-  max-height: 48vh;
-  overflow-y: auto;
-  margin-bottom: 20rpx;
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 16rpx;
 }
 
 .copilot-msg-item {
   display: flex;
-  margin-bottom: 16rpx;
+  align-items: flex-start;
+  margin-bottom: 14rpx;
 }
 
 .copilot-msg-item.user {
@@ -1003,12 +1007,30 @@ page {
   justify-content: flex-start;
 }
 
+/* 助手头像 */
+.copilot-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+
+.copilot-avatar-icon {
+  font-size: 30rpx;
+}
+
 .copilot-msg-bubble {
-  max-width: 80%;
+  max-width: 86%;
   padding: 14rpx 20rpx;
   border-radius: 20rpx;
   font-size: 26rpx;
-  line-height: 1.5;
+  line-height: 1.55;
+  box-sizing: border-box;
 }
 
 .copilot-msg-item.user .copilot-msg-bubble {
@@ -1024,6 +1046,73 @@ page {
   border: 1rpx solid rgba(148, 163, 184, 0.2);
 }
 
+/* 思考中占位气泡 */
+.thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.thinking-ring {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(99, 102, 241, 0.25);
+  border-top-color: #818cf8;
+  animation: copilot-ring-rotate 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.thinking-dots {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.thinking-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #818cf8;
+  animation: copilot-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.thinking-dot.d2 {
+  animation-delay: 0.15s;
+}
+
+.thinking-dot.d3 {
+  animation-delay: 0.3s;
+}
+
+.thinking-text {
+  font-size: 22rpx;
+  color: #a5b4fc;
+}
+
+@keyframes copilot-ring-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes copilot-dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-8rpx); opacity: 1; }
+}
+
+/* 打字机光标 */
+.typing-cursor {
+  display: inline-block;
+  color: #818cf8;
+  animation: copilot-cursor-blink 0.8s step-end infinite;
+  margin-left: 2rpx;
+}
+
+@keyframes copilot-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 /* 推荐快捷建议 */
 .copilot-suggestions {
   background: rgba(30, 41, 59, 0.7);
@@ -1031,6 +1120,7 @@ page {
   border-radius: 16rpx;
   padding: 16rpx;
   margin: 10rpx 0 16rpx 0;
+  flex-shrink: 0;
 }
 
 .sug-title {
@@ -1062,6 +1152,7 @@ page {
   align-items: center;
   gap: 16rpx;
   padding-top: 10rpx;
+  flex-shrink: 0;
 }
 
 .copilot-text-input {
