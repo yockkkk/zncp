@@ -195,7 +195,7 @@
                       :icon="Position"
                       @click="handleDeepLink(link)"
                     >
-                      {{ link.label }}
+                      {{ link.title || link.label }}
                     </el-button>
                   </div>
                 </div>

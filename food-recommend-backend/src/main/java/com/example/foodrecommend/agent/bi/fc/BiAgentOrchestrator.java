@@ -58,15 +58,15 @@ public class BiAgentOrchestrator {
     private static final int COMPACT_JSON_MAX = 4000;
     private static final int HISTORY_CAP = 24;
 
-    /** 页面白名单：page -> (路径, 中文名, 图标) */
+    /** 页面白名单：page -> (路径, 中文名, 图标)。路径必须与前端 router 的 /owner/* 真实路由一致，否则会跳到 404 */
     private static final Map<String, String[]> NAV_PAGES = Map.of(
-            "analytics", new String[]{"/owner/analytics", "数字化经营大屏", "DataAnalysis"},
+            "analytics", new String[]{"/owner/dashboard", "数据看板", "DataAnalysis"},
             "dishes", new String[]{"/owner/dishes", "菜品管理", "Food"},
-            "tables", new String[]{"/owner/tables", "餐桌全景视图", "Grid"},
-            "users", new String[]{"/owner/users", "用户消费溯源", "User"},
-            "dish-reputation", new String[]{"/owner/dish-reputation", "菜品质量与口碑洞察", "Star"},
-            "records", new String[]{"/owner/records", "推荐记录溯源", "Document"},
-            "dashboard", new String[]{"/owner/dashboard", "经营总看板", "DataLine"}
+            "tables", new String[]{"/owner/tables", "桌台与桌码", "Grid"},
+            "users", new String[]{"/owner/customers", "顾客与消费溯源", "User"},
+            "dish-reputation", new String[]{"/owner/quality", "菜品品质看板", "Star"},
+            "records", new String[]{"/owner/records", "推荐记录", "Document"},
+            "dashboard", new String[]{"/owner/dashboard", "数据看板", "DataLine"}
     );
 
     private static final Set<String> QUERY_TOOLS = Set.of(
