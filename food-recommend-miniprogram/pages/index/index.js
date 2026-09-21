@@ -59,20 +59,50 @@ Page({
   },
 
   resolveDiningParams(options) {
-    let storeId = options.storeId
-    let tableId = options.tableId
+    if (!options || typeof options !== 'object') {
+      return null
+    }
+    let storeId = options.storeId !== undefined ? options.storeId : (options.store_id !== undefined ? options.store_id : '')
+    let tableId = options.tableId !== undefined ? options.tableId : (options.table_id !== undefined ? options.table_id : '')
 
-    if ((!storeId || !tableId) && options.q) {
+    // 1. 普通二维码 (options.q)
+    if (options.q && typeof options.q === 'string') {
       try {
         const decoded = decodeURIComponent(options.q)
         const query = decoded.indexOf('?') >= 0 ? decoded.split('?')[1] : decoded
         query.split('&').forEach((pair) => {
           const parts = pair.split('=')
-          if (parts[0] === 'storeId') storeId = parts[1]
-          if (parts[0] === 'tableId') tableId = parts[1]
+          const k = decodeURIComponent(parts[0] || '').trim()
+          const v = decodeURIComponent(parts[1] || '').trim()
+          if (!storeId && (k === 'storeId' || k === 'store_id' || k === 's')) storeId = v
+          if (!tableId && (k === 'tableId' || k === 'table_id' || k === 't')) tableId = v
         })
       } catch (e) {
         console.warn('桌码参数解析失败:', e)
+      }
+    }
+
+    // 2. 小程序码 (options.scene)
+    if (options.scene && typeof options.scene === 'string') {
+      try {
+        const decodedScene = decodeURIComponent(options.scene)
+        if (decodedScene.includes('=')) {
+          decodedScene.split('&').forEach((pair) => {
+            const parts = pair.split('=')
+            const k = decodeURIComponent(parts[0] || '').trim()
+            const v = decodeURIComponent(parts[1] || '').trim()
+            if (!storeId && (k === 'storeId' || k === 'store_id' || k === 's')) storeId = v
+            if (!tableId && (k === 'tableId' || k === 'table_id' || k === 't')) tableId = v
+          })
+        } else if (decodedScene.includes('_')) {
+          const parts = decodedScene.split('_')
+          if (parts.length >= 2) {
+            if (!storeId) storeId = parts[0]
+            if (!tableId) tableId = parts[1]
+          }
+        }
+      } catch (e) {
+        console.warn('小程序码scene解析失败:', e)
       }
     }
 
@@ -96,12 +126,8 @@ Page({
     }
     const role = (user.role || (user.roles && user.roles[0]) || '').toUpperCase()
     if (role && role !== 'WAITER' && role !== 'ADMIN' && role !== 'STORE_MANAGER' && role !== 'OWNER') {
-      const activeSession = wx.getStorageSync('active_dining_session')
-      const targetUrl = (activeSession && activeSession.storeId && activeSession.tableId)
-        ? `/pages/dining/dining?storeId=${activeSession.storeId}&tableId=${activeSession.tableId}`
-        : '/pages/dining/dining'
       wx.reLaunch({
-        url: targetUrl
+        url: '/pages/dining/dining'
       })
       return
     }

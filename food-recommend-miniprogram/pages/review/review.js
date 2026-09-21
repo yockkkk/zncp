@@ -412,15 +412,7 @@ Page({
 
       // 4. 延时平滑返回订单历史列表
       setTimeout(() => {
-        if (typeof wx.navigateBack === 'function') {
-          wx.navigateBack({
-            fail() {
-              if (typeof wx.redirectTo === 'function') {
-                wx.redirectTo({ url: '/pages/order-history/order-history' })
-              }
-            }
-          })
-        }
+        this._navigateBackToOrderHistory()
       }, 1500)
     } catch (err) {
       this.setData({ submitting: false })
@@ -498,17 +490,58 @@ Page({
   },
 
   /**
+   * 安全返回历史账单列表，保障页面栈闭环
+   */
+  _navigateBackToOrderHistory() {
+    const doRedirect = () => {
+      if (typeof wx.redirectTo === 'function') {
+        wx.redirectTo({
+          url: '/pages/order-history/order-history',
+          fail() {
+            if (typeof wx.reLaunch === 'function') {
+              wx.reLaunch({ url: '/pages/order-history/order-history' })
+            }
+          }
+        })
+      } else if (typeof wx.reLaunch === 'function') {
+        wx.reLaunch({ url: '/pages/order-history/order-history' })
+      }
+    }
+
+    let handled = false
+    if (typeof getCurrentPages === 'function') {
+      try {
+        const pages = getCurrentPages()
+        if (Array.isArray(pages)) {
+          if (pages.length <= 1) {
+            doRedirect()
+            handled = true
+          } else {
+            const prev = pages[pages.length - 2]
+            const prevRoute = (prev && (prev.route || prev.__route__)) || ''
+            if (!prevRoute.includes('order-history')) {
+              doRedirect()
+              handled = true
+            }
+          }
+        }
+      } catch (_e) {}
+    }
+    if (!handled && typeof wx.navigateBack === 'function') {
+      wx.navigateBack({
+        fail() {
+          doRedirect()
+        }
+      })
+    } else if (!handled) {
+      doRedirect()
+    }
+  },
+
+  /**
    * 只读模式返回上一页
    */
   onGoBack() {
-    if (typeof wx.navigateBack === 'function') {
-      wx.navigateBack({
-        fail() {
-          if (typeof wx.redirectTo === 'function') {
-            wx.redirectTo({ url: '/pages/order-history/order-history' })
-          }
-        }
-      })
-    }
+    this._navigateBackToOrderHistory()
   }
 })
