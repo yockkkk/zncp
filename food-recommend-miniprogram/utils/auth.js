@@ -98,6 +98,9 @@ function wxLogin() {
               if (wxRes.data && wxRes.data.code === 200) {
                 const data = sanitizeUser(wxRes.data.data)
                 wx.setStorageSync('token', data.token)
+                if (data.token) {
+                  wx.setStorageSync('customerToken', data.token)
+                }
                 wx.setStorageSync('user', JSON.stringify(data))
                 getApp().globalData.token = data.token
                 getApp().globalData.isLoggedIn = true
@@ -141,6 +144,9 @@ function loginWithPassword(username, password) {
         if (res.data.code === 200) {
           const data = sanitizeUser(res.data.data)
           wx.setStorageSync('token', data.token)
+          if (data.token) {
+            wx.setStorageSync('customerToken', data.token)
+          }
           wx.setStorageSync('user', JSON.stringify(data))
           getApp().globalData.token = data.token
           getApp().globalData.isLoggedIn = true
@@ -163,6 +169,7 @@ function loginWithPassword(username, password) {
  */
 function logout() {
   wx.removeStorageSync('token')
+  wx.removeStorageSync('customerToken')
   wx.removeStorageSync('user')
   getApp().globalData.token = null
   getApp().globalData.isLoggedIn = false

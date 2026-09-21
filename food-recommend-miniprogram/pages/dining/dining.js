@@ -1329,9 +1329,35 @@ Page({
     }, 1500)
   },
 
-  uploadVoiceAudio(filePath) {
+  getCustomerAuthToken() {
+    return (customerIdentity && typeof customerIdentity.getCustomerToken === 'function' && customerIdentity.getCustomerToken())
+      || wx.getStorageSync('customerToken')
+      || wx.getStorageSync('token')
+      || (getApp() && getApp().globalData && getApp().globalData.token)
+      || ''
+  },
+
+  async uploadVoiceAudio(filePath) {
     this.setData({ submitting: true })
     wx.showLoading({ title: '识别偏好...' })
+
+    let token = this.getCustomerAuthToken()
+    if (!token && customerIdentity && typeof customerIdentity.resolveCustomerIdentity === 'function') {
+      try {
+        const identity = await customerIdentity.resolveCustomerIdentity()
+        if (identity && identity.token) {
+          token = identity.token
+        }
+      } catch (e) {
+        console.warn('获取顾客身份令牌失败:', e)
+      }
+    }
+
+    const header = { 'Bypass-Tunnel-Reminder': 'true' }
+    if (token) {
+      header['Authorization'] = 'Bearer ' + token
+    }
+
     wx.uploadFile({
       url: config.BASE_URL + '/api/customer/session/voice',
       filePath,
@@ -1340,12 +1366,12 @@ Page({
         sessionId: this.data.sessionId,
         openid: this.data.openid
       },
-      header: { 'Bypass-Tunnel-Reminder': 'true' },
+      header,
       timeout: 120000,
       success: (res) => {
         try {
-          const data = JSON.parse(res.data)
-          if (data.code !== 200) {
+          const data = JSON.parse(res.data || '{}')
+          if (data.code && data.code !== 200) {
             throw new Error(data.message || '识别失败')
           }
           this.applyVoiceResponse(data.data)
@@ -2630,6 +2656,12 @@ Page({
     const audioPath = (res && res.tempFilePath) || ''
     if (audioPath && wx.uploadFile && config && config.BASE_URL) {
       wx.showLoading({ title: '识别语音中...' })
+      let token = this.getCustomerAuthToken()
+      const header = { 'Bypass-Tunnel-Reminder': 'true' }
+      if (token) {
+        header['Authorization'] = 'Bearer ' + token
+      }
+
       wx.uploadFile({
         url: config.BASE_URL + '/api/customer/session/voice',
         filePath: audioPath,
@@ -2638,10 +2670,15 @@ Page({
           sessionId: this.data.sessionId || '',
           openid: this.data.openid || ''
         },
+        header,
         success: (uploadRes) => {
           wx.hideLoading()
           try {
             const data = JSON.parse(uploadRes.data || '{}')
+            if (data.code && data.code !== 200) {
+              wx.showToast({ title: data.message || '语音识别失败', icon: 'none' })
+              return
+            }
             const text = (data && (data.parsedText || (data.data && data.data.parsedText) || data.text)) || ''
             if (text && text.trim()) {
               this.setData({ copilotInput: text.trim() })

@@ -37,6 +37,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 // 顾客登录入口公开（签发绑定 openid 的 JWT）
                 .requestMatchers("/api/customer/auth/**").permitAll()
+                // 顾客语音录入放行（双层防御：避免小程序 wx.uploadFile 在 iOS/代理环境下 Header 丢失导致 401 误杀）
+                .requestMatchers("/api/customer/session/voice", "/api/customer/session/voice-text", "/api/customer/voice", "/api/customer/voice-text").permitAll()
                 // 其余顾客接口必须持顾客/员工令牌访问，openid 以令牌为准（SEC-1）
                 .requestMatchers("/api/customer/**").authenticated()
                 // WebSocket 握手放行，STOMP CONNECT/SUBSCRIBE 帧由 ChannelInterceptor 鉴权（SEC-3）

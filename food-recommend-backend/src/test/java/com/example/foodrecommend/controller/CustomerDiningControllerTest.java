@@ -31,8 +31,11 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.springframework.security.test.context.support.WithMockUser;
+
 @WebMvcTest(controllers = CustomerDiningController.class)
 @Import(SecurityConfig.class)
+@WithMockUser(roles = {"CUSTOMER"})
 class CustomerDiningControllerTest {
 
     @Autowired private MockMvc mockMvc;
@@ -60,6 +63,7 @@ class CustomerDiningControllerTest {
     @MockBean private com.example.foodrecommend.mapper.DishReviewTagMapper dishReviewTagMapper;
     @MockBean private com.example.foodrecommend.mapper.DishTagEvolutionMapper dishTagEvolutionMapper;
     @MockBean private com.example.foodrecommend.mapper.DishTagMapper dishTagMapper;
+    @MockBean private com.example.foodrecommend.mapper.DataAnalyticsMapper dataAnalyticsMapper;
 
     @BeforeEach
     void configureFilterCallThrough() throws Exception {
