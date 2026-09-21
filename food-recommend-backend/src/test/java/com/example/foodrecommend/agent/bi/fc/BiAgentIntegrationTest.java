@@ -101,6 +101,8 @@ class BiAgentIntegrationTest {
     private DishReviewMapper dishReviewMapper;
     @Autowired
     private com.example.foodrecommend.service.OwnerBiToolRegistry toolRegistry;
+    @Autowired
+    private com.example.foodrecommend.service.CopilotMemoryService memoryService;
 
     private Long porkDishId;
     private Long beefDishId;
@@ -279,5 +281,34 @@ class BiAgentIntegrationTest {
         assertThat(resp.getThoughtSteps()).hasSize(1);
         assertThat(resp.getThoughtSteps().get(0).getStatus()).isEqualTo("FAILED");
         assertThat(resp.getGenerativeWidgets()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("多轮长期记忆：同一 conversationId 第二轮能读到第一轮持久化的上下文")
+    void testMultiTurnMemoryPersistence() {
+        String convId = "conv-multiturn";
+
+        // 第一轮
+        ScriptedChatClient.SCRIPT.add("{\"thought\":\"查销量\",\"tool\":\"query_sales_aggregation\","
+                + "\"arguments\":{\"dimension\":\"dish\"}}");
+        ScriptedChatClient.SCRIPT.add("{\"thought\":\"作答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"销量第一名是小炒肉6份。\"}}");
+        OwnerCopilotChatResponse first = orchestrator.run(OwnerCopilotChatRequest.builder()
+                .conversationId(convId).message("分析今日销量排名").storeId(1L).build());
+        assertThat(first.getNarrative()).contains("小炒肉");
+
+        // 第二轮：脚本不再做任何查询，直接追问引用上一轮结果；若上下文丢失会因脚本耗尽而诚实降级
+        ScriptedChatClient.SCRIPT.add("{\"thought\":\"基于上一轮回答\",\"tool\":\"reply_directly\","
+                + "\"arguments\":{\"narrative\":\"刚才销量第一名的菜是小炒肉，共6份。\"}}");
+        OwnerCopilotChatResponse second = orchestrator.run(OwnerCopilotChatRequest.builder()
+                .conversationId(convId).message("那刚才第一名是哪道菜").storeId(1L).build());
+
+        // 上下文有效：不会被脚本耗尽降级，能正常作答
+        assertThat(second.getNarrative()).doesNotContain("不可用");
+        assertThat(second.getNarrative()).contains("小炒肉");
+
+        // 长期记忆：第一轮结束后已蒸馏写入，重启后可回读
+        String longTerm = memoryService.loadLongTermMemory("bi", 1L);
+        assertThat(longTerm).contains("第一名").contains("小炒肉");
     }
 }

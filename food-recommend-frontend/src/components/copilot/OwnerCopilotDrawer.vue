@@ -323,6 +323,9 @@ const speechSupported = ref(Boolean(getSpeechRecognitionClass()))
 const inputPrompt = ref('')
 const chatScrollRef = ref(null)
 
+// 多轮会话ID：同一抽屉会话内持续回传，驱动后端 DB 长期记忆
+const conversationId = ref(null)
+
 const presetPrompts = [
   {
     label: '菜品销量排行',
@@ -370,6 +373,7 @@ const toggleDrawer = () => {
 }
 
 const clearMessages = () => {
+  conversationId.value = null
   messages.value = [
     {
       role: 'assistant',
@@ -527,10 +531,14 @@ const sendMessage = async () => {
   try {
     const res = await sendOwnerCopilotChat({
       message: query,
-      storeId: 1
+      storeId: 1,
+      conversationId: conversationId.value || undefined
     })
 
     const data = res.data || {}
+    if (data.conversationId) {
+      conversationId.value = data.conversationId
+    }
     messages.value.push({
       role: 'assistant',
       narrative: data.narrative || '分析完成。',

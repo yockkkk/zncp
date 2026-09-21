@@ -34,4 +34,7 @@ public class WaiterCopilotCommandResponse implements Serializable {
 
     @Schema(description = "智能后续建议提示词")
     private List<String> suggestions;
+
+    @Schema(description = "多轮会话ID（供前端回传以驱动长期记忆）", example = "waiter_xxx")
+    private String conversationId;
 }

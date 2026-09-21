@@ -28,4 +28,7 @@ public class WaiterCopilotCommandRequest implements Serializable {
     @Schema(description = "是否语音模式输入", example = "false")
     @Builder.Default
     private Boolean voiceMode = false;
+
+    @Schema(description = "多轮会话ID（前端同一抽屉会话回传以驱动长期记忆）", example = "waiter_xxx")
+    private String conversationId;
 }

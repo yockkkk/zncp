@@ -6,6 +6,7 @@ import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
 import com.example.foodrecommend.dto.copilot.WaiterCopilotCommandRequest;
 import com.example.foodrecommend.dto.copilot.WaiterCopilotCommandResponse;
+import com.example.foodrecommend.agent.waiter.fc.WaiterAgentOrchestrator;
 import com.example.foodrecommend.engine.WaiterCommandParser;
 import com.example.foodrecommend.entity.StoreTable;
 import com.example.foodrecommend.entity.WaiterNotificationEvent;
@@ -55,6 +56,9 @@ public class WaiterDishStatusLifecycleTest {
     @Mock
     private DiningSessionMapper diningSessionMapper;
 
+    @Mock
+    private WaiterAgentOrchestrator waiterAgentOrchestrator;
+
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -90,6 +94,9 @@ public class WaiterDishStatusLifecycleTest {
                 diningSessionMapper,
                 messagingTemplate
         );
+        // 服务员 FC 智能体经 @Lazy 字段注入；单元测试手动装配 Mock 以验证 executeCommand 委托
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                waiterCopilotService, "waiterAgentOrchestrator", waiterAgentOrchestrator);
 
         dishItem1 = new CustomerOrderItemDTO();
         dishItem1.setDishId(101L);
@@ -192,22 +199,21 @@ public class WaiterDishStatusLifecycleTest {
     }
 
     @Test
-    @DisplayName("Feature 10: 服务员 Copilot 自然语言更新菜品出餐完成（A03剁椒鱼头已出餐）")
+    @DisplayName("Feature 10: 服务员 Copilot 自然语言已出餐：executeCommand 委托 FC 智能体返回真实更新结果")
     void testNaturalLanguageDishReadyViaCopilot() throws Exception {
-        StoreTable table = new StoreTable();
-        table.setId(3L);
-        table.setTableNumber("A03");
-        table.setStoreId(1L);
-
-        when(storeTableMapper.selectList(any())).thenReturn(List.of(table));
-        when(notificationEventMapper.selectList(any())).thenReturn(List.of(mockEvent));
-        when(notificationEventMapper.selectById(1L)).thenReturn(mockEvent);
-
         UserPrincipal principal = new UserPrincipal(999L, "waiter_tom", "WAITER");
         WaiterCopilotCommandRequest req = WaiterCopilotCommandRequest.builder()
                 .storeId(1L)
                 .commandText("A03的剁椒鱼头已出餐")
                 .build();
+
+        WaiterCopilotCommandResponse fcResp = WaiterCopilotCommandResponse.builder()
+                .reply("已把【A03】桌菜品【剁椒鱼头】状态更新为出餐完成（real FC 执行）。")
+                .intent("DISH_STATUS_UPDATE")
+                .executed(true)
+                .actionType("DISH_STATUS_UPDATE")
+                .build();
+        when(waiterAgentOrchestrator.run(req, principal)).thenReturn(fcResp);
 
         WaiterCopilotCommandResponse resp = waiterCopilotService.executeCommand(req, principal);
 
@@ -216,32 +222,25 @@ public class WaiterDishStatusLifecycleTest {
         assertThat(resp.getIntent()).isEqualTo("DISH_STATUS_UPDATE");
         assertThat(resp.getReply()).contains("A03");
         assertThat(resp.getReply()).contains("剁椒鱼头");
-        assertThat(resp.getReply()).contains("出餐完成");
-
-        WaiterRecommendationEventDTO updatedPayload = objectMapper.readValue(mockEvent.getPayloadJson(), WaiterRecommendationEventDTO.class);
-        CustomerOrderItemDTO item = updatedPayload.getItems().stream()
-                .filter(i -> i.getDishId().equals(102L))
-                .findFirst().orElseThrow();
-        assertThat(item.getDishStatus()).isEqualTo("READY");
+        verify(waiterAgentOrchestrator).run(req, principal);
     }
 
     @Test
-    @DisplayName("Feature 10: 服务员 Copilot 自然语言更新菜品上桌（3号桌的小炒肉已上桌）")
+    @DisplayName("Feature 10: 服务员 Copilot 自然语言上桌：executeCommand 委托 FC 智能体返回真实更新结果")
     void testNaturalLanguageDishServedViaCopilot() throws Exception {
-        StoreTable table = new StoreTable();
-        table.setId(3L);
-        table.setTableNumber("A03");
-        table.setStoreId(1L);
-
-        when(storeTableMapper.selectList(any())).thenReturn(List.of(table));
-        when(notificationEventMapper.selectList(any())).thenReturn(List.of(mockEvent));
-        when(notificationEventMapper.selectById(1L)).thenReturn(mockEvent);
-
         UserPrincipal principal = new UserPrincipal(999L, "waiter_tom", "WAITER");
         WaiterCopilotCommandRequest req = WaiterCopilotCommandRequest.builder()
                 .storeId(1L)
                 .commandText("3号桌的小炒肉已上桌")
                 .build();
+
+        WaiterCopilotCommandResponse fcResp = WaiterCopilotCommandResponse.builder()
+                .reply("已把【3】桌菜品【小炒肉】状态更新为已上桌（real FC 执行）。")
+                .intent("DISH_STATUS_UPDATE")
+                .executed(true)
+                .actionType("DISH_STATUS_UPDATE")
+                .build();
+        when(waiterAgentOrchestrator.run(req, principal)).thenReturn(fcResp);
 
         WaiterCopilotCommandResponse resp = waiterCopilotService.executeCommand(req, principal);
 
@@ -249,11 +248,6 @@ public class WaiterDishStatusLifecycleTest {
         assertThat(resp.getExecuted()).isTrue();
         assertThat(resp.getIntent()).isEqualTo("DISH_STATUS_UPDATE");
         assertThat(resp.getReply()).contains("已上桌");
-
-        WaiterRecommendationEventDTO updatedPayload = objectMapper.readValue(mockEvent.getPayloadJson(), WaiterRecommendationEventDTO.class);
-        CustomerOrderItemDTO item = updatedPayload.getItems().stream()
-                .filter(i -> i.getDishId().equals(101L))
-                .findFirst().orElseThrow();
-        assertThat(item.getDishStatus()).isEqualTo("SERVED");
+        verify(waiterAgentOrchestrator).run(req, principal);
     }
 }

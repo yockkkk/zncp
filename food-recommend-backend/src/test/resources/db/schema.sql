@@ -20,6 +20,8 @@ DROP TABLE IF EXISTS dish_tag_evolution;
 DROP TABLE IF EXISTS dish_review_tag;
 DROP TABLE IF EXISTS dish_review;
 DROP TABLE IF EXISTS dish_tag;
+DROP TABLE IF EXISTS ai_conversation_message;
+DROP TABLE IF EXISTS ai_long_term_memory;
 
 CREATE TABLE dish (
     id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '菜品ID',
@@ -322,6 +324,27 @@ CREATE TABLE dish_anomaly_log (
     resolve_time DATETIME DEFAULT NULL,
     INDEX idx_anomaly_store_status (store_id, status, create_time),
     INDEX idx_anomaly_dish (dish_id, create_time)
+);
+
+CREATE TABLE ai_conversation_message (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    conversation_id VARCHAR(64) NOT NULL,
+    agent_type VARCHAR(20) NOT NULL,
+    store_id BIGINT NOT NULL DEFAULT 1,
+    role VARCHAR(16) NOT NULL,
+    content TEXT NOT NULL,
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_coversation_time (conversation_id, agent_type, create_time)
+);
+
+CREATE TABLE ai_long_term_memory (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    agent_type VARCHAR(20) NOT NULL,
+    store_id BIGINT NOT NULL DEFAULT 1,
+    memory_key VARCHAR(64) NOT NULL DEFAULT 'default',
+    content TEXT NOT NULL,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_agent_store_key (agent_type, store_id, memory_key)
 );
 
 

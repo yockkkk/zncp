@@ -17,8 +17,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
 
 mybatis-plus:
-  # CFG-1：全库使用 MyBatis-Plus 注解 / BaseMapper，src/main/resources/mapper/ 下无 XML，
-  # 原先的 mapper-locations: classpath:mapper/*.xml 为死配置，已移除以免误导维护者。
+  mapper-locations: classpath:mapper/*.xml
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl

@@ -1,6 +1,8 @@
 CREATE DATABASE IF NOT EXISTS food_recommend DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 USE food_recommend;
 
+DROP TABLE IF EXISTS ai_conversation_message;
+DROP TABLE IF EXISTS ai_long_term_memory;
 DROP TABLE IF EXISTS dish_anomaly_log;
 DROP TABLE IF EXISTS dish_tag_evolution;
 DROP TABLE IF EXISTS dish_review_tag;
@@ -340,5 +342,30 @@ CREATE TABLE IF NOT EXISTS dish_anomaly_log (
     INDEX idx_anomaly_store_status (store_id, status, create_time),
     INDEX idx_anomaly_dish (dish_id, create_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='菜品异常监测与主厨改进建议日志表';
+
+-- ====================================================================
+-- Copilot 记忆 (function-calling 智能体短期会话 + 跨会话长期记忆)
+-- ====================================================================
+
+CREATE TABLE IF NOT EXISTS ai_conversation_message (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '自增主键',
+    conversation_id VARCHAR(64) NOT NULL COMMENT '会话ID',
+    agent_type VARCHAR(20) NOT NULL COMMENT '智能体类型: bi/waiter',
+    store_id BIGINT NOT NULL DEFAULT 1 COMMENT '门店ID',
+    role VARCHAR(16) NOT NULL COMMENT 'user/assistant/tool',
+    content TEXT NOT NULL COMMENT '消息内容',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '消息时间',
+    INDEX idx_coversation_time (conversation_id, agent_type, create_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Copilot 短期多轮会话消息（滚动窗口）';
+
+CREATE TABLE IF NOT EXISTS ai_long_term_memory (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '自增主键',
+    agent_type VARCHAR(20) NOT NULL COMMENT '智能体类型: bi/waiter',
+    store_id BIGINT NOT NULL DEFAULT 1 COMMENT '门店ID',
+    memory_key VARCHAR(64) NOT NULL DEFAULT 'default' COMMENT '记忆键',
+    content TEXT NOT NULL COMMENT '蒸馏后长期记忆摘要',
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    UNIQUE KEY uq_agent_store_key (agent_type, store_id, memory_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Copilot 跨会话长期记忆摘要';
 
 
