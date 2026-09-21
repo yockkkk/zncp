@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="'Microsoft YaHei','PingFang SC','Segoe UI',sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7A8CA0"/>
+    </marker>
+    <style>
+      .pt{font-size:18px;font-weight:700;fill:#0A192F}
+      .n1{font-size:17px;fill:#0A192F}
+      .n2{font-size:15px;fill:#4A5A6E}
+      .el{font-size:15px;fill:#45566B}
+      .els{font-size:14px;fill:#45566B}
+      .ln{stroke:#7A8CA0;stroke-width:1.8;fill:none}
+      .box{fill:#F7FAFC;stroke:#5B7A99;stroke-width:1.6}
+      .boxh{fill:#E8F4F2;stroke:#028090;stroke-width:2}
+      .lbl{fill:#FFFFFF;stroke:none}
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1600" height="900" fill="#FFFFFF"/>
+
+  <!-- ============ 顾客端 ============ -->
+  <rect x="16" y="16" width="664" height="360" rx="10" fill="#FBFDFE" stroke="#C3D0DE" stroke-width="1.6"/>
+  <text class="pt" x="34" y="44">顾客端 (Mini-Program)</text>
+
+  <rect class="boxh" x="208" y="66" width="280" height="48" rx="6"/>
+  <text class="n1" x="348" y="96" text-anchor="middle">悬浮 AI 管家 (Kiki Avatar)</text>
+
+  <line class="ln" x1="348" y1="114" x2="348" y2="147" marker-end="url(#ar)"/>
+  <rect class="lbl" x="260" y="121" width="176" height="22"/>
+  <text class="el" x="348" y="132" text-anchor="middle" dominant-baseline="middle">自然语言点菜 / 口味咨询</text>
+
+  <rect class="box" x="148" y="151" width="400" height="48" rx="6"/>
+  <text class="n1" x="348" y="181" text-anchor="middle">两阶段操作确认卡片 (Action Preview Card)</text>
+
+  <line class="ln" x1="348" y1="199" x2="348" y2="232" marker-end="url(#ar)"/>
+  <rect class="lbl" x="278" y="206" width="140" height="22"/>
+  <text class="el" x="348" y="217" text-anchor="middle" dominant-baseline="middle">修改反应式购物车</text>
+
+  <rect class="box" x="228" y="236" width="240" height="48" rx="6"/>
+  <text class="n1" x="348" y="266" text-anchor="middle">顾客选餐 / 就餐</text>
+
+  <line class="ln" x1="348" y1="284" x2="348" y2="317" marker-end="url(#ar)"/>
+
+  <rect class="box" x="218" y="321" width="260" height="48" rx="6"/>
+  <text class="n1" x="348" y="351" text-anchor="middle">餐后多维度菜品评价</text>
+
+  <!-- ============ 后台评价驱动自进化学习引擎 ============ -->
+  <rect x="920" y="16" width="664" height="444" rx="10" fill="#FBFDFE" stroke="#C3D0DE" stroke-width="1.6"/>
+  <text class="pt" x="938" y="44">后台评价驱动自进化学习引擎 (Async Agent Pipeline)</text>
+
+  <rect class="box" x="1017" y="66" width="470" height="64" rx="6"/>
+  <text class="n1" x="1252" y="88" text-anchor="middle"><tspan x="1252">Agent A1: 语义去噪与分流器</tspan><tspan class="n2" x="1252" dy="22">(Culinary / Service / Ambience)</tspan></text>
+
+  <line class="ln" x1="1252" y1="130" x2="1252" y2="167" marker-end="url(#ar)"/>
+
+  <rect class="box" x="1017" y="171" width="470" height="64" rx="6"/>
+  <text class="n1" x="1252" y="193" text-anchor="middle"><tspan x="1252">Agent A2: 规范化语义聚类器</tspan><tspan class="n2" x="1252" dy="22">(Synonym Dedup &amp; Vector Memory)</tspan></text>
+
+  <line class="ln" x1="1252" y1="235" x2="1252" y2="272" marker-end="url(#ar)"/>
+
+  <rect class="box" x="1017" y="276" width="470" height="64" rx="6"/>
+  <text class="n1" x="1252" y="298" text-anchor="middle"><tspan x="1252">Agent A3: 14 天指数半衰期时序演化器</tspan><tspan class="n2" x="1252" dy="22">(Dynamic Half-life Tag Weight)</tspan></text>
+
+  <line class="ln" x1="1252" y1="340" x2="1252" y2="377" marker-end="url(#ar)"/>
+
+  <rect class="box" x="1017" y="381" width="470" height="64" rx="6"/>
+  <text class="n1" x="1252" y="403" text-anchor="middle"><tspan x="1252">Agent A4: 后厨研发异常诊断与预警器</tspan><tspan class="n2" x="1252" dy="22">(Recipe Advisory Alert)</tspan></text>
+
+  <!-- ============ 服务端 ============ -->
+  <rect x="16" y="476" width="664" height="408" rx="10" fill="#FBFDFE" stroke="#C3D0DE" stroke-width="1.6"/>
+  <text class="pt" x="34" y="504">服务端 (Mini-Program &amp; Web)</text>
+
+  <rect class="boxh" x="198" y="526" width="300" height="48" rx="6"/>
+  <text class="n1" x="348" y="556" text-anchor="middle">服务台 AI 副驾 (Waiter Copilot)</text>
+
+  <path class="ln" d="M348,574 V604 H190 V630" marker-end="url(#ar)"/>
+  <path class="ln" d="M348,574 V604 H506 V630" marker-end="url(#ar)"/>
+
+  <rect class="box" x="80" y="634" width="220" height="48" rx="6"/>
+  <text class="n1" x="190" y="664" text-anchor="middle">自然语言批处理舞台</text>
+
+  <rect class="box" x="386" y="634" width="240" height="48" rx="6"/>
+  <text class="n1" x="506" y="664" text-anchor="middle">自然语言催单 / 报单</text>
+
+  <line class="ln" x1="190" y1="682" x2="190" y2="738" marker-end="url(#ar)"/>
+  <line class="ln" x1="506" y1="682" x2="506" y2="738" marker-end="url(#ar)"/>
+
+  <rect class="box" x="45" y="742" width="290" height="48" rx="6"/>
+  <text class="n1" x="190" y="772" text-anchor="middle">餐桌全景实时监控与脉冲高亮</text>
+
+  <rect class="box" x="361" y="742" width="290" height="48" rx="6"/>
+  <text class="n1" x="506" y="772" text-anchor="middle">未上菜加急催单 / 跨桌迁移</text>
+
+  <!-- ============ 店主端 ============ -->
+  <rect x="920" y="560" width="664" height="324" rx="10" fill="#FBFDFE" stroke="#C3D0DE" stroke-width="1.6"/>
+  <text class="pt" x="938" y="588">店主端 (Web Management)</text>
+
+  <rect class="box" x="930" y="610" width="220" height="48" rx="6"/>
+  <text class="n1" x="1040" y="640" text-anchor="middle">主厨配方改善建议横幅</text>
+
+  <rect class="boxh" x="1200" y="610" width="330" height="48" rx="6"/>
+  <text class="n1" x="1365" y="640" text-anchor="middle">店主 BI Copilot (零 SQL 语义工具集)</text>
+
+  <rect class="box" x="1180" y="790" width="300" height="48" rx="6"/>
+  <text class="n1" x="1330" y="820" text-anchor="middle">菜品管理 (动态风味画像演化面板)</text>
+
+  <path class="ln" d="M1040,658 V730 H1250 V786" marker-end="url(#ar)"/>
+  <path class="ln" d="M1365,658 V786" marker-end="url(#ar)"/>
+  <rect class="lbl" x="1378" y="711" width="98" height="22"/>
+  <text class="el" x="1427" y="722" text-anchor="middle" dominant-baseline="middle">语义分析联动</text>
+
+  <!-- ============ 跨端联动 ============ -->
+  <line class="ln" x1="680" y1="120" x2="916" y2="120" marker-end="url(#ar)"/>
+  <rect class="lbl" x="686" y="93" width="228" height="22"/>
+  <text class="els" x="800" y="104" text-anchor="middle" dominant-baseline="middle">POST /customer/session/review</text>
+
+  <line class="ln" x1="348" y1="376" x2="348" y2="472" marker-end="url(#ar)"/>
+  <rect class="lbl" x="360" y="413" width="84" height="24"/>
+  <text class="el" x="402" y="425" text-anchor="middle" dominant-baseline="middle">已下单后厨</text>
+
+  <line class="ln" x1="1020" y1="460" x2="1020" y2="606" marker-end="url(#ar)"/>
+  <rect class="lbl" x="1034" y="503" width="140" height="22"/>
+  <text class="el" x="1104" y="514" text-anchor="middle" dominant-baseline="middle">触发风味异常预警</text>
+
+  <path class="ln" d="M1160,460 V760 H1200 V786" marker-end="url(#ar)"/>
+  <rect class="lbl" x="1174" y="533" width="140" height="22"/>
+  <text class="el" x="1244" y="544" text-anchor="middle" dominant-baseline="middle">更新动态标签画像</text>
+</svg>

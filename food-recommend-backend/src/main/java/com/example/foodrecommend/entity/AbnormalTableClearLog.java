@@ -25,6 +25,11 @@ public class AbnormalTableClearLog {
     private String remark;
     private BigDecimal unpaidAmount;
     private String orderSummary;
+    private String repayStatus;
+    private LocalDateTime repayTime;
+    private String repayChannel;
+    private String repayOperator;
+    private BigDecimal repayAmount;
     private LocalDateTime createdAt;
 }
 

@@ -178,4 +178,59 @@ class AbnormalTableClearTest {
         assertThat(summary.getReasonDistribution().get("顾客跑单/漏买单")).isEqualTo(2L);
         assertThat(summary.getReasonDistribution().get("系统测试/误占用")).isEqualTo(1L);
     }
+
+    @Test
+    void repayByLogId_marksRepaidAndUpdatesLog() {
+        AbnormalTableClearLog logRecord = new AbnormalTableClearLog();
+        logRecord.setId(101L);
+        logRecord.setStoreId(1L);
+        logRecord.setSessionId("sess_repay_01");
+        logRecord.setRepayStatus("UNPAID");
+        logRecord.setUnpaidAmount(new BigDecimal("158.00"));
+        logRecord.setRemark("跑单");
+
+        when(abnormalTableClearLogMapper.selectById(101L)).thenReturn(logRecord);
+
+        com.example.foodrecommend.dto.RepayAbnormalClearRequest req = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
+        req.setAmount(new BigDecimal("158.00"));
+        req.setChannel("OFFLINE_CASH");
+        req.setOperator("店长张三");
+        req.setRemark("顾客现场补交现金");
+
+        AbnormalTableClearVO vo = tableService.repayByLogId(101L, req);
+
+        assertThat(vo).isNotNull();
+        assertThat(vo.getRepayStatus()).isEqualTo("REPAID");
+        assertThat(logRecord.getRepayStatus()).isEqualTo("REPAID");
+        assertThat(logRecord.getRepayChannel()).isEqualTo("OFFLINE_CASH");
+        assertThat(logRecord.getRepayOperator()).isEqualTo("店长张三");
+        assertThat(logRecord.getRepayAmount()).isEqualByComparingTo("158.00");
+        assertThat(logRecord.getRemark()).contains("顾客现场补交现金");
+        verify(abnormalTableClearLogMapper).updateById(logRecord);
+    }
+
+    @Test
+    void repayBySessionId_marksRepaid() {
+        AbnormalTableClearLog logRecord = new AbnormalTableClearLog();
+        logRecord.setId(102L);
+        logRecord.setStoreId(1L);
+        logRecord.setSessionId("sess_online_02");
+        logRecord.setRepayStatus("UNPAID");
+        logRecord.setUnpaidAmount(new BigDecimal("99.00"));
+
+        when(abnormalTableClearLogMapper.selectOne(any())).thenReturn(logRecord);
+
+        com.example.foodrecommend.dto.RepayAbnormalClearRequest req = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
+        req.setAmount(new BigDecimal("99.00"));
+        req.setChannel("WECHAT_ONLINE");
+        req.setOperator("顾客微信自主补缴");
+
+        AbnormalTableClearVO vo = tableService.repayBySessionId("sess_online_02", req);
+
+        assertThat(vo).isNotNull();
+        assertThat(vo.getRepayStatus()).isEqualTo("REPAID");
+        assertThat(logRecord.getRepayChannel()).isEqualTo("WECHAT_ONLINE");
+        verify(abnormalTableClearLogMapper).updateById(logRecord);
+    }
 }
+

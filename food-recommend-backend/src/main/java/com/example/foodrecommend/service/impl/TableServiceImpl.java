@@ -20,6 +20,8 @@ import com.example.foodrecommend.service.TableService;
 import com.example.foodrecommend.service.WaiterNotificationService;
 import com.example.foodrecommend.entity.WaiterNotificationEvent;
 import com.example.foodrecommend.mapper.WaiterNotificationEventMapper;
+import com.example.foodrecommend.entity.User;
+import com.example.foodrecommend.mapper.UserMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +44,9 @@ public class TableServiceImpl implements TableService {
     private WaiterNotificationService waiterNotificationService;
     private DiningSessionMemberMapper diningSessionMemberMapper;
     private PrivacyCryptoService privacyCryptoService;
+
+    @Autowired(required = false)
+    private UserMapper userMapper;
 
     @Autowired(required = false)
     private WaiterNotificationEventMapper waiterNotificationEventMapper;
@@ -413,6 +418,7 @@ public class TableServiceImpl implements TableService {
         BigDecimal unpaidAmount = BigDecimal.ZERO;
         String customerName = null;
         String customerPhone = null;
+        String candidateOpenid = null;
         StringBuilder orderSummaryBuilder = new StringBuilder();
 
         // 如果存在关联就餐会话，计算未结金额并将会话置为 ABNORMAL_CLEARED
@@ -426,8 +432,11 @@ public class TableServiceImpl implements TableService {
                                     .orderByAsc(DiningSessionMember::getId)
                                     .last("LIMIT 1"));
                     if (member != null) {
-                        customerName = member.getNickName();
-                        if (member.getPhone() != null && !member.getPhone().isEmpty()) {
+                        candidateOpenid = member.getOpenid();
+                        if (member.getNickName() != null && !member.getNickName().trim().isEmpty()) {
+                            customerName = member.getNickName().trim();
+                        }
+                        if (member.getPhone() != null && !member.getPhone().trim().isEmpty()) {
                             customerPhone = privacyCryptoService != null
                                     ? privacyCryptoService.decryptNullable(member.getPhone())
                                     : member.getPhone();
@@ -442,6 +451,9 @@ public class TableServiceImpl implements TableService {
                 List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(sessionId);
                 if (orders != null) {
                     for (WaiterOrderDTO o : orders) {
+                        if (candidateOpenid == null && o.getOpenid() != null && !o.getOpenid().trim().isEmpty()) {
+                            candidateOpenid = o.getOpenid().trim();
+                        }
                         if (o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus())) {
                             if (o.getTotalAmount() != null) {
                                 unpaidAmount = unpaidAmount.add(o.getTotalAmount());
@@ -457,8 +469,61 @@ public class TableServiceImpl implements TableService {
                                 }
                             }
                         }
+
+                        // 关键修复：收拢未结订单的终态，杜绝活动订单残留
+                        if (o.getId() != null) {
+                            try {
+                                if ("PENDING".equalsIgnoreCase(o.getStatus())) {
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "CANCELLED", null);
+                                } else if ("CONFIRMED".equalsIgnoreCase(o.getStatus()) || "SERVED".equalsIgnoreCase(o.getStatus())) {
+                                    waiterNotificationService.updateOrderStatus(o.getId(), "COMPLETED", null);
+                                }
+                            } catch (Exception e) {
+                                log.warn("异常清台收拢订单状态异常 orderId={}: {}", o.getId(), e.getMessage());
+                            }
+                        }
                     }
                 }
+            }
+
+            // 二级/三级反查：若顾客姓名或手机号仍未登记，通过 openid 反查 User 登记信息
+            if ((customerName == null || customerName.isEmpty() || customerPhone == null || customerPhone.isEmpty()) 
+                    && candidateOpenid != null && userMapper != null) {
+                try {
+                    User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getOpenid, candidateOpenid).last("LIMIT 1"));
+                    if (user != null) {
+                        if (customerName == null || customerName.isEmpty()) {
+                            String real = privacyCryptoService != null ? privacyCryptoService.decryptNullable(user.getRealName()) : user.getRealName();
+                            if (real != null && !real.trim().isEmpty() && !"微信顾客".equals(real.trim())) {
+                                customerName = real.trim();
+                            } else if (user.getUsername() != null && !user.getUsername().trim().isEmpty()) {
+                                customerName = user.getUsername().trim();
+                            }
+                        }
+                        if (customerPhone == null || customerPhone.isEmpty()) {
+                            String phone = privacyCryptoService != null ? privacyCryptoService.decryptNullable(user.getPhone()) : user.getPhone();
+                            if (phone != null && !phone.trim().isEmpty()) {
+                                customerPhone = phone.trim();
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("反查User责任就餐人异常: {}", e.getMessage());
+                }
+            }
+
+            // 四级格式化保底：即使无实名，也格式化为具体可追溯标识，绝不出现失控的“未登记顾客 -”
+            if (customerName == null || customerName.trim().isEmpty()) {
+                if (customerPhone != null && customerPhone.length() >= 7) {
+                    customerName = "就餐顾客(" + customerPhone.substring(customerPhone.length() - 4) + ")";
+                } else if (candidateOpenid != null && candidateOpenid.length() >= 4) {
+                    customerName = "微信就餐人(" + candidateOpenid.substring(candidateOpenid.length() - 4) + ")";
+                } else {
+                    customerName = table.getTableNumber() + "号桌就餐人";
+                }
+            }
+            if (customerPhone == null || customerPhone.trim().isEmpty()) {
+                customerPhone = "现场未留电";
             }
 
             int updated = diningSessionMapper.update(null, new UpdateWrapper<DiningSession>()
@@ -505,38 +570,142 @@ public class TableServiceImpl implements TableService {
         logRecord.setTableId(table.getId());
         logRecord.setTableNumber(table.getTableNumber());
         logRecord.setSessionId(sessionId);
-        logRecord.setCustomerName(customerName != null && !customerName.isEmpty() ? customerName : "未登记顾客");
-        logRecord.setCustomerPhone(customerPhone != null && !customerPhone.isEmpty() ? customerPhone : "-");
+        logRecord.setCustomerName(customerName);
+        logRecord.setCustomerPhone(customerPhone);
         logRecord.setOrderSummary(orderSummaryBuilder.length() > 0 ? orderSummaryBuilder.toString() : "无点餐明细");
         logRecord.setWaiterId(request != null ? request.getWaiterId() : null);
         logRecord.setWaiterName(request != null ? request.getWaiterName() : null);
-        logRecord.setReason(request != null && request.getReason() != null ? request.getReason() : "其他异常");
+        logRecord.setReason(request != null && request.getReason() != null ? request.getReason() : "顾客跑单/漏买单");
         logRecord.setRemark(request != null ? request.getRemark() : null);
         logRecord.setUnpaidAmount(unpaidAmount);
+        logRecord.setRepayStatus("UNPAID");
         logRecord.setCreatedAt(LocalDateTime.now());
         if (abnormalTableClearLogMapper != null) {
             abnormalTableClearLogMapper.insert(logRecord);
         }
 
-        log.warn("服务员发起异常清台: tableId={}, tableNumber={}, customerName={}, reason={}, unpaidAmount={}",
-                tableId, table.getTableNumber(), logRecord.getCustomerName(), logRecord.getReason(), unpaidAmount);
+        log.warn("服务员发起异常清台: tableId={}, tableNumber={}, customerName={}, customerPhone={}, reason={}, unpaidAmount={}",
+                tableId, table.getTableNumber(), logRecord.getCustomerName(), logRecord.getCustomerPhone(), logRecord.getReason(), unpaidAmount);
 
+        AbnormalTableClearVO vo = toAbnormalClearVO(logRecord);
+        vo.setTableStatus(0);
+        return vo;
+    }
+
+    @Override
+    @Transactional
+    public AbnormalTableClearVO repayBySessionId(String sessionId, RepayAbnormalClearRequest request) {
+        if (sessionId == null || sessionId.trim().isEmpty()) {
+            throw new BusinessException("会话ID不能为空");
+        }
+        AbnormalTableClearLog logRecord = null;
+        if (abnormalTableClearLogMapper != null) {
+            logRecord = abnormalTableClearLogMapper.selectOne(
+                    new LambdaQueryWrapper<AbnormalTableClearLog>()
+                            .eq(AbnormalTableClearLog::getSessionId, sessionId.trim())
+                            .orderByDesc(AbnormalTableClearLog::getId)
+                            .last("LIMIT 1"));
+        }
+        if (logRecord == null) {
+            throw new BusinessException("未找到与会话匹配的异常清台挂账记录");
+        }
+        return doRepay(logRecord, request);
+    }
+
+    @Override
+    @Transactional
+    public AbnormalTableClearVO repayByLogId(Long logId, RepayAbnormalClearRequest request) {
+        if (logId == null) {
+            throw new BusinessException("异常清台记录ID不能为空");
+        }
+        AbnormalTableClearLog logRecord = abnormalTableClearLogMapper != null ? abnormalTableClearLogMapper.selectById(logId) : null;
+        if (logRecord == null) {
+            throw new BusinessException("未找到异常清台记录: " + logId);
+        }
+        return doRepay(logRecord, request);
+    }
+
+    private AbnormalTableClearVO doRepay(AbnormalTableClearLog logRecord, RepayAbnormalClearRequest request) {
+        if ("REPAID".equalsIgnoreCase(logRecord.getRepayStatus())) {
+            return toAbnormalClearVO(logRecord);
+        }
+
+        BigDecimal repayAmount = (request != null && request.getAmount() != null)
+                ? request.getAmount()
+                : (logRecord.getUnpaidAmount() != null ? logRecord.getUnpaidAmount() : BigDecimal.ZERO);
+        String channel = (request != null && request.getChannel() != null && !request.getChannel().trim().isEmpty())
+                ? request.getChannel().trim()
+                : "WECHAT_ONLINE";
+        String operator = (request != null && request.getOperator() != null && !request.getOperator().trim().isEmpty())
+                ? request.getOperator().trim()
+                : "顾客自主微信补缴";
+
+        logRecord.setRepayStatus("REPAID");
+        logRecord.setRepayTime(LocalDateTime.now());
+        logRecord.setRepayChannel(channel);
+        logRecord.setRepayOperator(operator);
+        logRecord.setRepayAmount(repayAmount);
+        if (request != null && request.getRemark() != null && !request.getRemark().trim().isEmpty()) {
+            String oldRemark = logRecord.getRemark() != null ? logRecord.getRemark() : "";
+            logRecord.setRemark((oldRemark + " [补缴核销备注: " + request.getRemark().trim() + "]").trim());
+        }
+        if (abnormalTableClearLogMapper != null) {
+            abnormalTableClearLogMapper.updateById(logRecord);
+        }
+
+        // 同步将该会话/订单的 paymentStatus 从 ABNORMAL_CLEARED 更新为 PAID
+        if (logRecord.getSessionId() != null && waiterNotificationEventMapper != null && objectMapper != null) {
+            try {
+                List<WaiterNotificationEvent> sessionEvents = waiterNotificationEventMapper.selectList(
+                        new LambdaQueryWrapper<WaiterNotificationEvent>()
+                                .eq(WaiterNotificationEvent::getSessionId, logRecord.getSessionId())
+                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER"));
+                if (sessionEvents != null) {
+                    for (WaiterNotificationEvent ev : sessionEvents) {
+                        if (ev.getPayloadJson() != null) {
+                            try {
+                                WaiterRecommendationEventDTO p = objectMapper.readValue(
+                                        ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                                p.setPaymentStatus("PAID");
+                                p.setPayMethod(channel.contains("WECHAT") ? "WECHAT" : "CASH");
+                                ev.setPayloadJson(objectMapper.writeValueAsString(p));
+                                waiterNotificationEventMapper.updateById(ev);
+                            } catch (Exception ignored) {}
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("补缴结账同步更新订单状态异常: {}", e.getMessage());
+            }
+        }
+
+        log.info("异常清台挂账补缴成功: logId={}, sessionId={}, table={}, repayAmount={}, channel={}, operator={}",
+                logRecord.getId(), logRecord.getSessionId(), logRecord.getTableNumber(), repayAmount, channel, operator);
+
+        return toAbnormalClearVO(logRecord);
+    }
+
+    private AbnormalTableClearVO toAbnormalClearVO(AbnormalTableClearLog logRecord) {
         AbnormalTableClearVO vo = new AbnormalTableClearVO();
         vo.setLogId(logRecord.getId());
-        vo.setTableId(table.getId());
-        vo.setTableNumber(table.getTableNumber());
+        vo.setTableId(logRecord.getTableId());
+        vo.setTableNumber(logRecord.getTableNumber());
         vo.setSessionId(logRecord.getSessionId());
         vo.setCustomerName(logRecord.getCustomerName());
         vo.setCustomerPhone(logRecord.getCustomerPhone());
         vo.setOrderSummary(logRecord.getOrderSummary());
         vo.setTableStatus(0);
-        vo.setUnpaidAmount(unpaidAmount);
+        vo.setUnpaidAmount(logRecord.getUnpaidAmount());
+        vo.setRepayStatus(logRecord.getRepayStatus());
+        vo.setRepayTime(logRecord.getRepayTime());
+        vo.setRepayChannel(logRecord.getRepayChannel());
+        vo.setRepayOperator(logRecord.getRepayOperator());
+        vo.setRepayAmount(logRecord.getRepayAmount());
         vo.setReason(logRecord.getReason());
         vo.setRemark(logRecord.getRemark());
         vo.setCreatedAt(logRecord.getCreatedAt());
         return vo;
     }
-
 
     @Override
     public List<AbnormalTableClearLog> listAbnormalClearLogs(Long storeId, String startTime, String endTime) {
@@ -562,11 +731,19 @@ public class TableServiceImpl implements TableService {
         List<AbnormalTableClearLog> logs = listAbnormalClearLogs(storeId, startTime, endTime);
         long totalCount = logs.size();
         BigDecimal totalAmount = BigDecimal.ZERO;
+        BigDecimal repaidAmount = BigDecimal.ZERO;
+        long repaidCount = 0L;
+        long unpaidCount = 0L;
         Map<String, Long> distribution = new LinkedHashMap<>();
 
         for (AbnormalTableClearLog l : logs) {
-            if (l.getUnpaidAmount() != null) {
-                totalAmount = totalAmount.add(l.getUnpaidAmount());
+            BigDecimal amt = l.getUnpaidAmount() != null ? l.getUnpaidAmount() : BigDecimal.ZERO;
+            if ("REPAID".equalsIgnoreCase(l.getRepayStatus())) {
+                repaidCount++;
+                repaidAmount = repaidAmount.add(l.getRepayAmount() != null ? l.getRepayAmount() : amt);
+            } else {
+                unpaidCount++;
+                totalAmount = totalAmount.add(amt);
             }
             String r = l.getReason() != null ? l.getReason() : "其他异常";
             distribution.put(r, distribution.getOrDefault(r, 0L) + 1L);
@@ -575,6 +752,9 @@ public class TableServiceImpl implements TableService {
         AbnormalTableClearSummaryDTO summary = new AbnormalTableClearSummaryDTO();
         summary.setTotalCount(totalCount);
         summary.setTotalUnpaidAmount(totalAmount);
+        summary.setTotalRepaidAmount(repaidAmount);
+        summary.setRepaidCount(repaidCount);
+        summary.setUnpaidCount(unpaidCount);
         summary.setReasonDistribution(distribution);
         return summary;
     }
@@ -609,6 +789,18 @@ public class TableServiceImpl implements TableService {
         Map<String, List<WaiterOrderDTO>> ordersByTableNum = new HashMap<>();
         Map<Long, List<WaiterOrderDTO>> ordersByTableId = new HashMap<>();
         for (WaiterOrderDTO o : activeOrders) {
+            // 关键过滤：已异常清台挂账或已取消的订单绝不计入活动订单，严防已清台桌台被误判倒挂而强制复活成就餐中
+            if ("ABNORMAL_CLEARED".equalsIgnoreCase(o.getPaymentStatus()) || "CANCELLED".equalsIgnoreCase(o.getStatus())) {
+                continue;
+            }
+            if (o.getSessionId() != null && diningSessionMapper != null) {
+                try {
+                    DiningSession ds = diningSessionMapper.selectById(o.getSessionId());
+                    if (ds != null && !"ACTIVE".equalsIgnoreCase(ds.getStatus())) {
+                        continue;
+                    }
+                } catch (Exception ignored) {}
+            }
             if (o.getTableNumber() != null && !o.getTableNumber().trim().isEmpty()) {
                 ordersByTableNum.computeIfAbsent(o.getTableNumber().trim(), k -> new ArrayList<>()).add(o);
             }

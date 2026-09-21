@@ -126,4 +126,23 @@ public class TableController {
             @RequestParam(value = "endTime", required = false) String endTime) {
         return Result.success(tableService.getAbnormalClearSummary(storeId, startTime, endTime));
     }
+
+    @Operation(summary = "线下补缴核销异常清台挂账")
+    @PostMapping("/abnormal-clear/{logId}/repay")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'WAITER')")
+    public Result<com.example.foodrecommend.dto.AbnormalTableClearVO> repayAbnormalClear(
+            @PathVariable Long logId,
+            @RequestBody(required = false) com.example.foodrecommend.dto.RepayAbnormalClearRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal com.example.foodrecommend.security.UserPrincipal principal) {
+        if (request == null) {
+            request = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
+        }
+        if (request.getChannel() == null || request.getChannel().trim().isEmpty()) {
+            request.setChannel("OFFLINE_COUNTER");
+        }
+        if (principal != null && (request.getOperator() == null || request.getOperator().trim().isEmpty())) {
+            request.setOperator(principal.getUsername());
+        }
+        return Result.success("挂账补缴核销成功", tableService.repayByLogId(logId, request));
+    }
 }

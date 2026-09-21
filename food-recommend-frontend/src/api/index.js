@@ -101,6 +101,8 @@ export const getAbnormalClearLogs = (params) =>
 export const getAbnormalClearSummary = (params) =>
   api.get('/owner/tables/abnormal-clear/summary', { params })
 export const abnormalClearTable = (id, data) => api.post(`/owner/tables/${id}/abnormal-clear`, data)
+export const repayAbnormalClear = (id, data) =>
+  api.post(`/owner/tables/abnormal-clear/${id}/repay`, data)
 
 // 推荐记录相关接口
 export const getOwnerRecommendations = (params) =>

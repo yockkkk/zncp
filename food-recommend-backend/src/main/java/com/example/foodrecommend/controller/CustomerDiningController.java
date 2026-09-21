@@ -30,6 +30,7 @@ public class CustomerDiningController {
 
 
     private final CustomerDiningService customerDiningService;
+    private final com.example.foodrecommend.service.TableService tableService;
 
     @PostMapping("/bind")
     public Result<CustomerSessionBindResponse> bindTable(
@@ -81,6 +82,23 @@ public class CustomerDiningController {
             @Valid @RequestBody CustomerSessionCheckoutRequest request) {
         request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
         return Result.success("结账成功", customerDiningService.checkoutSession(request));
+    }
+
+    /** 顾客线上补缴异常清台挂账（微信支付结账） */
+    @PostMapping("/session/{sessionId}/repay")
+    public Result<com.example.foodrecommend.dto.AbnormalTableClearVO> repaySession(
+            @org.springframework.web.bind.annotation.PathVariable("sessionId") String sessionId,
+            @RequestBody(required = false) com.example.foodrecommend.dto.RepayAbnormalClearRequest request) {
+        if (request == null) {
+            request = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
+        }
+        if (request.getChannel() == null || request.getChannel().trim().isEmpty()) {
+            request.setChannel("WECHAT_ONLINE");
+        }
+        if (request.getOperator() == null || request.getOperator().trim().isEmpty()) {
+            request.setOperator("顾客微信自主补缴");
+        }
+        return Result.success("补缴结账成功，感谢您的光临与诚信！", tableService.repayBySessionId(sessionId, request));
     }
 
     /** 查询当前就餐会话状态与实时订单进度 */

@@ -388,3 +388,114 @@ test('[M2-OH-08] Adversarial: Network failure during order history fetch handles
   assert.equal(page.data.orders.length, 0, '发生异常时 orders 必须保持为空数组')
   assert.ok(toastMsg.includes('网络连接超时') || toastMsg.includes('重试'), '向用户展示友好错误 Toast')
 })
+
+// =============================================================================
+// SUITE 5: Abnormal Table Clear Repayment & Guard Loop
+// =============================================================================
+test('[M2-OH-09] ABNORMAL_CLEARED order format and onTapRepay completes payment loop', async () => {
+  let postUrl = ''
+  let postBody = null
+  let toastMsg = ''
+
+  const mockOrders = [
+    {
+      orderId: 501,
+      sessionId: 'sess_run_003',
+      tableNumber: '3号桌',
+      status: 'COMPLETED',
+      paymentStatus: 'ABNORMAL_CLEARED',
+      totalAmount: 128.5,
+      items: [{ name: '招牌烤鱼', price: 128.5, quantity: 1 }]
+    }
+  ]
+
+  const apiMock = {
+    get: async () => mockOrders,
+    post: async (url, body) => {
+      postUrl = url
+      postBody = body
+      // After repayment, backend updates order paymentStatus to PAID
+      mockOrders[0].paymentStatus = 'PAID'
+      return { success: true }
+    }
+  }
+
+  const wxMock = {
+    showModal: ({ confirmText, success }) => {
+      assert.equal(confirmText, '微信支付')
+      if (success) success({ confirm: true })
+    },
+    showLoading: () => {},
+    hideLoading: () => {},
+    showToast: ({ title }) => { toastMsg = title }
+  }
+
+  const page = createPageInstance(loadOrderHistoryPage(apiMock, wxMock))
+  await page.onLoad()
+
+  assert.equal(page.data.orders[0].paymentStatus, 'ABNORMAL_CLEARED')
+  assert.equal(page.data.orders[0].statusBadgeText, '异常清台挂账')
+
+  // Execute onTapRepay
+  await page.onTapRepay({
+    currentTarget: {
+      dataset: {
+        orderId: 501,
+        sessionId: 'sess_run_003',
+        tableNumber: '3号桌',
+        amount: '128.50'
+      }
+    }
+  })
+
+  assert.ok(postUrl.includes('/customer/session/sess_run_003/repay'), '必须调用顾客补缴接口')
+  assert.equal(postBody.amount, 128.5)
+  assert.equal(postBody.channel, 'WECHAT_ONLINE')
+  assert.ok(toastMsg.includes('补缴成功'), '必须提示用户补缴成功')
+  assert.equal(page.data.orders[0].paymentStatus, 'PAID', '补缴完成后刷新订单列表且状态为 PAID')
+  assert.equal(page.data.orders[0].statusBadgeText, '已结账')
+  assert.equal(page.data.orders[0].canReview, true, '补缴完成后开放评价')
+})
+
+test('[M2-OH-10] onTapActiveOrderDining guards against abnormal cleared orders and informs customer', async () => {
+  let toastMsg = ''
+  let relaunchedUrl = ''
+
+  const mockOrders = [
+    {
+      orderId: 502,
+      sessionId: 'sess_run_004',
+      tableNumber: '4号桌',
+      status: 'COMPLETED',
+      paymentStatus: 'ABNORMAL_CLEARED',
+      totalAmount: 88.0,
+      items: []
+    }
+  ]
+
+  const apiMock = {
+    get: async () => mockOrders
+  }
+
+  const wxMock = {
+    showToast: ({ title }) => { toastMsg = title },
+    reLaunch: ({ url }) => { relaunchedUrl = url }
+  }
+
+  const page = createPageInstance(loadOrderHistoryPage(apiMock, wxMock))
+  await page.onLoad()
+
+  // Attempt to navigate to dining page for an abnormal cleared order
+  page.onTapActiveOrderDining({
+    currentTarget: {
+      dataset: {
+        sessionId: 'sess_run_004',
+        tableId: '4'
+      }
+    }
+  })
+
+  assert.equal(relaunchedUrl, '', '异常清台订单绝不允许返回空点餐页')
+  assert.ok(toastMsg.includes('已清台') && toastMsg.includes('补缴'), '必须提示顾客已清台并引导补缴')
+})
+

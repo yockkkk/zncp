@@ -99,6 +99,18 @@
             >✨ 查看我的评价</button>
           </block>
 
+          <!-- 异常清台挂账：支持线上微信支付补缴结账 -->
+          <block wx:elif="{{item.paymentStatus === 'ABNORMAL_CLEARED'}}">
+            <button
+              class="action-btn btn-repay-primary"
+              data-order-id="{{item.orderId}}"
+              data-session-id="{{item.sessionId}}"
+              data-table-number="{{item.tableNumber}}"
+              data-amount="{{item.totalAmount}}"
+              bindtap="onTapRepay"
+            >💳 补缴挂账 (微信支付 ¥{{item.totalAmount}})</button>
+          </block>
+
           <!-- 制作中/待备菜等进行中订单：支持一键返回当前桌单与结账 -->
           <block wx:elif="{{item.status !== 'CANCELLED'}}">
             <button

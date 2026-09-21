@@ -1,0 +1,30 @@
+%% 架构图 3 · 顾客端 Copilot 真实性守卫、反应式购物车突变与餐桌状态机自愈时序图
+sequenceDiagram
+    autonumber
+
+    actor C as 顾客 (小程序)
+    participant B1 as 顾客端 Copilot (Agent B1)
+    participant TS as 桌台自愈引擎 (TableService)
+    participant B2 as 服务员工作台 (Agent B2)
+    participant DB as 业务数据库 (MySQL)
+
+    C->>B1: "帮我减5份五花肉"（购物车中无五花肉）
+    B1->>DB: 校验购物车与当前桌台订单
+    DB-->>B1: 无匹配条目
+    Note over B1: 【真实性守卫】"您当前暂未点选【五花肉】，<br/>请确认菜品名称~"（actionCard=null）
+
+    C->>B1: 场景 2：加菜即刻响应 —— 加 2 份米饭
+    B1->>B1: "已为您添加 2 份【米饭】~"<br/>（actionCard=CART_ADD, requireConfirm=false）
+    B1->>B1: 即刻突变购物车数组 + 重新计价 + 绿色脉冲高亮
+
+    C->>B1: 场景 3：减菜两阶段确认 —— "帮我减5份五花肉"（购物车有 5 份五花肉）
+    B1-->>C: 渲染两阶段 Action Card<br/>（delta=-5, targetQty=0, requireConfirm=true）
+    C->>B1: 点击【确认修改】
+    B1-->>C: 购物车扣减 5 份，合计金额自动冲减
+
+    B1->>B1: 场景 4：桌台一致性自愈
+    B1->>DB: 扫描餐桌与在席订单
+    alt 桌台就餐中但无活跃订单
+        DB->>DB: UPDATE table_info SET status=0,<br/>current_session_id=NULL（自愈释放）
+        DB-->>B1: 返回精准全景：A03 空闲, A01 就餐中(2单)
+    end
