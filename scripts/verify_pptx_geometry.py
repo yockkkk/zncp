@@ -108,7 +108,14 @@ def run_checks():
         containers = []
         for s in slide.shapes:
             if s.shape_type == MSO_SHAPE_TYPE.PICTURE:
-                pictures.append(s)
+                # 排除程序化电影级底图（整页铺满的背景图），只保留嵌入的架构 / 时序图
+                is_full_slide_background = (
+                    s.left <= 10000 and s.top <= 10000
+                    and s.width >= prs.slide_width - 10000
+                    and s.height >= prs.slide_height - 10000
+                )
+                if not is_full_slide_background:
+                    pictures.append(s)
             else:
                 # possible container cards (rectangles, auto shapes, groups)
                 containers.append(s)

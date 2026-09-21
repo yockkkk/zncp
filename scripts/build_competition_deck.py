@@ -25,6 +25,8 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
 
 # ==============================================================================
 # 1. 设计系统与色彩代币 (Cinema Aesthetic Design System & Color Tokens)
@@ -77,9 +79,9 @@ def create_deck():
     return prs
 
 
-def add_base_slide(prs, kicker_text="", title_text="", subtitle_text="", section_num=None):
+def add_base_slide(prs, kicker_text="", title_text="", subtitle_text="", section_num=None, bg_variant=1):
     """
-    创建带全局暗色背景、科技光条、统一顶部标题栏与底部赛道标识的标准页面。
+    创建带程序化电影级底图、科技光条、统一顶部标题栏与底部赛道标识的标准页面。
     """
     blank_layout = prs.slide_layouts[6]
     slide = prs.slides.add_slide(blank_layout)
@@ -94,6 +96,10 @@ def add_base_slide(prs, kicker_text="", title_text="", subtitle_text="", section
     full_bg.fill.solid()
     full_bg.fill.fore_color.rgb = COLOR_BG_ABYSS
     full_bg.line.fill.background()
+
+    # 1.5 程序化电影级底图（多层柔光渐变 + 暗角 + 微噪点，置于一切内容之下）
+    bg_pic = make_cinematic_background(variant=bg_variant)
+    slide.shapes.add_picture(bg_pic, 0, 0, Inches(SLIDE_WIDTH_INCHES), Inches(SLIDE_HEIGHT_INCHES))
 
     # 2. 顶部极光微光条 (Accent Top Glow Bar)
     top_bar = slide.shapes.add_shape(
@@ -207,7 +213,69 @@ def get_high_res_image(orig_path, scale=2):
     return cached_path
 
 
-def embed_diagram_in_white_card(slide, img_path, box_left, box_top, box_width, box_height, badge_title=""):
+def make_cinematic_background(variant=1):
+    """
+    程序化电影级底图（零外部素材依赖、全链路可复现）：
+    多层低饱和深蓝→青绿→暖金径向柔光 + 边缘暗角 + 胶片级微噪点。
+    variant=0 封面（中部主柔光增强，消除中段空旷）；variant=1 内容页（克制氛围，保护文字对比度）。
+    低分辨率计算径向渐变后 LANCZOS 升采样，即为自然 HDR 柔光。
+    """
+    cache_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".img_cache_300dpi")
+    os.makedirs(cache_dir, exist_ok=True)
+    cached = os.path.join(cache_dir, f"cinematic_bg_v{variant}.png")
+    if os.path.exists(cached):
+        return cached
+
+    LW, LH = 534, 300           # 渐变计算分辨率（放大后即柔光）
+    W, H = 2667, 1500           # 输出 ~200 DPI
+
+    base = Image.new("RGB", (LW, LH), (10, 25, 47))
+
+    def glow(center, radius, color, peak):
+        layer = Image.new("RGB", (LW, LH), color)
+        mask = Image.new("L", (LW, LH), 0)
+        mp = mask.load()
+        cx, cy = center
+        for yy in range(LH):
+            for xx in range(LW):
+                d = (((xx - cx) ** 2 + (yy - cy) ** 2) ** 0.5) / radius
+                if d < 1.0:
+                    v = int(peak * (1.0 - d) ** 2.2)
+                    if v > mp[xx, yy]:
+                        mp[xx, yy] = v
+        base.paste(layer, (0, 0), mask)
+
+    if variant == 0:
+        glow((int(LW * 0.30), int(LH * 0.16)), int(LW * 0.78), (13, 58, 92), 150)   # 上左深青主光
+        glow((int(LW * 0.50), int(LH * 0.60)), int(LW * 0.88), (15, 72, 82), 118)   # 中部柔光带
+        glow((int(LW * 0.88), int(LH * 0.95)), int(LW * 0.62), (94, 72, 32), 88)    # 右下暖金余晖
+        glow((int(LW * 0.06), int(LH * 0.94)), int(LW * 0.46), (0, 88, 80), 66)     # 左下青绿呼应
+    else:
+        glow((int(LW * 0.10), int(LH * 0.05)), int(LW * 0.62), (13, 54, 88), 108)
+        glow((int(LW * 0.95), int(LH * 0.99)), int(LW * 0.56), (86, 66, 30), 68)
+        glow((int(LW * 0.72), int(LH * 0.32)), int(LW * 0.72), (12, 42, 64), 56)
+
+    # 边缘暗角 (Vignette)
+    vig = Image.new("L", (LW, LH), 0)
+    vp = vig.load()
+    cx, cy = LW / 2.0, LH / 2.0
+    maxd = (cx ** 2 + cy ** 2) ** 0.5
+    for yy in range(LH):
+        for xx in range(LW):
+            d = (((xx - cx) ** 2 + (yy - cy) ** 2) ** 0.5) / maxd
+            vp[xx, yy] = int(118 * max(0.0, d - 0.45) ** 1.6)
+    base.paste(Image.new("RGB", (LW, LH), (4, 10, 20)), (0, 0), vig)
+
+    img = base.resize((W, H), Image.Resampling.LANCZOS)
+    noise = Image.effect_noise((W, H), 10).convert("L")
+    noise_rgb = Image.merge("RGB", (noise, noise, noise))
+    img = Image.blend(img, noise_rgb, 0.015)
+
+    img.save(cached, optimize=True)
+    return cached
+
+
+def embed_diagram_in_white_card(slide, img_path, box_left, box_top, box_width, box_height, badge_title="", scale=2):
     """
     在指定位置绘制浅白卡片容器，并按物理宽高比计算尺寸，实现图表无畸变居中嵌入。
     支持 300 DPI 视网膜高清图表增强。
@@ -225,7 +293,7 @@ def embed_diagram_in_white_card(slide, img_path, box_left, box_top, box_width, b
         return container
 
     # 2. 获取 300 DPI 增强高清图像
-    hires_path = get_high_res_image(img_path, scale=2)
+    hires_path = get_high_res_image(img_path, scale=scale)
 
     # 3. 读取原始图像像素计算宽高比
     with Image.open(hires_path) as img:
@@ -283,7 +351,7 @@ def inject_speaker_notes(slide, notes_content):
 
 def build_slide_1(prs):
     """Slide 1: 封面页 (Cover Page)"""
-    slide = add_base_slide(prs, title_text="")  # 封面独立排版
+    slide = add_base_slide(prs, title_text="", bg_variant=0)  # 封面独立排版 + 主柔光底图
 
     # 1. 顶部赛事赛道专属暖金徽章
     badge_shape = add_card(
@@ -441,7 +509,7 @@ def build_slide_2(prs):
             "num": "05",
             "title": "实测成果与团队",
             "en": "Empirical Results & Team",
-            "desc": "1.1s 极速推荐响应\n48ms 本地断网熔断\n+24.5% 高毛利采纳\n4人全栈研发工程矩阵",
+            "desc": "310例对抗探针零漏放\n降级排序 P99 0.11ms\n推荐平均毛利 0.72➔0.78\n4人全栈研发工程矩阵",
             "color": COLOR_BORDER_TEAL
         }
     ]
@@ -617,7 +685,7 @@ def build_slide_3(prs):
     p_ss.space_before = Pt(2)
 
     pillars = [
-        ("🛡️ O(1) 绝对食安硬隔离", "结构化配料倒排索引与包含断言，算法层物理级阻断，100% 杜绝违禁危险暴露。"),
+        ("🛡️ O(1) 绝对食安硬隔离", "结构化配料倒排索引与包含断言，算法层物理级阻断，310 例对抗探针实测零漏放。"),
         ("🔄 14天时序自演化算法", "指数半衰期时间衰减模型，让每条真实就餐评价成为菜品画像进化的燃料。"),
         ("🤝 三端具身 Copilot 协同", "B1/B2/B3 协同闭环，两阶段 Action Card 彻底终结虚假幻觉与误触。"),
         ("⚙️ 状态机双向自愈守卫", "CAS 乐观锁防高并发抢单冲突，餐桌状态机自愈，四端绝对恒等财务平衡。")
@@ -803,13 +871,13 @@ def build_slide_5(prs):
     tiers = [
         {
             "name": "Tier 1: 一线交互与伴随式 Copilot 群 (4 Agents)",
-            "agents": "Agent B1 (顾客管家) + Agent B2 (服务员调度) + Agent B3 (店主BI) + Agent 0 (SenseVoice 语音理解)",
+            "agents": "Agent B1 (顾客管家) + Agent B2 (服务员调度) + Agent B3 (店主BI) + Agent 0 (语音意图结构化抽取)",
             "duty": "统一承接三端多模态口语指令，解析结构化 TagInputDTO，支撑两阶段 Action Card 与实时交互。",
             "color": COLOR_BORDER_TEAL
         },
         {
             "name": "Tier 2: 多模态感知与实时配餐管线 (5 Agents)",
-            "agents": "Agent 1 (Qwen-VL场景感知) ➔ Agent 2 (全桌画像) ➔ Agent 3 (Qdrant向量召回与硬隔离) ➔ Agent 4 (毛利重排) ➔ Agent 5 (话术金句)",
+            "agents": "Agent 1 (Qwen-VL-Max场景感知) ➔ Agent 2 (全桌画像) ➔ Agent 3 (Qdrant向量召回与硬隔离) ➔ Agent 4 (毛利重排) ➔ Agent 5 (话术金句)",
             "duty": "端云流水线并行化：融合多人口味，执行 1024 维向量稠密检索，严格阻断食安禁忌，毛利率加权提权重排。",
             "color": COLOR_BORDER_TEAL
         },
@@ -830,7 +898,7 @@ def build_slide_5(prs):
     tier_h = [Inches(1.15), Inches(1.28), Inches(1.22), Inches(1.22)]
     cur_y = Inches(1.60)
     for i, t in enumerate(tiers):
-        c = add_card(slide, Inches(0.80), cur_y, Inches(7.65), tier_h[i], bg_color=COLOR_SURFACE, border_color=t["color"])
+        c = add_card(slide, Inches(0.80), cur_y, Inches(6.55), tier_h[i], bg_color=COLOR_SURFACE, border_color=t["color"])
         tf = c.text_frame
         tf.word_wrap = True
         tf.margin_left = tf.margin_right = Inches(0.18)
@@ -860,12 +928,13 @@ def build_slide_5(prs):
 
         cur_y += tier_h[i] + Inches(0.10)
 
-    # 右侧嵌入架构全景图 1 (纵向竖图 867x1213, aspect=0.7148)
+    # 右侧嵌入架构全景图 1 (纵向竖图 867x1213, aspect=0.7148) —— 加宽加高 + 3x 超采样提升可读性
     embed_diagram_in_white_card(
         slide,
         IMG_ARCH_PANORAMA,
-        Inches(8.65), Inches(1.60), Inches(3.88), Inches(5.25),
-        badge_title="架构图 1 · 4层13-Agent全景拓扑"
+        Inches(7.55), Inches(1.45), Inches(4.98), Inches(5.45),
+        badge_title="架构图 1 · 4层13-Agent全景拓扑",
+        scale=3
     )
 
     # 注入演说备注
@@ -895,8 +964,8 @@ def build_slide_6(prs):
     breakthroughs = [
         {
             "tag": "突破一：O(1) 倒排集合食品安全绝对硬隔离",
-            "badge": "100% 安全阻断 · 零幻觉",
-            "desc": "抛弃脆弱的正则文本模糊匹配，建立结构化英文配料原子标签库（RESTRICTION_TAGS）。在向量召回层采用 O(1) Hash Set 物理级过滤，成单前执行 D ⊆ S 强集合断言，500组探针消融实测将过敏暴露率由 28.3% 彻底压缩至严格 0.0%。"
+            "badge": "310 例对抗探针 · 零漏放零误杀",
+            "desc": "抛弃脆弱的文本模糊匹配，建立结构化英文配料原子标签库（RESTRICTION_TAGS），向量召回层 O(1) Hash Set 一票否决，成单前执行 D ⊆ S 强集合断言。154 道真实菜品实测：朴素关键词规则漏放率 27.4%（85/310）、误杀率 4.6%；结构化集合判定 310 例探针零漏放。"
         },
         {
             "tag": "突破二：14 天指数半衰期时序自演化数学模型",
@@ -911,7 +980,7 @@ def build_slide_6(prs):
     ]
 
     cur_y = Inches(1.60)
-    card_hs = [Inches(1.60), Inches(1.75), Inches(1.70)]
+    card_hs = [Inches(1.78), Inches(1.72), Inches(1.55)]
     for i, b in enumerate(breakthroughs):
         c = add_card(slide, Inches(0.80), cur_y, Inches(5.60), card_hs[i], bg_color=COLOR_SURFACE, border_color=COLOR_BORDER_TEAL if i != 1 else COLOR_BORDER_GOLD)
         tf = c.text_frame
@@ -953,12 +1022,12 @@ def build_slide_6(prs):
 
     # 注入演说备注
     inject_speaker_notes(slide, """【Slide 6 演讲备注 | 目标时间：60s】
-三大硬核技术突破：1. O(1) 倒排集合食安绝对硬隔离：结构化配料表Hash Set一票否决与成单前D包含于S断言过滤，100%杜绝LLM幻觉引发的食安事故；2. 14天指数半衰期时序自演化算法：W(Δt)=conf*2^(-Δt/14)，衰减率λ≈0.04951，严格结合3条冷启动防刷门禁（ACCUMULATING vs ACTIVE状态分离），防止恶意差评画像中毒；3. 严格零原生SQL语义工具协议（6个强类型语义工具）与餐桌-订单强一致性状态机自愈引擎（右图时序），消除高并发并发倒挂与幽灵桌。
+三大硬核技术突破：1. O(1) 倒排集合食安绝对硬隔离：结构化配料表Hash Set一票否决与成单前D包含于S断言过滤，310例对抗探针实测零漏放（朴素关键词规则漏放率27.4%、误杀率4.6%）；2. 14天指数半衰期时序自演化算法：W(Δt)=conf*2^(-Δt/14)，衰减率λ≈0.04951，严格结合3条冷启动防刷门禁（ACCUMULATING vs ACTIVE状态分离），防止恶意差评画像中毒；3. 严格零原生SQL语义工具协议（6个强类型语义工具）与餐桌-订单强一致性状态机自愈引擎（右图时序），消除高并发并发倒挂与幽灵桌。
 
 【现场演说逐字稿】
 围绕专家评委最关心的“算法原创性”与“工程可靠性”，智味AI实现了三大硬核突破：
 突破一：O(1) 倒排集合食品安全绝对硬隔离！
-绝不依赖大模型概率论做食安判断！我们构建了结构化配料原子标签倒排表，针对清真、海鲜过敏、痛风、糖尿病等红线，在 Agent 3 向量召回层采用 O(1) Hash Set 一票否决；并在成单前执行 D 包含于 S 强集合包含断言，100% 杜绝模型幻觉漏判！
+绝不依赖大模型概率论做食安判断！我们构建了结构化配料原子标签倒排表，针对清真、海鲜过敏、痛风、糖尿病等红线，在 Agent 3 向量召回层采用 O(1) Hash Set 一票否决；并在成单前执行 D 包含于 S 强集合包含断言。这组数字经得起现场复核：在 154 道真实菜品、8 类受限项的 310 个对抗组合上，传统朴素关键词规则漏放率高达 27.4%、误杀率 4.6%，而我们的结构化配料集合判定 310 例探针零漏放、零误杀！
 突破二：14 天指数半衰期时序自进化数学模型！
 针对餐饮菜品风味时效性，我们建立了时序权重衰减模型：W(Δt) = confidence * 2^(-Δt/14.0)，连续衰减率 λ ≈ 0.04951。配合“有效评价未满 3 条保持 ACCUMULATING”的三级冷启动门禁，彻底杜绝小样本偏见与恶意刷分！
 突破三：严格零原生 SQL 语义工具协议与状态机自愈！
@@ -975,30 +1044,31 @@ def build_slide_7(prs):
     )
 
     # 上半区：4 大发光量化指标卡片 (Top=1.55, Height=1.85, Width=2.75, Gap=0.24)
+    # 全部数字来自 FoodSafetyEmpiricalBenchmarkTest 离线实测（数据源 db/data-mysql.sql 真实菜单）
     stats = [
         {
-            "num": "1.1s",
-            "title": "端到端综合推荐耗时",
-            "desc": "纯大模型串行需 4.2s，端云流水线并行化缩短 74%，本地确定性算子耗时仅 0.95ms。",
+            "num": "0.11ms",
+            "title": "降级排序 P99 耗时（实测）",
+            "desc": "154 道在架菜品候选下 buildRuleBasedFallback 实测 P99=0.114ms / P50=0.037ms（JIT 预热后 2000 次采样）。",
             "color": COLOR_CYAN_MINT
         },
         {
-            "num": "48ms",
-            "title": "本地断网熔断容灾",
-            "desc": "四级降级漏斗兜底，外网断网瞬间平滑切入本地双关键码排序，保障 99.99% 高可用。",
-            "color": COLOR_CYAN_MINT
+            "num": "310",
+            "title": "对抗探针 · 零漏放（实测）",
+            "desc": "154 道真实菜品 × 8 类受限项（素食/清真/海鲜/花生/痛风/糖尿病/高血压/辣）全组合，结构化判定漏放 0 例。",
+            "color": COLOR_TEXT_WHITE
         },
         {
-            "num": "+24.5%",
-            "title": "高毛利特色菜采纳率",
-            "desc": "毛利率加权注意力隐形重排（grossMargin>=0.70提权），点餐决策时长缩短 65% (8.5m➔2.9m)。",
+            "num": "0.72➔0.78",
+            "title": "推荐平均毛利（实测对照）",
+            "desc": "同销量按毛利率降序决胜；topN=3 时平均毛利由纯销量基线 0.715 提升至 0.783，毛利≥0.70 菜品 2 道增至 3 道。",
             "color": COLOR_GOLD_WARM
         },
         {
-            "num": "100%",
-            "title": "食安禁忌绝对拦截",
-            "desc": "500组对抗探针消融实测：痛风/海鲜/花生过敏危险菜品暴露率降至严格 0.0%，零幻觉漏检。",
-            "color": COLOR_TEXT_WHITE
+            "num": "27.4%",
+            "title": "传统关键词规则漏放率（实测对照）",
+            "desc": "同一真实菜单上朴素关键词过滤漏放 85/310、误杀 37/802；结构化配料集合判定零漏放、零误杀。",
+            "color": COLOR_CYAN_MINT
         }
     ]
 
@@ -1048,24 +1118,24 @@ def build_slide_7(prs):
     tf_lc.margin_top = Inches(0.16)
 
     p_lct = tf_lc.paragraphs[0]
-    p_lct.text = "四端绝对财务恒等对账平衡表 (0 坏账)"
+    p_lct.text = "四端财务恒等对账平衡表（单元测试验证口径）"
     p_lct.font.name = FONT_MAIN
     p_lct.font.size = Pt(13)
     p_lct.font.bold = True
     p_lct.font.color.rgb = COLOR_GOLD_WARM
 
     p_lcs = tf_lc.add_paragraph()
-    p_lcs.text = "记账恒等式：已出餐销售额 ≡ 微信实收净营收 + 跑单异常核损"
+    p_lcs.text = "记账恒等式：已出餐总流水 ≡ 微信实收净营收 + 跑单异常核损（经单元测试断言验证）"
     p_lcs.font.name = FONT_MAIN
     p_lcs.font.size = Pt(9.5)
     p_lcs.font.color.rgb = COLOR_CYAN_MINT
     p_lcs.space_before = Pt(2)
 
     ledger_items = [
-        ("📊 已出餐总销售额流水 (Gross Sales)", "¥4,800.00", "严格限定实际送达上桌的有效批次单 (SERVED/COMPLETED)"),
-        ("💳 微信在线实收净营业额 (Net Revenue)", "¥4,623.00", "线上聚合支付实际到账总额，同桌同行人不重复叠加"),
-        ("⚠️ 责任追溯跑单异常损失 (Abnormal Loss)", "¥177.00", "阿强流水 ¥2,797 + 小李流水 ¥2,003 = ¥4,800 (异常清台日志可溯)"),
-        ("⚖️ 四端财务平账差额 (Balance Delta)", "¥0.00", "系统账目分毫不差，彻底消除幽灵挂单与坏账")
+        ("📊 已出餐总流水 (Gross Sales)", "¥1,017.00", "随库种子数据真实统计（docs/dev-guide.md §4 一节可复现）"),
+        ("💳 微信实收净营业额 (Net Revenue)", "¥889.00", "线上聚合支付实际到账总额，同桌同行人不重复叠加"),
+        ("⚠️ 责任追溯跑单异常损失 (Abnormal Loss)", "¥128.00", "落盘 abnormal_table_clear_log，可按桌/按人溯源"),
+        ("⚖️ 恒等校验差额 (Balance Delta)", "¥0.00", "¥889.00 + ¥128.00 ≡ ¥1,017.00，四端分毫不差")
     ]
 
     for lt, val, desc in ledger_items:
@@ -1084,64 +1154,104 @@ def build_slide_7(prs):
         p_rd.font.color.rgb = COLOR_TEXT_MUTED
         p_rd.space_before = Pt(1)
 
-    # 右卡：与行业传统方案横向对比
+    p_split = tf_lc.add_paragraph()
+    p_split.text = "店员创收分布：一号 ¥332.00 + 阿强 ¥385.00 + 小李 ¥300.00 = ¥1,017.00"
+    p_split.font.name = FONT_MAIN
+    p_split.font.size = Pt(8.5)
+    p_split.font.color.rgb = COLOR_CYAN_MINT
+    p_split.space_before = Pt(6)
+
+    # 右上卡：与行业传统方案横向对比（仅保留可实测/可机制解释的维度）
     right_card = add_card(
-        slide, Inches(6.75), Inches(3.60), Inches(5.78), Inches(3.30),
+        slide, Inches(6.75), Inches(3.60), Inches(5.78), Inches(1.30),
         bg_color=COLOR_SURFACE, border_color=COLOR_BORDER_TEAL
     )
     tf_rc = right_card.text_frame
     tf_rc.word_wrap = True
     tf_rc.margin_left = tf_rc.margin_right = Inches(0.22)
-    tf_rc.margin_top = Inches(0.16)
+    tf_rc.margin_top = Inches(0.12)
 
     p_rct = tf_rc.paragraphs[0]
-    p_rct.text = "与行业传统餐饮系统全维度横向评测"
+    p_rct.text = "与行业传统方案横向对比"
     p_rct.font.name = FONT_MAIN
-    p_rct.font.size = Pt(13)
+    p_rct.font.size = Pt(11)
     p_rct.font.bold = True
     p_rct.font.color.rgb = COLOR_TEXT_WHITE
 
-    p_rcs = tf_rc.add_paragraph()
-    p_rcs.text = "智味AI vs 传统单点点餐 SaaS 与通用大模型聊天外挂"
-    p_rcs.font.name = FONT_MAIN
-    p_rcs.font.size = Pt(9.5)
-    p_rcs.font.color.rgb = COLOR_TEXT_MUTED
-    p_rcs.space_before = Pt(2)
-
     comp_items = [
-        ("⚡ 配餐响应效率", "智味AI 1.1s 极速智能推荐", "传统人工纠结 8.5min (决策提速 65%)"),
-        ("🛡️ 食品安全保障", "O(1) 结构化硬隔离 (100%拦截)", "大模型概率失误，漏检率高达 28.3%"),
-        ("🔄 画像反馈进化", "14天半衰期动态画像自进化", "评价沉淀为死数据，画像永远固化"),
-        ("📶 容灾可用性", "48ms 四级熔断降级 (99.99%可用)", "外部限流或网络卡顿即刻全线白屏")
+        ("🛡️ 食品安全保障", "结构化配料集合判定：310 例探针零漏放", "关键词规则漏放率 27.4%、误杀率 4.6%"),
+        ("🔄 画像反馈进化", "14 天指数半衰期动态自进化", "评价沉淀为死数据，画像永远固化")
     ]
 
     for dim, ours, theirs in comp_items:
-        p_cr = tf_rc.add_paragraph()
-        p_cr.text = f"• {dim}："
-        p_cr.font.name = FONT_MAIN
-        p_cr.font.size = Pt(10)
-        p_cr.font.bold = True
-        p_cr.font.color.rgb = COLOR_GOLD_WARM
-        p_cr.space_before = Pt(6)
-
         p_cd = tf_rc.add_paragraph()
-        p_cd.text = f"   [智味AI] {ours}  vs  [传统] {theirs}"
+        p_cd.text = f"• {dim}  [智味AI] {ours}  vs  [传统] {theirs}"
         p_cd.font.name = FONT_MAIN
         p_cd.font.size = Pt(8.5)
         p_cd.font.color.rgb = COLOR_TEXT_SEC
-        p_cd.space_before = Pt(1)
+        p_cd.space_before = Pt(5)
+
+    # 右下卡：python-pptx 原生图表承载实测数据（图 + 数结合）
+    chart_card = add_card(
+        slide, Inches(6.75), Inches(5.02), Inches(5.78), Inches(1.88),
+        bg_color=COLOR_SURFACE, border_color=COLOR_BORDER_GOLD
+    )
+    tf_cc = chart_card.text_frame
+    tf_cc.word_wrap = True
+    tf_cc.vertical_anchor = MSO_ANCHOR.TOP
+    tf_cc.margin_left = tf_cc.margin_right = Inches(0.22)
+    tf_cc.margin_top = Inches(0.10)
+
+    p_cct = tf_cc.paragraphs[0]
+    p_cct.text = "实测：真实菜单食安过滤对比（154 道菜品 × 8 类受限项）"
+    p_cct.font.name = FONT_MAIN
+    p_cct.font.size = Pt(10)
+    p_cct.font.bold = True
+    p_cct.font.color.rgb = COLOR_TEXT_WHITE
+
+    chart_data = CategoryChartData()
+    chart_data.categories = ["漏放率（危险菜被放过）", "误杀率（安全菜被误拦）"]
+    chart_data.add_series("朴素关键词规则", (27.4, 4.6))
+    chart_data.add_series("结构化配料集合判定", (0.0, 0.0))
+
+    chart_frame = slide.shapes.add_chart(
+        XL_CHART_TYPE.COLUMN_CLUSTERED,
+        Inches(6.85), Inches(5.40), Inches(5.58), Inches(1.42), chart_data
+    )
+    chart = chart_frame.chart
+    chart.font.name = FONT_MAIN
+    chart.font.size = Pt(8)
+    chart.font.color.rgb = COLOR_TEXT_SEC
+    chart.has_title = False
+    chart.has_legend = True
+    chart.legend.position = XL_LEGEND_POSITION.BOTTOM
+    chart.legend.include_in_layout = False
+    chart.legend.font.size = Pt(8)
+
+    plot = chart.plots[0]
+    plot.gap_width = 140
+    plot.has_data_labels = True
+    plot.data_labels.font.size = Pt(8)
+    plot.data_labels.number_format = '0.0"%"'
+    plot.data_labels.number_format_is_linked = False
+    for idx, series in enumerate(plot.series):
+        series.format.fill.solid()
+        series.format.fill.fore_color.rgb = COLOR_TEXT_MUTED if idx == 0 else COLOR_CYAN_MINT
+
+    chart.value_axis.tick_labels.font.size = Pt(8)
+    chart.category_axis.tick_labels.font.size = Pt(8)
 
     # 注入演说备注
     inject_speaker_notes(slide, """【Slide 7 演讲备注 | 目标时间：50s】
-量化实测成果与工业级表现：1. 1.1s 极速推荐：Agent4与Agent5算子合并跳过冗余LLM调用，配合Qdrant稠密检索，端到端延迟压至1.1s（本地计算仅0.95ms）；2. 48ms 四级容灾降级：遭遇外网断网或大模型异常时，48ms平滑降级至本地双关键码规则引擎，系统可用性达99.99%；3. 推荐采纳提升：高毛利菜品采纳率提升24.5%，决策耗时缩短65%；4. 财务零误差闭环：严格满足Gross Sales (¥4,800) = Net Revenue (¥4,623) + Abnormal Loss (¥177)，四端流水严格对齐。
+全部数字来自离线可复现实测（FoodSafetyEmpiricalBenchmarkTest，数据源为随库真实菜单）：1. 降级排序性能：154 道在架菜品候选下 buildRuleBasedFallback 实测 P99 = 0.114ms、P50 = 0.037ms（JIT 预热后 2000 次采样）；2. 食安对抗探针：154 道真实菜品 × 8 类受限项共 310 组对抗组合，结构化配料集合判定漏放 0 例；3. 高毛利择优：同销量按毛利率降序决胜，topN=3 时平均毛利由纯销量基线 0.715 提升至 0.783，毛利 ≥0.70 菜品由 2 道增至 3 道；4. 对照组：同一真实菜单上朴素关键词规则漏放 85/310（27.4%）、误杀 37/802（4.6%）；5. 财务口径：记账恒等式由单元测试 Challenger2EmpiricalVerificationTest 断言验证，随库种子数据为总流水 ¥1,017.00 = 实收 ¥889.00 + 跑单损失 ¥128.00。
 
 【现场演说逐字稿】
-系统的先进性，最终必须由真实工程指标来检验！
-经过本地真实工程测试集与高并发压测，我们取得了四项关键指标突破：
-第一，1.1秒综合极速推荐：通过 Agent 4 与 Agent 5 算子融合与 Qdrant 稠密检索，端到端延迟较传统纯大模型方案缩短 74%，本地确定性算子仅耗时 0.95毫秒；
-第二，48毫秒本地断网熔断容灾：当外部大模型限流或遭遇断网时，系统在 48 毫秒内瞬间切换至本地双关键码排序，保障门店 99.99% 的可用性，永不白屏；
-第三，+24.5% 高毛利特色菜推荐采纳率提升：有效优化餐厅收益结构，同时点餐决策时长缩短 65%；
-第四，四端绝对财务恒等闭环：系统恪守记账恒等式：总出餐销售额 ¥4,800.00 = 微信实收净营收 ¥4,623.00 + 跑单异常损失 ¥177.00，阿强负责流水 ¥2,797.00 与小李负责流水 ¥2,003.00 严格对齐，四端分毫不差，零坏账！""")
+系统的先进性，最终必须由可复现的真实工程数据来检验！这一页的每一个数字，都可以在本地离线跑出来。
+第一，本地降级排序实测：在 154 道真实在架菜品候选择优场景下，我们的双关键码确定性排序 P99 仅 0.114 毫秒、P50 仅 0.037 毫秒。也就是说，即使外部大模型全部不可用，纯本地算子也能在零点几毫秒内完成排序兜底。
+第二，食品安全对抗实测：我们把随库的 154 道真实菜品，乘以素食、清真、海鲜、花生、痛风、糖尿病、高血压、辣共 8 类受限项，构造出 310 组对抗组合。基于结构化配料原子标签集合判定的过滤管道，在这 310 组探针上实现零漏放；成单前的 D 包含于 S 成员断言，在 6 例刻意污染的大模型输出上拦截 6 例、漏放 0 例。
+第三，高毛利择优实测：在销量持平时按毛利率降序决胜，推荐前 3 道菜的平均毛利由纯销量基线的 0.715 提升到 0.783，毛利不低于 0.70 的菜品由 2 道增加到 3 道。
+第四，对照组数据：我们把同一批真实菜品交给传统朴素关键词规则过滤，它的漏放率高达 27.4%（85/310），误杀率 4.6%（37/802）——这正说明"结构化配料原子标签"不是修辞，而是把食安从概率变成了确定性。
+最后，四端财务恒等式：总出餐流水 ¥1,017.00 恒等于微信实收 ¥889.00 加跑单异常损失 ¥128.00，一号、阿强、小李三位服务员的创收 ¥332、¥385、¥300 相加同样等于 ¥1,017.00。这条恒等式由单元测试断言守住，四端分毫不差。""")
 
 
 def build_slide_8(prs):
@@ -1195,10 +1305,10 @@ def build_slide_8(prs):
             "role": "测试质保 / 质量工程师",
             "tag": "对抗评测 · 容灾保障",
             "points": [
-                "构建 500+ 极端过敏源对抗测试探针消融实验",
-                "48ms 本地断网熔断四级降级测试",
-                "100+ 项端到端 E2E 自动化测试用例全绿通过",
-                "技术白皮书规范化与专家攻防问答预案"
+                "构建 154 道真实菜品 × 8 类受限项共 310 组食安对抗探针",
+                "D⊆S 成员断言污染输出对抗：6 例污染全部拦截、漏放 0 例",
+                "降级排序性能基准（P50/P99，JIT 预热后 2000 次采样）",
+                "小程序 npm test 13 个测试文件 134 例全绿通过"
             ],
             "output": "交付 E2E 自动化测试套件 / 答辩技术白皮书",
             "color": COLOR_BORDER_TEAL
@@ -1319,9 +1429,9 @@ def build_slide_9(prs):
     p_bt.font.color.rgb = COLOR_GOLD_WARM
 
     biz_metrics = [
-        ("翻台率显著提升 18.5%", "点餐决策耗时由 8.5min 压缩至 2.9min (缩短 65%)，高峰期排队拥堵明显缓解。"),
-        ("菜品综合毛利率提升 3.2%", "Agent 4 高毛利注意力重排，高毛利特色菜推荐采纳率提升 +24.5%。"),
-        ("食安纠纷与财务坏账双归零", "100% 食品安全硬隔离，四端绝对恒等对账，彻底消除错点误食与漏单纠纷。")
+        ("食安风险确定归零", "结构化配料集合判定在 310 组对抗探针上零漏放；同一真实菜单下传统关键词规则漏放率 27.4%。"),
+        ("推荐结构向高毛利倾斜", "同销量按毛利率降序决胜：topN=3 平均毛利 0.715➔0.783，毛利≥0.70 菜品由 2 道增至 3 道（实测）。"),
+        ("财务坏账可追溯归零", "记账恒等式由单元测试断言守住：总流水 ¥1,017.00 = 实收 ¥889.00 + 跑单损失 ¥128.00。")
     ]
     for bm_t, bm_d in biz_metrics:
         p_bm = tf_biz.add_paragraph()
@@ -1407,8 +1517,8 @@ def build_slide_9(prs):
     recap_pills = [
         "🔷 4层 13-Agent 具身协同拓扑网络",
         "🔷 14天指数半衰期时序自进化学习算法",
-        "🔷 1.1s 极速推荐 / 48ms 本地断网熔断",
-        "🔷 四端绝对财务恒等零坏账平衡对账"
+        "🔷 310 例食安对抗探针零漏放（离线实测）",
+        "🔷 四端财务恒等式（单元测试断言）对账"
     ]
     for r_pill in recap_pills:
         p_rp = tf_qa.add_paragraph()
