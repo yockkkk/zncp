@@ -18,6 +18,9 @@ import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
 import com.example.foodrecommend.security.PrivacyCryptoService;
 import com.example.foodrecommend.service.TableService;
 import com.example.foodrecommend.service.WaiterNotificationService;
+import com.example.foodrecommend.entity.WaiterNotificationEvent;
+import com.example.foodrecommend.mapper.WaiterNotificationEventMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -39,6 +42,12 @@ public class TableServiceImpl implements TableService {
     private WaiterNotificationService waiterNotificationService;
     private DiningSessionMemberMapper diningSessionMemberMapper;
     private PrivacyCryptoService privacyCryptoService;
+
+    @Autowired(required = false)
+    private WaiterNotificationEventMapper waiterNotificationEventMapper;
+
+    @Autowired(required = false)
+    private ObjectMapper objectMapper;
 
     @Autowired
     public TableServiceImpl(StoreTableMapper storeTableMapper,
@@ -458,6 +467,30 @@ public class TableServiceImpl implements TableService {
                     .set("status", "ABNORMAL_CLEARED"));
             if (updated != 1) {
                 throw new BusinessException("该餐桌已被清台或已结账");
+            }
+
+            if (waiterNotificationEventMapper != null && objectMapper != null) {
+                try {
+                    List<WaiterNotificationEvent> sessionEvents = waiterNotificationEventMapper.selectList(
+                            new LambdaQueryWrapper<WaiterNotificationEvent>()
+                                    .eq(WaiterNotificationEvent::getSessionId, sessionId)
+                                    .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER"));
+                    if (sessionEvents != null) {
+                        for (WaiterNotificationEvent ev : sessionEvents) {
+                            if (ev.getPayloadJson() != null) {
+                                try {
+                                    WaiterRecommendationEventDTO p = objectMapper.readValue(
+                                            ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                                    p.setPaymentStatus("ABNORMAL_CLEARED");
+                                    ev.setPayloadJson(objectMapper.writeValueAsString(p));
+                                    waiterNotificationEventMapper.updateById(ev);
+                                } catch (Exception ignored) {}
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("异常清台同步更新订单支付状态异常: {}", e.getMessage());
+                }
             }
         }
 

@@ -11,10 +11,21 @@
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num green">
-          ¥{{ formatPrice(data.actualPaidRevenue || data.totalRevenue - data.abnormalLossAmount) }}
+          ¥{{
+            formatPrice(
+              data.actualPaidRevenue !== undefined && data.actualPaidRevenue !== null
+                ? data.actualPaidRevenue
+                : data.totalRevenue - data.abnormalLossAmount
+            )
+          }}
         </div>
         <div class="stat-label">实收营业额 (已结到账)</div>
-        <div class="stat-sub">顾客正常买单结算</div>
+        <div class="stat-sub">顾客微信支付完成买单</div>
+      </el-card>
+      <el-card shadow="never" class="stat-card">
+        <div class="stat-num blue">¥{{ formatPrice(data.unpaidActiveRevenue || 0) }}</div>
+        <div class="stat-label">在桌待付 (就餐中待结)</div>
+        <div class="stat-sub">已出餐正在就餐中</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num">{{ data.totalRecommendations || 0 }}</div>
@@ -57,9 +68,17 @@
           <div class="loss-label">实收营业额 (正常结账到账)</div>
           <div class="loss-val green">
             ¥{{
-              formatPrice(data.actualPaidRevenue || data.totalRevenue - data.abnormalLossAmount)
+              formatPrice(
+                data.actualPaidRevenue !== undefined && data.actualPaidRevenue !== null
+                  ? data.actualPaidRevenue
+                  : data.totalRevenue - data.abnormalLossAmount
+              )
             }}
           </div>
+        </div>
+        <div class="loss-item">
+          <div class="loss-label">在桌待付营业额 (就餐中)</div>
+          <div class="loss-val blue">¥{{ formatPrice(data.unpaidActiveRevenue || 0) }}</div>
         </div>
         <div class="loss-item">
           <div class="loss-label">异常清台总频次</div>

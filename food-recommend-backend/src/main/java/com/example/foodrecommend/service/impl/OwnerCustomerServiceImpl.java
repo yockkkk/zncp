@@ -359,7 +359,9 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                     overallRating = reviewDetail.getOverallRating();
                     serviceRating = reviewDetail.getServiceRating();
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable t) {
+                log.warn("[traceOrders] 获取评价详情异常, orderId={}: {}", ev.getId(), t.getMessage());
+            }
 
             String timeStr = normalizeTime(payload != null ? payload.getCreateTime() : null, ev.getCreateTime());
 
@@ -406,12 +408,16 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                         .clearTime(clearLog.getCreatedAt() != null ? clearLog.getCreatedAt().format(FMT) : "")
                         .build();
             } else if (session != null) {
-                if ("PAID".equalsIgnoreCase(session.getStatus())) {
+                if ("PAID".equalsIgnoreCase(session.getStatus()) || "COMPLETED".equalsIgnoreCase(session.getStatus())) {
                     paymentStatus = "PAID";
+                } else if ("ABNORMAL_CLEARED".equalsIgnoreCase(session.getStatus())) {
+                    paymentStatus = "ABNORMAL_CLEARED";
                 } else {
                     paymentStatus = "UNPAID";
                 }
-            } else if ("PAID".equalsIgnoreCase(currentStatus) || "COMPLETED".equalsIgnoreCase(currentStatus)) {
+            } else if (payload != null && payload.getPaymentStatus() != null && !payload.getPaymentStatus().isBlank()) {
+                paymentStatus = payload.getPaymentStatus();
+            } else if ("PAID".equalsIgnoreCase(currentStatus)) {
                 paymentStatus = "PAID";
             }
 

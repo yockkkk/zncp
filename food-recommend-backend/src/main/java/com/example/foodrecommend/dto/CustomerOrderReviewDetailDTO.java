@@ -59,6 +59,23 @@ public class CustomerOrderReviewDetailDTO implements Serializable {
         this.dishReviews = reviews;
     }
 
+    public static CustomerOrderReviewDetailDTO notReviewed(
+            Long orderId, String sessionId, Long storeId, String tableNumber, String openid) {
+        CustomerOrderReviewDetailDTO dto = new CustomerOrderReviewDetailDTO();
+        dto.setReviewed(false);
+        dto.setHasReviewed(false);
+        dto.setOrderId(orderId);
+        dto.setSessionId(sessionId);
+        dto.setStoreId(storeId);
+        dto.setTableNumber(tableNumber != null ? tableNumber : "");
+        dto.setOpenid(openid);
+        dto.setOverallRating(null);
+        dto.setServiceRating(null);
+        dto.setCreateTime(null);
+        dto.setDishReviews(java.util.Collections.emptyList());
+        return dto;
+    }
+
     @Data
     @Builder
     @NoArgsConstructor

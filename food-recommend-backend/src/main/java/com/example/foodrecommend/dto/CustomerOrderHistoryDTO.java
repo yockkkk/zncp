@@ -42,6 +42,12 @@ public class CustomerOrderHistoryDTO implements Serializable {
     /** 订单状态: PENDING, CONFIRMED, SERVED, COMPLETED, PAID */
     private String status;
 
+    /** 支付状态: UNPAID(待支付), PAID(已支付/已结账), ABNORMAL_CLEARED(异常清台挂账) */
+    private String paymentStatus;
+
+    /** 支付方式: WECHAT */
+    private String payMethod;
+
     /** 是否已对本单完成评价 */
     private Boolean hasReviewed;
 

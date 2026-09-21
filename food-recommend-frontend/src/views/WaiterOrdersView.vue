@@ -39,9 +39,35 @@
               <span class="table-badge">{{ order.tableNumber || '#' + order.tableId }} 桌</span>
               <span class="order-time">{{ formatTime(order.createTime) }}</span>
             </div>
-            <el-tag :type="getStatusType(order.status)" effect="dark" round>
-              {{ getStatusText(order.status) }}
-            </el-tag>
+            <div style="display: flex; gap: 6px; align-items: center">
+              <el-tag
+                v-if="order.paymentStatus === 'PAID'"
+                type="success"
+                effect="light"
+                round
+              >
+                🟢 已支付
+              </el-tag>
+              <el-tag
+                v-else-if="order.paymentStatus === 'ABNORMAL_CLEARED'"
+                type="danger"
+                effect="light"
+                round
+              >
+                🔴 异常挂账
+              </el-tag>
+              <el-tag
+                v-else-if="order.status === 'SERVED'"
+                type="warning"
+                effect="light"
+                round
+              >
+                🟡 待付款
+              </el-tag>
+              <el-tag :type="getStatusType(order.status)" effect="dark" round>
+                {{ getStatusText(order.status) }}
+              </el-tag>
+            </div>
           </div>
         </template>
 

@@ -144,31 +144,35 @@ Page({
 
     // 5. 状态映射与徽标属性
     const status = String(order.status || 'PENDING').toUpperCase()
+    const paymentStatus = order.paymentStatus ? String(order.paymentStatus).toUpperCase() : ''
     let statusBadgeText = '制作中'
     let statusBadgeClass = 'badge-pending'
     let isCompleted = false
     let canReview = false
     let actionButtonText = ''
 
-    if (status === 'PENDING') {
-      statusBadgeText = '待接单'
-      statusBadgeClass = 'badge-warning'
-    } else if (status === 'CONFIRMED') {
-      statusBadgeText = '制作中'
-      statusBadgeClass = 'badge-info'
-    } else if (status === 'SERVED') {
-      statusBadgeText = '菜品已上齐'
-      statusBadgeClass = 'badge-primary'
+    if (paymentStatus === 'PAID' || status === 'PAID') {
+      statusBadgeText = '已结账'
+      statusBadgeClass = 'badge-completed'
+      isCompleted = true
+      canReview = true
+    } else if (paymentStatus === 'ABNORMAL_CLEARED') {
+      statusBadgeText = '异常清台挂账'
+      statusBadgeClass = 'badge-danger'
     } else if (status === 'COMPLETED') {
       statusBadgeText = '已完成'
       statusBadgeClass = 'badge-success'
       isCompleted = true
       canReview = true
-    } else if (status === 'PAID') {
-      statusBadgeText = '已结账'
-      statusBadgeClass = 'badge-completed'
-      isCompleted = true
-      canReview = true
+    } else if (status === 'SERVED') {
+      statusBadgeText = '菜品已上齐'
+      statusBadgeClass = 'badge-primary'
+    } else if (status === 'CONFIRMED') {
+      statusBadgeText = '制作中'
+      statusBadgeClass = 'badge-info'
+    } else if (status === 'PENDING') {
+      statusBadgeText = '待接单'
+      statusBadgeClass = 'badge-warning'
     } else if (status === 'CANCELLED') {
       statusBadgeText = '已取消'
       statusBadgeClass = 'badge-danger'
@@ -218,6 +222,8 @@ Page({
       canReview,
       hasReviewed,
       actionButtonText,
+      paymentStatus,
+      payMethod: order.payMethod || 'WECHAT',
       sessionId: order.sessionId || '',
       items,
       totalDishCount

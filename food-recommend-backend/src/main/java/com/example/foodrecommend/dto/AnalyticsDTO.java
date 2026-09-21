@@ -27,6 +27,9 @@ public class AnalyticsDTO {
     /** 实收营业额（正常完成支付已到账金额） */
     private java.math.BigDecimal actualPaidRevenue;
 
+    /** 在桌待付营业额（已出餐但顾客仍在就餐尚未买单） */
+    private java.math.BigDecimal unpaidActiveRevenue;
+
     /** 异常清台跑单总次数 */
     private Long abnormalClearCount;
 

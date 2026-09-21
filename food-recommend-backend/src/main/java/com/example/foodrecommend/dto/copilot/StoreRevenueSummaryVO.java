@@ -23,6 +23,7 @@ public class StoreRevenueSummaryVO implements Serializable {
     private String timeRangeText;
     private BigDecimal grossSales;          // ¥4,800.00
     private BigDecimal actualPaidRevenue;    // ¥4,623.00
+    private BigDecimal unpaidActiveRevenue;  // 在桌就餐待结
     private BigDecimal abnormalLoss;         // ¥177.00
     private Long abnormalLossCount;          // 2
     private Double lossRate;                 // 3.69%

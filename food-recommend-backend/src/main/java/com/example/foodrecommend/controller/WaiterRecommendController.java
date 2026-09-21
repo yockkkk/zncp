@@ -295,6 +295,8 @@ public class WaiterRecommendController {
     public Result<Map<String, Object>> getMyRevenue(@AuthenticationPrincipal UserPrincipal principal) {
         List<com.example.foodrecommend.dto.WaiterOrderDTO> orders = waiterNotificationService.listOrders(1L, null, principal.getUserId(), 500);
         java.math.BigDecimal totalRevenue = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal actualPaidRevenue = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal unpaidRevenue = java.math.BigDecimal.ZERO;
         int totalDishes = 0;
         int servedOrders = 0;
 
@@ -302,8 +304,12 @@ public class WaiterRecommendController {
             boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
             if (isServed) {
                 servedOrders++;
-                if (o.getTotalAmount() != null) {
-                    totalRevenue = totalRevenue.add(o.getTotalAmount());
+                java.math.BigDecimal amt = o.getTotalAmount() != null ? o.getTotalAmount() : java.math.BigDecimal.ZERO;
+                totalRevenue = totalRevenue.add(amt);
+                if ("PAID".equalsIgnoreCase(o.getPaymentStatus())) {
+                    actualPaidRevenue = actualPaidRevenue.add(amt);
+                } else if (!"ABNORMAL_CLEARED".equalsIgnoreCase(o.getPaymentStatus())) {
+                    unpaidRevenue = unpaidRevenue.add(amt);
                 }
                 if (o.getTotalQuantity() != null) {
                     totalDishes += o.getTotalQuantity();
@@ -316,6 +322,8 @@ public class WaiterRecommendController {
         Map<String, Object> res = new java.util.HashMap<>();
         res.put("waiterId", principal.getUserId());
         res.put("revenue", totalRevenue);
+        res.put("actualPaidRevenue", actualPaidRevenue);
+        res.put("unpaidRevenue", unpaidRevenue);
         res.put("servedOrders", servedOrders);
         res.put("servedDishes", totalDishes);
         return Result.success(res);

@@ -399,25 +399,17 @@
         <text class="summary-amount">¥{{grandTotalAmount}}</text>
       </view>
 
-      <!-- 模拟支付方式选择 -->
+      <!-- 微信支付通道（唯一在线付款通道） -->
       <view class="pay-method-section">
-        <text class="pay-section-title">选择支付方式（演示模式）</text>
+        <text class="pay-section-title">支付通道（点击确认买单即可模拟付款到账）</text>
         <view class="pay-options">
-          <view class="pay-option-item {{checkoutPayMethod === 'wx' ? 'selected' : ''}}" bindtap="selectPayMethod" data-method="wx">
+          <view class="pay-option-item selected" bindtap="selectPayMethod" data-method="wx">
             <text class="pay-icon">🟢</text>
             <view class="pay-meta">
               <text class="pay-name">微信支付</text>
-              <text class="pay-desc">极速模拟扣款</text>
+              <text class="pay-desc">极速模拟扣款 · 到账并流转为已结</text>
             </view>
-            <text class="pay-check" wx:if="{{checkoutPayMethod === 'wx'}}">✓</text>
-          </view>
-          <view class="pay-option-item {{checkoutPayMethod === 'cash' ? 'selected' : ''}}" bindtap="selectPayMethod" data-method="cash">
-            <text class="pay-icon">💵</text>
-            <view class="pay-meta">
-              <text class="pay-name">前台现金 / 扫码</text>
-              <text class="pay-desc">服务员前台结账</text>
-            </view>
-            <text class="pay-check" wx:if="{{checkoutPayMethod === 'cash'}}">✓</text>
+            <text class="pay-check">✓</text>
           </view>
         </view>
       </view>

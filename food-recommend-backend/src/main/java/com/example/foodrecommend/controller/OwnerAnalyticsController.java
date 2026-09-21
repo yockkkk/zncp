@@ -4,12 +4,14 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.foodrecommend.common.BusinessException;
 import com.example.foodrecommend.common.Result;
 import com.example.foodrecommend.dto.AnalyticsDTO;
+import com.example.foodrecommend.entity.DiningSession;
 import com.example.foodrecommend.entity.DiningSessionMember;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.entity.RecommendationFeedback;
 import com.example.foodrecommend.entity.RecommendationRecord;
 import com.example.foodrecommend.entity.User;
 import com.example.foodrecommend.entity.StoreTable;
+import com.example.foodrecommend.mapper.DiningSessionMapper;
 import com.example.foodrecommend.mapper.DiningSessionMemberMapper;
 import com.example.foodrecommend.mapper.DishMapper;
 import com.example.foodrecommend.mapper.RecommendationFeedbackMapper;
@@ -51,6 +53,9 @@ public class OwnerAnalyticsController {
     private final DiningSessionMemberMapper diningSessionMemberMapper;
     private final PrivacyCryptoService privacyCryptoService;
     private final com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DiningSessionMapper diningSessionMapper;
 
     @org.springframework.beans.factory.annotation.Autowired
     public OwnerAnalyticsController(
@@ -94,7 +99,7 @@ public class OwnerAnalyticsController {
      */
     @Operation(summary = "数据概览", description = "获取推荐总数、采纳率、营业额、热门菜品、服务员表现与异常清台损失监控")
     @Transactional(readOnly = true)
-    @GetMapping({"/analytics/overview", "/dashboard/overview"})
+    @GetMapping({"/analytics/overview", "/dashboard/overview", "/analytics/revenue-summary"})
     public Result<AnalyticsDTO> getOverview() {
         List<RecommendationRecord> allRecords = recordMapper.selectList(
                 new LambdaQueryWrapper<RecommendationRecord>()
@@ -120,15 +125,45 @@ public class OwnerAnalyticsController {
                 .filter(d -> d.getId() != null)
                 .collect(Collectors.toMap(Dish::getId, Dish::getPrice, (a, b) -> a));
 
+        // 异常清台与跑单损失监控统计
+        com.example.foodrecommend.dto.AbnormalTableClearSummaryDTO clearSummary = null;
+        if (tableService != null) {
+            try {
+                clearSummary = tableService.getAbnormalClearSummary(null, null, null);
+            } catch (Exception ignored) {}
+        }
+        long abnormalCount = clearSummary != null && clearSummary.getTotalCount() != null
+                ? clearSummary.getTotalCount() : 0L;
+        java.math.BigDecimal abnormalLoss = clearSummary != null && clearSummary.getTotalUnpaidAmount() != null
+                ? clearSummary.getTotalUnpaidAmount() : java.math.BigDecimal.ZERO;
+        Map<String, Long> reasonStats = clearSummary != null && clearSummary.getReasonDistribution() != null
+                ? clearSummary.getReasonDistribution() : Collections.emptyMap();
+
         // 计算流水与营业额统计：权威对齐服务员端点单中心与全部订单事实源（只统计 SERVED/COMPLETED 出餐流水）
         List<com.example.foodrecommend.dto.WaiterOrderDTO> allOrders = waiterNotificationService != null
                 ? waiterNotificationService.listOrders(1L, null, 2000)
                 : Collections.emptyList();
 
         java.math.BigDecimal totalRevenue = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal actualPaid = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal unpaidActive = java.math.BigDecimal.ZERO;
         Map<Long, java.math.BigDecimal> waiterRevenueMap = new HashMap<>();
 
         if (allOrders != null && !allOrders.isEmpty()) {
+            Map<String, DiningSession> sessionMap = new HashMap<>();
+            if (diningSessionMapper != null) {
+                try {
+                    List<DiningSession> sessions = diningSessionMapper.selectList(null);
+                    if (sessions != null) {
+                        for (DiningSession s : sessions) {
+                            if (s.getId() != null) {
+                                sessionMap.put(s.getId(), s);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+
             for (com.example.foodrecommend.dto.WaiterOrderDTO o : allOrders) {
                 boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
                 if (isServed) {
@@ -137,6 +172,20 @@ public class OwnerAnalyticsController {
                     if (o.getWaiterId() != null) {
                         waiterRevenueMap.put(o.getWaiterId(),
                                 waiterRevenueMap.getOrDefault(o.getWaiterId(), java.math.BigDecimal.ZERO).add(amt));
+                    }
+
+                    // 支付对账：只有完成付款（PAID）才计入实收营业额，就餐中未买单算作在桌待付
+                    String payStatus = o.getPaymentStatus();
+                    DiningSession sess = o.getSessionId() != null ? sessionMap.get(o.getSessionId()) : null;
+                    boolean isPaid = "PAID".equalsIgnoreCase(payStatus)
+                            || (sess != null && ("PAID".equalsIgnoreCase(sess.getStatus()) || "COMPLETED".equalsIgnoreCase(sess.getStatus())));
+                    boolean isAbnormal = "ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
+                            || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus()));
+
+                    if (isPaid && !isAbnormal) {
+                        actualPaid = actualPaid.add(amt);
+                    } else if (!isAbnormal) {
+                        unpaidActive = unpaidActive.add(amt);
                     }
                 }
             }
@@ -159,6 +208,8 @@ public class OwnerAnalyticsController {
                     }
                 }
             }
+            actualPaid = totalRevenue.subtract(abnormalLoss).max(java.math.BigDecimal.ZERO);
+            unpaidActive = java.math.BigDecimal.ZERO;
         }
 
         AnalyticsDTO dto = new AnalyticsDTO();
@@ -167,30 +218,15 @@ public class OwnerAnalyticsController {
         dto.setTotalDishes(totalDishes);
         dto.setActiveWaiters(activeWaiters);
 
-        // 异常清台与跑单损失监控统计
-        com.example.foodrecommend.dto.AbnormalTableClearSummaryDTO clearSummary = null;
-        if (tableService != null) {
-            try {
-                clearSummary = tableService.getAbnormalClearSummary(null, null, null);
-            } catch (Exception ignored) {}
-        }
-        long abnormalCount = clearSummary != null && clearSummary.getTotalCount() != null
-                ? clearSummary.getTotalCount() : 0L;
-        java.math.BigDecimal abnormalLoss = clearSummary != null && clearSummary.getTotalUnpaidAmount() != null
-                ? clearSummary.getTotalUnpaidAmount() : java.math.BigDecimal.ZERO;
-        Map<String, Long> reasonStats = clearSummary != null && clearSummary.getReasonDistribution() != null
-                ? clearSummary.getReasonDistribution() : Collections.emptyMap();
-
         dto.setAbnormalClearCount(abnormalCount);
         dto.setAbnormalLossAmount(abnormalLoss);
         dto.setAbnormalReasonStats(reasonStats);
 
-        // 总销售额 = 所有服务员只要完成了上菜就算（包含正常完成支付的流水 + 跑单各种异常已上菜流水）
+        // 总销售额 = 所有服务员只要完成了上菜就算（包含正常完成支付的流水 + 在桌待结 + 跑单各种异常已上菜流水）
         java.math.BigDecimal totalGrossSales = totalRevenue;
-        // 实收营业额 = 总销售额 - 异常未支付损失 (跑单/换桌未结等损耗)
-        java.math.BigDecimal actualPaid = totalGrossSales.subtract(abnormalLoss).max(java.math.BigDecimal.ZERO);
         dto.setTotalRevenue(totalGrossSales);
         dto.setActualPaidRevenue(actualPaid);
+        dto.setUnpaidActiveRevenue(unpaidActive);
 
         double lossRate = 0.0;
         if (totalGrossSales.compareTo(java.math.BigDecimal.ZERO) > 0 && abnormalLoss.compareTo(java.math.BigDecimal.ZERO) > 0) {

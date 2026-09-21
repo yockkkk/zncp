@@ -62,7 +62,7 @@ curl -X POST http://localhost:8080/api/auth/login \
 | POST | `/api/customer/session/tags/reset` | 公开 | 重置当前会话偏好标签，支持重新输入 |
 | POST | `/api/customer/session/recommend/trigger` | 公开 | 触发 5-Agent 推荐管线，生成个性化推荐菜单与话术 |
 | POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（**未绑定桌台或人数未确定时拒绝下单**，扣减库存，推送至服务员端） |
-| POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`，清理活跃就餐单进入历史订单） |
+| POST | `/api/customer/session/checkout` | 公开 | **顾客微信支付结账**（仅限微信在线付款完成实收，废除线下现金与前台码；菜品全 SERVED 后方可买单，订单支付状态更新为 `PAID`，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`，清理活跃就餐单进入历史订单） |
 | GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |
 | GET | `/api/customer/session/dishes` | 公开 | 获取全店菜品分类列表（按分类分组，供自选加菜） |
 | GET | `/api/customer/tables` | 公开 | **顾客端实时餐桌占用查询**（返回大厅与VIP各桌台实时状态 0:空闲/1:就餐中/2:待清台，支持标识当前顾客本人就餐桌台免拦截恢复） |
@@ -154,8 +154,8 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| GET | `/api/owner/analytics/revenue-summary` | OWNER | 获取全店营收对账看板（已出餐流水 ¥1,017.00、实收净营收 ¥889.00、异常损失 ¥128.00） |
-| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献（一号 ¥332.00 / 阿强 ¥385.00 / 小李 ¥300.00）及责任统计 |
+| GET | `/api/owner/analytics/revenue-summary`（或 `/analytics/overview`） | OWNER | 获取全店营收对账看板。严格遵循四元财务守恒：`总出餐流水 (totalRevenue)` = `实收营业额 (actualPaidRevenue)` + `在桌待付 (unpaidActiveRevenue)` + `异常清台损失 (abnormalLossAmount)`。出餐计入总流水与待付，顾客微信支付买单后转入实收。 |
+| GET | `/api/owner/analytics/waiter-performance` | OWNER | 获取服务员出餐量、采纳率、创收贡献及责任统计 |
 | GET | `/api/owner/analytics/top-dishes` | OWNER | 获取出餐量 TOP 10 菜品明细与销售额占比 |
 
 ---

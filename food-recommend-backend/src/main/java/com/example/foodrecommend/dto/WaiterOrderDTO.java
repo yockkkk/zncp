@@ -34,6 +34,12 @@ public class WaiterOrderDTO {
     private BigDecimal totalAmount;
     /** 订单状态：PENDING(待备菜), CONFIRMED(制作中/已接单), SERVED(已上菜), CANCELLED(已取消) */
     private String status;
+    /** 支付状态：UNPAID(待支付), PAID(已结账/已支付), ABNORMAL_CLEARED(异常清台挂账) */
+    private String paymentStatus;
+    /** 支付方式：WECHAT */
+    private String payMethod;
+    /** 支付时间 */
+    private String paidTime;
     /** 接单服务员ID */
     private Long waiterId;
     /** 事件类型 */

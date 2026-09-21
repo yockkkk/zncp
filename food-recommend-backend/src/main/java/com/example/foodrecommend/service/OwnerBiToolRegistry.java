@@ -115,10 +115,35 @@ public class OwnerBiToolRegistry {
                 : Collections.emptyList();
 
         BigDecimal grossSales = BigDecimal.ZERO;
+        BigDecimal actualPaid = BigDecimal.ZERO;
+        BigDecimal unpaidActive = BigDecimal.ZERO;
         Map<Long, BigDecimal> waiterRevenueMap = new HashMap<>();
         Map<Long, Long> waiterOrderCountMap = new HashMap<>();
 
+        // 2. 异常跑单与换桌未结损失
+        AbnormalTableClearSummaryDTO clearSummary = null;
+        try {
+            clearSummary = tableService.getAbnormalClearSummary(effectiveStoreId, startDate, endDate);
+        } catch (Exception ignored) {}
+
+        BigDecimal abnormalLoss = (clearSummary != null && clearSummary.getTotalUnpaidAmount() != null)
+                ? clearSummary.getTotalUnpaidAmount() : BigDecimal.ZERO;
+        long abnormalCount = (clearSummary != null && clearSummary.getTotalCount() != null)
+                ? clearSummary.getTotalCount() : 0L;
+
         if (allOrders != null && !allOrders.isEmpty()) {
+            Map<String, DiningSession> sessionMap = new HashMap<>();
+            if (diningSessionMapper != null) {
+                try {
+                    List<DiningSession> sessions = diningSessionMapper.selectList(null);
+                    if (sessions != null) {
+                        for (DiningSession s : sessions) {
+                            if (s.getId() != null) sessionMap.put(s.getId(), s);
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+
             for (com.example.foodrecommend.dto.WaiterOrderDTO o : allOrders) {
                 boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
                 if (isServed) {
@@ -129,6 +154,19 @@ public class OwnerBiToolRegistry {
                                 waiterRevenueMap.getOrDefault(o.getWaiterId(), BigDecimal.ZERO).add(amt));
                         waiterOrderCountMap.put(o.getWaiterId(),
                                 waiterOrderCountMap.getOrDefault(o.getWaiterId(), 0L) + 1L);
+                    }
+
+                    String payStatus = o.getPaymentStatus();
+                    DiningSession sess = o.getSessionId() != null ? sessionMap.get(o.getSessionId()) : null;
+                    boolean isPaid = "PAID".equalsIgnoreCase(payStatus)
+                            || (sess != null && ("PAID".equalsIgnoreCase(sess.getStatus()) || "COMPLETED".equalsIgnoreCase(sess.getStatus())));
+                    boolean isAbnormal = "ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
+                            || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus()));
+
+                    if (isPaid && !isAbnormal) {
+                        actualPaid = actualPaid.add(amt);
+                    } else if (!isAbnormal) {
+                        unpaidActive = unpaidActive.add(amt);
                     }
                 }
             }
@@ -157,21 +195,10 @@ public class OwnerBiToolRegistry {
                     }
                 }
             }
+            actualPaid = grossSales.subtract(abnormalLoss).max(BigDecimal.ZERO);
+            unpaidActive = BigDecimal.ZERO;
         }
 
-        // 2. 异常跑单与换桌未结损失
-        AbnormalTableClearSummaryDTO clearSummary = null;
-        try {
-            clearSummary = tableService.getAbnormalClearSummary(effectiveStoreId, startDate, endDate);
-        } catch (Exception ignored) {}
-
-        BigDecimal abnormalLoss = (clearSummary != null && clearSummary.getTotalUnpaidAmount() != null)
-                ? clearSummary.getTotalUnpaidAmount() : BigDecimal.ZERO;
-        long abnormalCount = (clearSummary != null && clearSummary.getTotalCount() != null)
-                ? clearSummary.getTotalCount() : 0L;
-
-        // 3. 实收净营业额 = 总销售额 - 异常损失
-        BigDecimal actualPaid = grossSales.subtract(abnormalLoss).max(BigDecimal.ZERO);
         double lossRate = grossSales.compareTo(BigDecimal.ZERO) > 0
                 ? Math.round(abnormalLoss.doubleValue() * 10000.0 / grossSales.doubleValue()) / 100.0 : 0.0;
 
@@ -199,6 +226,7 @@ public class OwnerBiToolRegistry {
                 .timeRangeText((startDate != null ? startDate : "全量累计") + " ~ " + (endDate != null ? endDate : "最新"))
                 .grossSales(grossSales)
                 .actualPaidRevenue(actualPaid)
+                .unpaidActiveRevenue(unpaidActive)
                 .abnormalLoss(abnormalLoss)
                 .abnormalLossCount(abnormalCount)
                 .lossRate(lossRate)

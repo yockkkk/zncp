@@ -29,6 +29,12 @@ public class WaiterRecommendationEventDTO {
     private Long orderId;
     /** 订单状态：PENDING, CONFIRMED, SERVED, CANCELLED */
     private String status;
+    /** 支付状态：UNPAID(待支付), PAID(已结账/已支付), ABNORMAL_CLEARED(异常清台挂账) */
+    private String paymentStatus;
+    /** 支付方式：WECHAT */
+    private String payMethod;
+    /** 支付时间 */
+    private String paidTime;
     /** 接单服务员ID */
     private Long waiterId;
     private Integer totalQuantity;
