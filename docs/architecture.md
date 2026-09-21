@@ -152,6 +152,25 @@ stateDiagram-v2
   COMPLETED --> [*]
 ```
 
+### 3.3 顾客就餐会话持久化与跨桌防呆机制 (防僵尸单)
+```mermaid
+flowchart TD
+  CustomerReentry["顾客冷启动 / 误退重进小程序"] --> CheckActive["拉取活跃就餐会话<br/>GET /api/customer/session/active"]
+  CheckActive --> HasActive{"是否存在未结账活动会话?"}
+  HasActive -- 是 --> AutoRestore["自动恢复餐桌上下文<br/>• 恢复桌号与就餐人数<br/>• 恢复未结账单与出餐制作状态<br/>• 直达『我的点单』，支持加菜/结账"]
+  HasActive -- 否 --> ShowTablePicker["正常呈现桌台选择列表"]
+
+  AutoRestore --> UserClickOther{"顾客尝试在其他桌位开台?"}
+  UserClickOther -- 点击其他桌台 --> ModalBlock["🚫 模态弹窗强拦截<br/>'您在原桌位有进行中订单'<br/>提供【返回原桌】快捷跳转"]
+  UserClickOther -- 点击本人所在桌台 --> ExemptPass["🔵 本桌豁免通行<br/>识别 isMyActive，无阻畅行"]
+
+  AutoRestore --> CheckoutPay["顾客在线结账买单<br/>POST /api/customer/session/checkout"]
+  CheckoutPay --> ClearActive["清理活跃就餐单进入历史订单<br/>桌台置为 2(DIRTY) 待清台<br/>彻底杜绝死锁僵尸单"]
+```
+
+> **营业额全端唯一事实源**：全端出餐营业额与单数统计（服务员个人中心、服务员出餐记录、管理端数据看板出餐总额、服务员表现及 BI 营收工具）均统一收敛对齐至 `waiter_notification_event` 中的实际出餐完成事件（`SERVED`/`COMPLETED`），彻底消除推荐反馈日志与真实订单流水双轨割裂导致的各端数据对不齐问题。
+
+
 ---
 
 ## 4. 实体关系模型 (ER Diagram)

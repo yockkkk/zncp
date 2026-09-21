@@ -58,6 +58,8 @@ class OwnerAnalyticsControllerTest {
     @MockBean private DiningSessionMemberMapper diningSessionMemberMapper;
     @MockBean private CustomerGlobalProfileMapper customerGlobalProfileMapper;
     @MockBean private WaiterNotificationEventMapper waiterNotificationEventMapper;
+    @MockBean private com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
+    @MockBean private DataAnalyticsMapper dataAnalyticsMapper;
     @MockBean private com.example.foodrecommend.mapper.AbnormalTableClearLogMapper abnormalTableClearLogMapper;
     @MockBean private com.example.foodrecommend.mapper.DishAnomalyLogMapper dishAnomalyLogMapper;
     @MockBean private com.example.foodrecommend.mapper.DishReviewMapper dishReviewMapper;

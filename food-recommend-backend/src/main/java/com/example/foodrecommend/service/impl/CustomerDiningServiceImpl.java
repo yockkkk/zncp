@@ -3,6 +3,7 @@ package com.example.foodrecommend.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.CustomerActiveSessionDTO;
 import com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse;
 import com.example.foodrecommend.dto.CustomerOrderHistoryDTO;
 import com.example.foodrecommend.dto.CustomerOrderItemDTO;
@@ -166,6 +167,36 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
     public CustomerSessionBindResponse bindTable(CustomerSessionBindRequest request) {
         if (!Boolean.TRUE.equals(request.getPrivacyAccepted())) {
             throw new BusinessException("请先同意隐私授权后再开始点餐");
+        }
+
+        // 跨桌防呆校验：若顾客在其他桌有未结账且正在进行中的订单，阻断开新桌
+        if (!isBlank(request.getOpenid())) {
+            CustomerActiveSessionDTO activeSession = getActiveSession(request.getOpenid(), request.getStoreId());
+            if (activeSession != null && Boolean.TRUE.equals(activeSession.getHasActiveSession())) {
+                if (activeSession.getTableId() != null && !activeSession.getTableId().equals(request.getTableId())) {
+                    if (Boolean.TRUE.equals(activeSession.getHasActiveOrders())) {
+                        String otherTable = !isBlank(activeSession.getTableNumber()) ? activeSession.getTableNumber() : "其他";
+                        throw new BusinessException("您在 " + otherTable + " 桌尚有正在进行中的点单，请先完成结账或联系服务员处理");
+                    } else {
+                        // 若在原桌尚无任何点单，自动释放原空闲会话与餐桌
+                        try {
+                            DiningSession oldSession = diningSessionMapper.selectById(activeSession.getSessionId());
+                            if (oldSession != null && ACTIVE.equalsIgnoreCase(oldSession.getStatus())) {
+                                oldSession.setStatus("CANCELLED");
+                                diningSessionMapper.updateById(oldSession);
+                                StoreTable oldTable = storeTableMapper.selectById(oldSession.getTableId());
+                                if (oldTable != null && oldSession.getId().equals(oldTable.getCurrentSessionId())) {
+                                    oldTable.setCurrentSessionId(null);
+                                    oldTable.setStatus(0);
+                                    storeTableMapper.updateById(oldTable);
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("清理旧无点单空会话异常: {}", e.getMessage());
+                        }
+                    }
+                }
+            }
         }
 
         StoreTable table = storeTableMapper.selectById(request.getTableId());
@@ -1302,6 +1333,138 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
             result.add(dto);
         }
         return result;
+    }
+
+    @Override
+    public CustomerActiveSessionDTO getActiveSession(String openid, Long storeId) {
+        CustomerActiveSessionDTO dto = new CustomerActiveSessionDTO();
+        dto.setHasActiveSession(false);
+        if (isBlank(openid)) {
+            return dto;
+        }
+
+        String cleanOpenid = openid.trim();
+        Long targetStoreId = storeId != null ? storeId : 1L;
+
+        // 1. 收集该顾客参与过的会话 ID（按最新加入排序）
+        List<String> sessionIds = new ArrayList<>();
+        try {
+            List<DiningSessionMember> members = diningSessionMemberMapper.selectList(
+                    new LambdaQueryWrapper<DiningSessionMember>()
+                            .eq(DiningSessionMember::getOpenid, cleanOpenid)
+                            .orderByDesc(DiningSessionMember::getId));
+            if (members != null) {
+                for (DiningSessionMember m : members) {
+                    if (!isBlank(m.getSessionId()) && !sessionIds.contains(m.getSessionId().trim())) {
+                        sessionIds.add(m.getSessionId().trim());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("查询顾客会话成员失败: {}", e.getMessage());
+        }
+
+        // 也从最近订单事件中查探该 openid 归属的 session（双重兜底）
+        WaiterNotificationEventMapper eventMapper = getEventMapper();
+        if (eventMapper != null) {
+            try {
+                List<WaiterNotificationEvent> recentEvents = eventMapper.selectList(
+                        new LambdaQueryWrapper<WaiterNotificationEvent>()
+                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER")
+                                .eq(targetStoreId != null, WaiterNotificationEvent::getStoreId, targetStoreId)
+                                .orderByDesc(WaiterNotificationEvent::getId)
+                                .last("LIMIT 50"));
+                if (recentEvents != null) {
+                    for (WaiterNotificationEvent ev : recentEvents) {
+                        if (!isBlank(ev.getSessionId()) && !sessionIds.contains(ev.getSessionId().trim())) {
+                            if (ev.getPayloadJson() != null && ev.getPayloadJson().contains(cleanOpenid)) {
+                                sessionIds.add(ev.getSessionId().trim());
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        if (sessionIds.isEmpty()) {
+            return dto;
+        }
+
+        for (String sid : sessionIds) {
+            DiningSession session = diningSessionMapper.selectById(sid);
+            if (session == null || !ACTIVE.equalsIgnoreCase(session.getStatus())) {
+                continue;
+            }
+            if (targetStoreId != null && session.getStoreId() != null && !targetStoreId.equals(session.getStoreId())) {
+                continue;
+            }
+
+            StoreTable table = storeTableMapper.selectById(session.getTableId());
+            if (table == null) {
+                continue;
+            }
+            // 若桌台已被清台并置为空闲，且不再指向该 session，说明该会话已过期
+            if (table.getStatus() != null && table.getStatus() == 0 && !sid.equals(table.getCurrentSessionId())) {
+                continue;
+            }
+
+            // 查询该 session 的有效点单
+            List<WaiterOrderDTO> orders = waiterNotificationService != null
+                    ? waiterNotificationService.listOrdersBySessionId(session.getId())
+                    : Collections.emptyList();
+            List<WaiterOrderDTO> activeOrders = (orders != null)
+                    ? orders.stream()
+                            .filter(o -> o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus()))
+                            .collect(Collectors.toList())
+                    : Collections.emptyList();
+
+            BigDecimal grandTotal = BigDecimal.ZERO;
+            for (WaiterOrderDTO o : activeOrders) {
+                if (o.getTotalAmount() != null) {
+                    grandTotal = grandTotal.add(o.getTotalAmount());
+                }
+            }
+
+            String stage = "ORDERING";
+            String stageDesc = "选菜中";
+            if (activeOrders.isEmpty()) {
+                stage = "ORDERING";
+                stageDesc = "选菜中";
+            } else {
+                boolean allServed = activeOrders.stream()
+                        .allMatch(o -> "SERVED".equalsIgnoreCase(o.getStatus()));
+                boolean allPending = activeOrders.stream()
+                        .allMatch(o -> o.getStatus() == null || "PENDING".equalsIgnoreCase(o.getStatus()));
+
+                if (allServed) {
+                    stage = "SERVED";
+                    stageDesc = "菜品已上齐，请慢用";
+                } else if (allPending) {
+                    stage = "PENDING";
+                    stageDesc = "已下单·待接单";
+                } else {
+                    stage = "COOKING";
+                    stageDesc = "就餐中·制作/加菜中";
+                }
+            }
+
+            dto.setHasActiveSession(true);
+            dto.setSessionId(session.getId());
+            dto.setStoreId(session.getStoreId());
+            dto.setTableId(session.getTableId());
+            dto.setTableNumber(table.getTableNumber() != null ? table.getTableNumber() : "");
+            dto.setPartySize(session.getPartySize() != null ? session.getPartySize() : 1);
+            dto.setMemberCount(countMembers(session.getId()).intValue());
+            dto.setSessionStatus(session.getStatus());
+            dto.setHasActiveOrders(!activeOrders.isEmpty());
+            dto.setOrderCount(activeOrders.size());
+            dto.setCurrentDiningStage(stage);
+            dto.setCurrentDiningStageDesc(stageDesc);
+            dto.setGrandTotalAmount(grandTotal);
+            return dto;
+        }
+
+        return dto;
     }
 }
 

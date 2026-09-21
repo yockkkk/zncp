@@ -96,25 +96,12 @@ Page({
     }
     const role = (user.role || (user.roles && user.roles[0]) || '').toUpperCase()
     if (role && role !== 'WAITER' && role !== 'ADMIN' && role !== 'STORE_MANAGER' && role !== 'OWNER') {
-      wx.showModal({
-        title: '身份提示',
-        content: '当前页面为服务员工作台，您当前身份为顾客。',
-        confirmText: '返回餐桌',
-        cancelText: '店员登录',
-        success: (mRes) => {
-          if (mRes.confirm) {
-            const activeSession = wx.getStorageSync('active_dining_session')
-            if (activeSession && activeSession.storeId && activeSession.tableId) {
-              wx.reLaunch({
-                url: `/pages/dining/dining?storeId=${activeSession.storeId}&tableId=${activeSession.tableId}`
-              })
-            } else {
-              wx.reLaunch({ url: '/pages/profile/profile' })
-            }
-          } else {
-            wx.navigateTo({ url: '/pages/login/login?mode=waiter' })
-          }
-        }
+      const activeSession = wx.getStorageSync('active_dining_session')
+      const targetUrl = (activeSession && activeSession.storeId && activeSession.tableId)
+        ? `/pages/dining/dining?storeId=${activeSession.storeId}&tableId=${activeSession.tableId}`
+        : '/pages/dining/dining'
+      wx.reLaunch({
+        url: targetUrl
       })
       return
     }

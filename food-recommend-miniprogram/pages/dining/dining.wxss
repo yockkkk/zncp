@@ -3425,3 +3425,11 @@
   color: #15803d;
   border-color: #bbf7d0;
 }
+
+.table-status-pill.pill-my-active {
+  background: rgba(14, 165, 233, 0.2);
+  border: 1rpx solid #38bdf8;
+  color: #38bdf8;
+  font-weight: 700;
+}
+

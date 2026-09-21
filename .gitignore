@@ -67,3 +67,5 @@ __pycache__/
 *.pyd
 .pytest_cache/
 .codebuddy/memory/
+scripts/.img_cache_300dpi/
+

@@ -26,7 +26,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class OwnerBiToolRegistry {
 
     private final RecommendationRecordMapper recordMapper;
@@ -41,6 +40,68 @@ public class OwnerBiToolRegistry {
     private final PrivacyCryptoService privacyCryptoService;
     private final DiningSessionMapper diningSessionMapper;
     private final DataAnalyticsMapper dataAnalyticsMapper;
+    private final com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OwnerBiToolRegistry(
+            RecommendationRecordMapper recordMapper,
+            RecommendationFeedbackMapper feedbackMapper,
+            StoreTableMapper storeTableMapper,
+            DishMapper dishMapper,
+            UserMapper userMapper,
+            DishReviewMapper dishReviewMapper,
+            DishAnomalyLogMapper dishAnomalyLogMapper,
+            TableService tableService,
+            DishEvolutionEngine dishEvolutionEngine,
+            PrivacyCryptoService privacyCryptoService,
+            DiningSessionMapper diningSessionMapper,
+            @org.springframework.lang.Nullable DataAnalyticsMapper dataAnalyticsMapper,
+            @org.springframework.lang.Nullable com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService) {
+        this.recordMapper = recordMapper;
+        this.feedbackMapper = feedbackMapper;
+        this.storeTableMapper = storeTableMapper;
+        this.dishMapper = dishMapper;
+        this.userMapper = userMapper;
+        this.dishReviewMapper = dishReviewMapper;
+        this.dishAnomalyLogMapper = dishAnomalyLogMapper;
+        this.tableService = tableService;
+        this.dishEvolutionEngine = dishEvolutionEngine;
+        this.privacyCryptoService = privacyCryptoService;
+        this.diningSessionMapper = diningSessionMapper;
+        this.dataAnalyticsMapper = dataAnalyticsMapper;
+        this.waiterNotificationService = waiterNotificationService;
+    }
+
+    public OwnerBiToolRegistry(
+            RecommendationRecordMapper recordMapper,
+            RecommendationFeedbackMapper feedbackMapper,
+            StoreTableMapper storeTableMapper,
+            DishMapper dishMapper,
+            UserMapper userMapper,
+            DishReviewMapper dishReviewMapper,
+            DishAnomalyLogMapper dishAnomalyLogMapper,
+            TableService tableService,
+            DishEvolutionEngine dishEvolutionEngine,
+            PrivacyCryptoService privacyCryptoService,
+            DiningSessionMapper diningSessionMapper,
+            DataAnalyticsMapper dataAnalyticsMapper) {
+        this(recordMapper, feedbackMapper, storeTableMapper, dishMapper, userMapper, dishReviewMapper, dishAnomalyLogMapper, tableService, dishEvolutionEngine, privacyCryptoService, diningSessionMapper, dataAnalyticsMapper, null);
+    }
+
+    public OwnerBiToolRegistry(
+            RecommendationRecordMapper recordMapper,
+            RecommendationFeedbackMapper feedbackMapper,
+            StoreTableMapper storeTableMapper,
+            DishMapper dishMapper,
+            UserMapper userMapper,
+            DishReviewMapper dishReviewMapper,
+            DishAnomalyLogMapper dishAnomalyLogMapper,
+            TableService tableService,
+            DishEvolutionEngine dishEvolutionEngine,
+            PrivacyCryptoService privacyCryptoService,
+            DiningSessionMapper diningSessionMapper) {
+        this(recordMapper, feedbackMapper, storeTableMapper, dishMapper, userMapper, dishReviewMapper, dishAnomalyLogMapper, tableService, dishEvolutionEngine, privacyCryptoService, diningSessionMapper, null, null);
+    }
 
     // =========================================================================
     // Tool 1: query_store_revenue_summary
@@ -48,32 +109,52 @@ public class OwnerBiToolRegistry {
     public StoreRevenueSummaryVO queryStoreRevenueSummary(Long storeId, String startDate, String endDate) {
         long effectiveStoreId = (storeId != null && storeId > 0) ? storeId : 1L;
 
-        // 1. 获取所有已出餐/已采纳订单流水（只统计 SERVED 和 COMPLETED，与管理端对齐）
-        List<RecommendationFeedback> feedbacks = feedbackMapper.selectList(
-                new LambdaQueryWrapper<RecommendationFeedback>()
-                        .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .in(RecommendationFeedback::getStatus, List.of("SERVED", "COMPLETED"))
-        );
-
-        Map<Long, BigDecimal> dishPriceMap = dishMapper.selectList(null).stream()
-                .filter(d -> d.getId() != null && d.getPrice() != null)
-                .collect(Collectors.toMap(Dish::getId, Dish::getPrice, (a, b) -> a));
+        // 1. 获取所有已出餐/已完成订单流水（权威事实源对齐，只统计 SERVED 和 COMPLETED）
+        List<com.example.foodrecommend.dto.WaiterOrderDTO> allOrders = waiterNotificationService != null
+                ? waiterNotificationService.listOrders(effectiveStoreId, null, 2000)
+                : Collections.emptyList();
 
         BigDecimal grossSales = BigDecimal.ZERO;
         Map<Long, BigDecimal> waiterRevenueMap = new HashMap<>();
-        Map<Long, Set<Long>> waiterOrderSetMap = new HashMap<>();
+        Map<Long, Long> waiterOrderCountMap = new HashMap<>();
 
-        for (RecommendationFeedback fb : feedbacks) {
-            BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), BigDecimal.ZERO);
-            int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
-            BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(qty));
-            grossSales = grossSales.add(itemTotal);
-
-            if (fb.getWaiterId() != null) {
-                waiterRevenueMap.put(fb.getWaiterId(),
-                        waiterRevenueMap.getOrDefault(fb.getWaiterId(), BigDecimal.ZERO).add(itemTotal));
-                if (fb.getRecordId() != null) {
-                    waiterOrderSetMap.computeIfAbsent(fb.getWaiterId(), k -> new HashSet<>()).add(fb.getRecordId());
+        if (allOrders != null && !allOrders.isEmpty()) {
+            for (com.example.foodrecommend.dto.WaiterOrderDTO o : allOrders) {
+                boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
+                if (isServed) {
+                    BigDecimal amt = o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO;
+                    grossSales = grossSales.add(amt);
+                    if (o.getWaiterId() != null) {
+                        waiterRevenueMap.put(o.getWaiterId(),
+                                waiterRevenueMap.getOrDefault(o.getWaiterId(), BigDecimal.ZERO).add(amt));
+                        waiterOrderCountMap.put(o.getWaiterId(),
+                                waiterOrderCountMap.getOrDefault(o.getWaiterId(), 0L) + 1L);
+                    }
+                }
+            }
+        } else {
+            // 回退计算（测试环境或无订单时兼容 feedback 计算）
+            Map<Long, BigDecimal> dishPriceMap = Optional.ofNullable(dishMapper.selectList(null))
+                    .orElse(Collections.emptyList()).stream()
+                    .filter(d -> d.getId() != null)
+                    .collect(Collectors.toMap(Dish::getId, Dish::getPrice, (a, b) -> a));
+            List<RecommendationFeedback> allFeedbacks = Optional.ofNullable(feedbackMapper.selectList(
+                    new LambdaQueryWrapper<RecommendationFeedback>()
+                            .orderByDesc(RecommendationFeedback::getId)
+                            .last("LIMIT 10000")
+            )).orElse(Collections.emptyList());
+            for (RecommendationFeedback fb : allFeedbacks) {
+                if (fb.getStatus() != null && "SERVED".equalsIgnoreCase(fb.getStatus())) {
+                    BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), BigDecimal.ZERO);
+                    int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
+                    BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(qty));
+                    grossSales = grossSales.add(itemTotal);
+                    if (fb.getWaiterId() != null) {
+                        waiterRevenueMap.put(fb.getWaiterId(),
+                                waiterRevenueMap.getOrDefault(fb.getWaiterId(), BigDecimal.ZERO).add(itemTotal));
+                        waiterOrderCountMap.put(fb.getWaiterId(),
+                                waiterOrderCountMap.getOrDefault(fb.getWaiterId(), 0L) + 1L);
+                    }
                 }
             }
         }
@@ -103,7 +184,7 @@ public class OwnerBiToolRegistry {
                     .waiterId(entry.getKey())
                     .waiterName(wName)
                     .revenue(entry.getValue())
-                    .completedOrderCount((long) waiterOrderSetMap.getOrDefault(entry.getKey(), Collections.emptySet()).size())
+                    .completedOrderCount(waiterOrderCountMap.getOrDefault(entry.getKey(), 0L))
                     .build());
         }
         waiterBreakdown.sort((a, b) -> b.getRevenue().compareTo(a.getRevenue()));

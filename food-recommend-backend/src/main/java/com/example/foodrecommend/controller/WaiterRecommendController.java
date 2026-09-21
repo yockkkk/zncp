@@ -293,38 +293,30 @@ public class WaiterRecommendController {
     @Operation(summary = "我的营业额与服务业绩", description = "统计服务员本人的上菜服务业绩（已上齐单数、菜品份数、累计出餐流水）")
     @GetMapping("/revenue")
     public Result<Map<String, Object>> getMyRevenue(@AuthenticationPrincipal UserPrincipal principal) {
-        List<RecommendationFeedback> feedbacks = feedbackMapper.selectList(
-                new LambdaQueryWrapper<RecommendationFeedback>()
-                        .eq(RecommendationFeedback::getWaiterId, principal.getUserId())
-                        .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .in(RecommendationFeedback::getStatus, java.util.List.of("SERVED", "COMPLETED"))
-        );
-        List<Dish> allDishes = dishService.listAll();
-        java.util.Map<Long, java.math.BigDecimal> dishPriceMap = new java.util.HashMap<>();
-        for (Dish d : allDishes) {
-            if (d.getId() != null && d.getPrice() != null) {
-                dishPriceMap.put(d.getId(), d.getPrice());
-            }
-        }
-
+        List<com.example.foodrecommend.dto.WaiterOrderDTO> orders = waiterNotificationService.listOrders(1L, null, principal.getUserId(), 500);
         java.math.BigDecimal totalRevenue = java.math.BigDecimal.ZERO;
         int totalDishes = 0;
-        Set<Long> servedOrderIds = new HashSet<>();
-        for (RecommendationFeedback fb : feedbacks) {
-            if (fb.getAdoptedDishId() == null) continue;
-            java.math.BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), java.math.BigDecimal.ZERO);
-            int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
-            totalRevenue = totalRevenue.add(price.multiply(java.math.BigDecimal.valueOf(qty)));
-            totalDishes += qty;
-            if (fb.getRecordId() != null) {
-                servedOrderIds.add(fb.getRecordId());
+        int servedOrders = 0;
+
+        for (com.example.foodrecommend.dto.WaiterOrderDTO o : orders) {
+            boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
+            if (isServed) {
+                servedOrders++;
+                if (o.getTotalAmount() != null) {
+                    totalRevenue = totalRevenue.add(o.getTotalAmount());
+                }
+                if (o.getTotalQuantity() != null) {
+                    totalDishes += o.getTotalQuantity();
+                } else if (o.getItems() != null) {
+                    totalDishes += o.getItems().stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum();
+                }
             }
         }
 
         Map<String, Object> res = new java.util.HashMap<>();
         res.put("waiterId", principal.getUserId());
         res.put("revenue", totalRevenue);
-        res.put("servedOrders", servedOrderIds.size());
+        res.put("servedOrders", servedOrders);
         res.put("servedDishes", totalDishes);
         return Result.success(res);
     }

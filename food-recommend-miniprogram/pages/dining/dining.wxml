@@ -464,8 +464,8 @@
                 <text class="mandatory-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
               </view>
               <text class="mandatory-chip-name">{{item.name}}</text>
-              <view class="table-status-pill {{item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free')}}">
-                {{item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲')}}
+              <view class="table-status-pill {{item.isMyActive ? 'pill-my-active' : (item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free'))}}">
+                {{item.isMyActive ? '🔵 我的就餐桌' : (item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲'))}}
               </view>
             </view>
           </view>
@@ -524,8 +524,8 @@
               <text class="table-chip-type">{{item.id > 6 ? 'VIP' : '堂食'}}</text>
             </view>
             <text class="table-chip-name">{{item.name}}</text>
-            <view class="table-status-pill {{item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free')}}">
-              {{item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲')}}
+            <view class="table-status-pill {{item.isMyActive ? 'pill-my-active' : (item.status === 1 ? 'pill-occupied' : (item.status === 2 ? 'pill-dirty' : 'pill-free'))}}">
+              {{item.isMyActive ? '🔵 我的就餐桌' : (item.status === 1 ? '🔴 就餐中' : (item.status === 2 ? '🟡 待清台' : '🟢 空闲'))}}
             </view>
           </view>
         </view>

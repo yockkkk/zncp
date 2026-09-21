@@ -264,6 +264,18 @@ Page({
   },
 
   /**
+   * 点击进行中订单【返回点单/结账】
+   */
+  onTapActiveOrderDining(e) {
+    const dataset = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const tableId = dataset.tableId || ''
+    const storeId = this.data.storeId || '1'
+    wx.reLaunch({
+      url: `/pages/dining/dining?storeId=${encodeURIComponent(storeId)}${tableId ? `&tableId=${encodeURIComponent(tableId)}` : ''}`
+    })
+  },
+
+  /**
    * 点击【查看我的评价】
    */
   onTapViewReview(e) {

@@ -108,5 +108,13 @@ public class CustomerDiningController {
         Long targetStoreId = storeId != null ? storeId : 1L;
         return Result.success(customerDiningService.getCustomerTables(targetStoreId));
     }
+
+    /** 检测顾客当前是否有未结账的就餐会话与订单（支持重进恢复与跨桌防呆） */
+    @GetMapping({"/active", "/session/active"})
+    public Result<com.example.foodrecommend.dto.CustomerActiveSessionDTO> getActiveSession(
+            @RequestParam("openid") String openid,
+            @RequestParam(value = "storeId", required = false) Long storeId) {
+        return Result.success(customerDiningService.getActiveSession(openid, storeId));
+    }
 }
 

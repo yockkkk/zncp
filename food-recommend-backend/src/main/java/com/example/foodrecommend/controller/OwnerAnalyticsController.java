@@ -25,6 +25,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -37,7 +38,6 @@ import java.util.stream.Collectors;
 @Tag(name = "店主-管理", description = "数据概览、员工管理、全部推荐记录")
 @RestController
 @RequestMapping("/api/owner")
-@RequiredArgsConstructor
 @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
 public class OwnerAnalyticsController {
 
@@ -50,6 +50,44 @@ public class OwnerAnalyticsController {
     private final com.example.foodrecommend.service.TableService tableService;
     private final DiningSessionMemberMapper diningSessionMemberMapper;
     private final PrivacyCryptoService privacyCryptoService;
+    private final com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OwnerAnalyticsController(
+            RecommendationRecordMapper recordMapper,
+            RecommendationFeedbackMapper feedbackMapper,
+            StoreTableMapper storeTableMapper,
+            DishMapper dishMapper,
+            UserMapper userMapper,
+            UserService userService,
+            com.example.foodrecommend.service.TableService tableService,
+            DiningSessionMemberMapper diningSessionMemberMapper,
+            PrivacyCryptoService privacyCryptoService,
+            @org.springframework.lang.Nullable com.example.foodrecommend.service.WaiterNotificationService waiterNotificationService) {
+        this.recordMapper = recordMapper;
+        this.feedbackMapper = feedbackMapper;
+        this.storeTableMapper = storeTableMapper;
+        this.dishMapper = dishMapper;
+        this.userMapper = userMapper;
+        this.userService = userService;
+        this.tableService = tableService;
+        this.diningSessionMemberMapper = diningSessionMemberMapper;
+        this.privacyCryptoService = privacyCryptoService;
+        this.waiterNotificationService = waiterNotificationService;
+    }
+
+    public OwnerAnalyticsController(
+            RecommendationRecordMapper recordMapper,
+            RecommendationFeedbackMapper feedbackMapper,
+            StoreTableMapper storeTableMapper,
+            DishMapper dishMapper,
+            UserMapper userMapper,
+            UserService userService,
+            com.example.foodrecommend.service.TableService tableService,
+            DiningSessionMemberMapper diningSessionMemberMapper,
+            PrivacyCryptoService privacyCryptoService) {
+        this(recordMapper, feedbackMapper, storeTableMapper, dishMapper, userMapper, userService, tableService, diningSessionMemberMapper, privacyCryptoService, null);
+    }
 
     /**
      * 数据概览
@@ -67,41 +105,59 @@ public class OwnerAnalyticsController {
         long adoptedCount = allRecords.stream()
                 .filter(r -> r.getAdopted() != null && r.getAdopted() == 1)
                 .count();
-        double adoptionRate = totalRecs > 0 ?
-                Math.round(adoptedCount * 10000.0 / totalRecs) / 100.0 : 0;
+        double adoptionRate = totalRecs > 0 ? Math.round((double) adoptedCount / totalRecs * 1000.0) / 10.0 : 0.0;
 
-        long totalDishes = dishMapper.selectCount(null);
+        Long totalDishes = dishMapper.selectCount(null);
 
-        long activeWaiters = userMapper.selectCount(
-                new LambdaQueryWrapper<User>()
-                        .eq(User::getRole, "WAITER")
-                        .eq(User::getStatus, 1)
-        );
+        // 活跃服务员数（按系统角色查询 WAITER）
+        long activeWaiters = Optional.ofNullable(userMapper.selectCount(
+                new LambdaQueryWrapper<User>().eq(User::getRole, "WAITER")
+        )).orElse(0L);
 
-        // 计算流水与营业额统计：只统计实际完成出餐上菜（SERVED/COMPLETED）的记录，与服务员端对齐
-        List<RecommendationFeedback> adoptedFeedbacks = feedbackMapper.selectList(
-                new LambdaQueryWrapper<RecommendationFeedback>()
-                        .isNotNull(RecommendationFeedback::getAdoptedDishId)
-                        .in(RecommendationFeedback::getStatus, java.util.List.of("SERVED", "COMPLETED"))
-        );
-        List<Dish> allDishes = dishMapper.selectList(null);
-        Map<Long, java.math.BigDecimal> dishPriceMap = allDishes.stream()
-                .filter(d -> d.getId() != null && d.getPrice() != null)
+        // 查所有菜品价格
+        Map<Long, BigDecimal> dishPriceMap = Optional.ofNullable(dishMapper.selectList(null))
+                .orElse(Collections.emptyList()).stream()
+                .filter(d -> d.getId() != null)
                 .collect(Collectors.toMap(Dish::getId, Dish::getPrice, (a, b) -> a));
+
+        // 计算流水与营业额统计：权威对齐服务员端点单中心与全部订单事实源（只统计 SERVED/COMPLETED 出餐流水）
+        List<com.example.foodrecommend.dto.WaiterOrderDTO> allOrders = waiterNotificationService != null
+                ? waiterNotificationService.listOrders(1L, null, 2000)
+                : Collections.emptyList();
 
         java.math.BigDecimal totalRevenue = java.math.BigDecimal.ZERO;
         Map<Long, java.math.BigDecimal> waiterRevenueMap = new HashMap<>();
 
-        for (RecommendationFeedback fb : adoptedFeedbacks) {
-            if (fb.getAdoptedDishId() == null) continue;
-            java.math.BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), java.math.BigDecimal.ZERO);
-            int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
-            java.math.BigDecimal itemRevenue = price.multiply(java.math.BigDecimal.valueOf(qty));
-            totalRevenue = totalRevenue.add(itemRevenue);
-
-            if (fb.getWaiterId() != null) {
-                waiterRevenueMap.put(fb.getWaiterId(),
-                        waiterRevenueMap.getOrDefault(fb.getWaiterId(), java.math.BigDecimal.ZERO).add(itemRevenue));
+        if (allOrders != null && !allOrders.isEmpty()) {
+            for (com.example.foodrecommend.dto.WaiterOrderDTO o : allOrders) {
+                boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
+                if (isServed) {
+                    java.math.BigDecimal amt = o.getTotalAmount() != null ? o.getTotalAmount() : java.math.BigDecimal.ZERO;
+                    totalRevenue = totalRevenue.add(amt);
+                    if (o.getWaiterId() != null) {
+                        waiterRevenueMap.put(o.getWaiterId(),
+                                waiterRevenueMap.getOrDefault(o.getWaiterId(), java.math.BigDecimal.ZERO).add(amt));
+                    }
+                }
+            }
+        } else {
+            // 兼容回退：当无订单事件流时（如离线单元测试环境），从 feedback 聚合流水
+            List<RecommendationFeedback> allFeedbacks = Optional.ofNullable(feedbackMapper.selectList(
+                    new LambdaQueryWrapper<RecommendationFeedback>()
+                            .orderByDesc(RecommendationFeedback::getId)
+                            .last("LIMIT 10000")
+            )).orElse(Collections.emptyList());
+            for (RecommendationFeedback fb : allFeedbacks) {
+                if (fb.getStatus() != null && "SERVED".equalsIgnoreCase(fb.getStatus())) {
+                    BigDecimal price = dishPriceMap.getOrDefault(fb.getAdoptedDishId(), BigDecimal.ZERO);
+                    int qty = fb.getQuantity() != null ? fb.getQuantity() : 1;
+                    BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(qty));
+                    totalRevenue = totalRevenue.add(itemTotal);
+                    if (fb.getWaiterId() != null) {
+                        waiterRevenueMap.put(fb.getWaiterId(),
+                                waiterRevenueMap.getOrDefault(fb.getWaiterId(), BigDecimal.ZERO).add(itemTotal));
+                    }
+                }
             }
         }
 

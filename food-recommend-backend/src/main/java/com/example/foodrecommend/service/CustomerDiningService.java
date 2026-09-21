@@ -41,6 +41,9 @@ public interface CustomerDiningService {
     /** 顾客查询门店餐桌实时占用列表（空闲/就餐中/待清台） */
     java.util.List<com.example.foodrecommend.dto.TableDTO> getCustomerTables(Long storeId);
 
+    /** 检测顾客当前是否有进行中未结账的就餐会话与订单 */
+    com.example.foodrecommend.dto.CustomerActiveSessionDTO getActiveSession(String openid, Long storeId);
+
     /** 兼容别名方法 */
     default java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getCustomerOrderHistory(String openid, Long storeId) {
         return getOrderHistory(openid, storeId);

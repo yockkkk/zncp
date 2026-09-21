@@ -55,16 +55,17 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 | Method | Path | 权限 | 业务说明 |
 |---|---|---|---|
-| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（**强前置校验：必须指定 1-10 人就餐人数 `partySize`**，餐桌确立为 `1 OCCUPIED`） |
+| POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（**强前置校验：必须指定 1-10 人就餐人数 `partySize`**，餐桌确立为 `1 OCCUPIED`；**跨桌防呆拦截**：顾客在其他桌有进行中未结账单时拦截开台） |
+| GET | `/api/customer/session/active` | 公开 | **查询顾客当前进行中活跃就餐会话**（传入 `openid` 与 `storeId`，返回未结账会话及桌单详情，支持冷启动断点自动恢复与重进保活） |
 | POST | `/api/customer/session/voice-text` | 公开 | 提交文字偏好或语音转写文本，Agent 0 解析抽取多维标签 |
 | POST | `/api/customer/session/voice` | 公开 | 上传语音音频文件（SenseVoice 智能转写并抽取标签） |
 | POST | `/api/customer/session/tags/reset` | 公开 | 重置当前会话偏好标签，支持重新输入 |
 | POST | `/api/customer/session/recommend/trigger` | 公开 | 触发 5-Agent 推荐管线，生成个性化推荐菜单与话术 |
 | POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（**未绑定桌台或人数未确定时拒绝下单**，扣减库存，推送至服务员端） |
-| POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`） |
+| POST | `/api/customer/session/checkout` | 公开 | 顾客在线结账（菜品全 SERVED 后方可买单，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`，清理活跃就餐单进入历史订单） |
 | GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |
 | GET | `/api/customer/session/dishes` | 公开 | 获取全店菜品分类列表（按分类分组，供自选加菜） |
-| GET | `/api/customer/tables` | 公开 | **顾客端实时餐桌占用查询**（返回大厅与VIP各桌台实时状态 0:空闲/1:就餐中/2:待清台，防止顾客盲选撞桌） |
+| GET | `/api/customer/tables` | 公开 | **顾客端实时餐桌占用查询**（返回大厅与VIP各桌台实时状态 0:空闲/1:就餐中/2:待清台，支持标识当前顾客本人就餐桌台免拦截恢复） |
 | GET | `/api/customer/orders/history` | 公开 | **顾客查阅个人消费历史**（传入 `openid` 与 `storeId`，按时间倒序返回个人全部历史就餐订单、菜品明细、支付状态与评价入口） |
 
 ---
@@ -132,6 +133,8 @@ curl -X POST http://localhost:8080/api/auth/login \
 | GET | `/api/waiter/orders` | WAITER | 获取堂食点单列表（支持 `status` 过滤：`PENDING`/`CONFIRMED`/`SERVED`/`COMPLETED`/`CANCELLED`/`ALL`） |
 | PUT | `/api/waiter/orders/{id}/status` | WAITER | 订单状态流转（`CONFIRMED` 制作中 / `SERVED` 完成上菜 / `CANCELLED` 取消回补库存） |
 | POST | `/api/waiter/tables/{id}/clean` | WAITER | 完成餐桌清台（桌台从 `2 DIRTY` 释放为 `0 IDLE`，订单确立为 `COMPLETED`） |
+| GET | `/api/waiter/recommend/revenue` | WAITER | **服务员出餐营业额与单数统计**（与订单事件源及管理端看板绝对收敛对齐，统计 `SERVED`/`COMPLETED` 出餐流水） |
+
 
 ---
 
