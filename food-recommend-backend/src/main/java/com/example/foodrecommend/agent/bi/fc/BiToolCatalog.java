@@ -61,7 +61,33 @@ public final class BiToolCatalog {
                     "{\"page\":\"analytics|dishes|tables|users|dish-reputation|records|dashboard 必填\",\"reason\":\"一句话说明为什么推荐去这个页面\",\"params\":\"可选，预填筛选参数对象\"}"),
             new ToolDef("reply_directly",
                     "最终回答（结束循环）。narrative 为给店主看的一段完整 markdown 回答；也可用于需要澄清时的礼貌追问、或职责范围外的礼貌拒答。",
-                    "{\"narrative\":\"markdown 文本 必填\"}")
+                    "{\"narrative\":\"markdown 文本 必填\"}"),
+
+            // ================= 写操作（统一走审批框架，绝不直接落库）=================
+            new ToolDef("create_dish",
+                    "新增单个菜品。调用后会生成「待店主确认」卡片，确认后才真正入库——所以你要在 narrative 里说明已提交待确认。",
+                    "{\"name\":\"菜品名称 必填\",\"price\":\"价格 必填，0-99999\",\"category\":\"分类 可选\",\"taste\":\"口味 可选\",\"ingredients\":\"配料，逗号分隔 可选\",\"description\":\"描述 可选\",\"stock\":\"库存 可选\",\"status\":\"1上架/0下架，默认1\"}"),
+            new ToolDef("update_dish",
+                    "修改已有菜品（先用 search_dishes 查到 id）。调用后生成待确认卡片。",
+                    "{\"id\":\"菜品ID 必填\",\"price\":\"可选\",\"category\":\"可选\",\"taste\":\"可选\",\"description\":\"可选\",\"stock\":\"可选\",\"status\":\"可选 1上架/0下架\"}"),
+            new ToolDef("delete_dish",
+                    "删除菜品（高危不可逆）。调用后生成待确认卡片，需店主确认。",
+                    "{\"id\":\"菜品ID 必填\",\"name\":\"菜品名，用于摘要展示 可选\"}"),
+            new ToolDef("batch_update_dish_status",
+                    "批量上架/下架菜品（高危批量操作）。调用后生成待确认卡片。",
+                    "{\"ids\":\"菜品ID数组 必填\",\"status\":\"1上架/0下架 必填\"}"),
+            new ToolDef("create_table",
+                    "新增餐桌。调用后生成待确认卡片。",
+                    "{\"tableNumber\":\"桌号 必填\",\"storeId\":\"门店ID 可选默认1\",\"status\":\"状态 可选，默认0空闲\"}"),
+            new ToolDef("update_table",
+                    "修改餐桌（先用 query_table_panorama 查 id）。调用后生成待确认卡片。",
+                    "{\"id\":\"桌台ID 必填\",\"tableNumber\":\"可选\",\"status\":\"可选\"}"),
+            new ToolDef("delete_table",
+                    "删除餐桌（高危不可逆）。调用后生成待确认卡片。",
+                    "{\"id\":\"桌台ID 必填\",\"tableNumber\":\"桌号，用于摘要展示 可选\"}"),
+            new ToolDef("reset_table",
+                    "重置餐桌状态（清空占用）。调用后生成待确认卡片。",
+                    "{\"id\":\"桌台ID 必填\"}")
     );
 
     private BiToolCatalog() {}

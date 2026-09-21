@@ -2,19 +2,24 @@ package com.example.foodrecommend.agent.bi.fc;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.foodrecommend.config.AiModelConfig;
+import com.example.foodrecommend.dto.TableSaveRequest;
 import com.example.foodrecommend.dto.copilot.DeepLinkVO;
 import com.example.foodrecommend.dto.copilot.GenerativeWidgetVO;
 import com.example.foodrecommend.dto.copilot.OwnerCopilotChatRequest;
 import com.example.foodrecommend.dto.copilot.OwnerCopilotChatResponse;
+import com.example.foodrecommend.dto.copilot.PendingActionVO;
 import com.example.foodrecommend.dto.copilot.ThoughtStepVO;
 import com.example.foodrecommend.entity.AbnormalTableClearLog;
+import com.example.foodrecommend.entity.CopilotPendingAction;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.entity.User;
 import com.example.foodrecommend.mapper.DataAnalyticsMapper;
 import com.example.foodrecommend.mapper.DishMapper;
 import com.example.foodrecommend.mapper.UserMapper;
 import com.example.foodrecommend.model.bi.DataLineageVO;
+import com.example.foodrecommend.security.UserPrincipal;
 import com.example.foodrecommend.service.OwnerBiToolRegistry;
+import com.example.foodrecommend.service.CopilotActionService;
 import com.example.foodrecommend.service.CopilotMemoryService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,7 +27,10 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,6 +59,8 @@ public class BiAgentOrchestrator {
     private final AiModelConfig aiModelConfig;
     private final com.example.foodrecommend.service.TableService tableService;
     private final CopilotMemoryService memoryService;
+    /** 写操作审批框架：所有写工具只登记待确认动作，绝不直接落库 */
+    private final CopilotActionService actionService;
 
     private final ObjectMapper om = new ObjectMapper();
 
@@ -120,8 +130,10 @@ public class BiAgentOrchestrator {
         List<ThoughtStepVO> steps = new ArrayList<>();
         List<GenerativeWidgetVO> widgets = new ArrayList<>();
         List<DeepLinkVO> links = new ArrayList<>();
+        List<PendingActionVO> pendingActions = new ArrayList<>();
         DataLineageVO lineage = null;
         List<String> queryTraces = new ArrayList<>();
+        Long ownerId = currentOwnerId();
 
         List<Map<String, String>> messages = new ArrayList<>();
         String system = context.buildSystemPrompt();
@@ -175,7 +187,7 @@ public class BiAgentOrchestrator {
                 break;
             }
 
-            ToolExecution exec = executeTool(storeId, tool, args, queryTraces);
+            ToolExecution exec = executeTool(storeId, ownerId, convId, tool, args, queryTraces, pendingActions);
             boolean failed = exec.error() != null;
             steps.add(stepVO(round,
                     failed ? "工具调用失败: " + tool : "调用工具: " + tool,
@@ -226,6 +238,7 @@ public class BiAgentOrchestrator {
                 .generativeWidgets(widgets)
                 .deepLinks(links)
                 .dataLineage(lineage)
+                .pendingActions(pendingActions.isEmpty() ? null : pendingActions)
                 .build();
         if (listener != null) {
             try {
@@ -254,7 +267,92 @@ public class BiAgentOrchestrator {
     private record ToolExecution(String compactJson, String error, GenerativeWidgetVO widget,
                                  DeepLinkVO link, DataLineageVO lineage) {}
 
-    private ToolExecution executeTool(Long storeId, String tool, JsonNode args, List<String> queryTraces) {
+    /** 可写入 Dish 的字段白名单（防止模型塞入 id/createTime 等不该由对话控制的字段） */
+    private static final java.util.Set<String> DISH_WRITE_FIELDS = java.util.Set.of(
+            "name", "category", "price", "calories", "protein", "fat", "carbohydrate",
+            "taste", "suitablePeople", "scene", "tags", "ingredients", "imageUrl",
+            "description", "stock", "status");
+
+    /** 抽取 args 中属于 Dish 的可写字段，构成 execute 阶段可反序列化的 Map（空值一律忽略，不覆盖既有数据） */
+    private Map<String, Object> dishPayload(JsonNode args) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        for (String f : DISH_WRITE_FIELDS) {
+            JsonNode v = args.path(f);
+            if (v.isMissingNode() || v.isNull()) {
+                continue;
+            }
+            String s = v.asText("");
+            if (s.isEmpty()) {
+                continue;
+            }
+            d.put(f, v.isNumber() ? v.numberValue() : s);
+        }
+        return d;
+    }
+
+    /** 餐桌可写字段 */
+    private Map<String, Object> tablePayload(JsonNode args, Long storeId) {
+        Map<String, Object> t = new LinkedHashMap<>();
+        t.put("storeId", storeId);
+        JsonNode num = args.path("tableNumber");
+        if (!num.isMissingNode() && !num.asText("").isEmpty()) {
+            t.put("tableNumber", num.asText());
+        }
+        JsonNode st = args.path("status");
+        if (st.isNumber()) {
+            t.put("status", st.asInt());
+        }
+        return t;
+    }
+
+    private List<Long> longList(JsonNode arr) {
+        List<Long> ids = new ArrayList<>();
+        if (arr != null && arr.isArray()) {
+            for (JsonNode n : arr) {
+                ids.add(n.asLong());
+            }
+        }
+        return ids;
+    }
+
+    /**
+     * 登记写操作为「待店主确认」动作 —— 审批框架的唯一入口。
+     * **不落业务数据**，只产出 pendingActions 卡片；店主在前端点确认后才真正执行。
+     */
+    private ToolExecution registerWrite(Long storeId, Long ownerId, String convId, List<PendingActionVO> sink,
+                                        String actionType, String riskLevel, String summary, Object payload) {
+        try {
+            String payloadJson = om.writeValueAsString(payload);
+            CopilotPendingAction act = actionService.create(actionType, summary, riskLevel, payloadJson,
+                    storeId, ownerId, convId);
+            if (sink != null) {
+                sink.add(actionService.toVO(act));
+            }
+            return new ToolExecution("{\"status\":\"PENDING_CONFIRMATION\",\"actionId\":\"" + act.getActionId()
+                    + "\",\"summary\":" + om.writeValueAsString(act.getSummary())
+                    + ",\"hint\":\"已生成待店主确认的卡片，必须等店主点击确认后才生效；请在最终回答中明确告知需要确认\"}",
+                    null, null, null, null);
+        } catch (Exception e) {
+            log.warn("登记待确认动作失败: type={}, err={}", actionType, e.getMessage());
+            return err("登记待确认动作失败: " + e.getMessage());
+        }
+    }
+
+    /** 取当前登录店主ID；非 Web 上下文（如单测直调）返回 null，不阻断主流程 */
+    private Long currentOwnerId() {
+        try {
+            var auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof UserPrincipal up) {
+                return up.getUserId();
+            }
+        } catch (Exception e) {
+            log.debug("取当前登录用户失败（非 Web 上下文可忽略）: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private ToolExecution executeTool(Long storeId, Long ownerId, String convId, String tool, JsonNode args,
+                                      List<String> queryTraces, List<PendingActionVO> pendingSink) {
         try {
             switch (tool == null ? "" : tool) {
                 case "query_sales_aggregation" -> {
@@ -497,9 +595,68 @@ public class BiAgentOrchestrator {
                             .build();
                     return new ToolExecution("{\"page\":\"" + page + "\"}", null, null, link, null);
                 }
+                // =====================================================================
+                // 写操作：一律只登记「待店主确认」动作，绝不直接落库（审批框架）
+                // =====================================================================
+                case "create_dish" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("dish", dishPayload(args));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "CREATE_DISH", "NORMAL",
+                            "将新增菜品「" + args.path("name").asText("") + "」", p);
+                }
+                case "update_dish" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("dish", dishPayload(args));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "UPDATE_DISH", "NORMAL",
+                            "将修改菜品（ID " + args.path("id").asLong() + "）的价格/分类/口味等资料", p);
+                }
+                case "delete_dish" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("name", args.path("name").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "DELETE_DISH", "HIGH",
+                            "将删除菜品「" + args.path("name").asText("ID " + args.path("id").asLong()) + "」（不可恢复）", p);
+                }
+                case "batch_update_dish_status" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("ids", longList(args.path("ids")));
+                    p.put("status", args.path("status").asInt(1));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "BATCH_UPDATE_DISH_STATUS", "HIGH",
+                            "将批量" + (args.path("status").asInt(1) == 1 ? "上架" : "下架") + " "
+                                    + args.path("ids").size() + " 道菜", p);
+                }
+                case "create_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("table", tablePayload(args, storeId));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "CREATE_TABLE", "NORMAL",
+                            "将新增餐桌「" + args.path("tableNumber").asText("") + "」", p);
+                }
+                case "update_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("table", tablePayload(args, storeId));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "UPDATE_TABLE", "NORMAL",
+                            "将修改餐桌（ID " + args.path("id").asLong() + "）", p);
+                }
+                case "delete_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("tableNumber", args.path("tableNumber").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "DELETE_TABLE", "HIGH",
+                            "将删除餐桌「" + args.path("tableNumber").asText("ID " + args.path("id").asLong()) + "」（不可恢复）", p);
+                }
+                case "reset_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "RESET_TABLE", "NORMAL",
+                            "将重置餐桌（ID " + args.path("id").asLong() + "）的占用状态", p);
+                }
                 default -> {
                     return err("未知工具 " + tool + "。可用工具: " + String.join(", ",
-                            QUERY_TOOLS) + ", render_chart, navigate, reply_directly");
+                            QUERY_TOOLS) + ", render_chart, navigate, reply_directly, "
+                            + "create_dish, update_dish, delete_dish, batch_update_dish_status, "
+                            + "create_table, update_table, delete_table, reset_table");
                 }
             }
         } catch (BiAgentUnavailableException e) {

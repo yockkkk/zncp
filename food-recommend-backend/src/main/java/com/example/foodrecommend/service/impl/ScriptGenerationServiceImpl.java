@@ -63,6 +63,9 @@ public class ScriptGenerationServiceImpl implements ScriptGenerationService {
             body.put("max_tokens", config.getMaxTokens());
             // 推理模型默认先输出思考过程，纯文本前缀会让 extractJson 失效。
             body.put("response_format", Map.of("type", "json_object"));
+            // 关闭思维链（实测开启时 reasoning 消耗 2200~2900 token、耗时 10~15s，关闭后 0.7s）。
+            // 话术生成是确定性任务，不需要推理。
+            body.put("thinking", Map.of("type", "disabled"));
 
             log.info("Agent5-话术生成: 为 {} 道菜品生成话术", recommendations.size());
 

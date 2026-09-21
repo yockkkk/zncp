@@ -1,6 +1,7 @@
 -- H2 compatible schema for testing
 -- This is used by @Sql annotation or in-memory initialization
 
+DROP TABLE IF EXISTS copilot_pending_action;
 DROP TABLE IF EXISTS abnormal_table_clear_log;
 DROP TABLE IF EXISTS feedback_index_dlq;
 DROP TABLE IF EXISTS recommendation_feedback;
@@ -345,6 +346,24 @@ CREATE TABLE ai_long_term_memory (
     content TEXT NOT NULL,
     update_time DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_agent_store_key (agent_type, store_id, memory_key)
+);
+
+CREATE TABLE copilot_pending_action (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    action_id VARCHAR(64) NOT NULL,
+    store_id BIGINT NOT NULL DEFAULT 1,
+    owner_id BIGINT DEFAULT NULL,
+    conversation_id VARCHAR(64) DEFAULT NULL,
+    action_type VARCHAR(40) NOT NULL,
+    payload_json TEXT,
+    summary VARCHAR(500) DEFAULT NULL,
+    risk_level VARCHAR(16) NOT NULL DEFAULT 'NORMAL',
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    expire_at DATETIME NOT NULL,
+    executed_at DATETIME DEFAULT NULL,
+    result_json TEXT,
+    UNIQUE KEY uq_pending_action_id (action_id)
 );
 
 

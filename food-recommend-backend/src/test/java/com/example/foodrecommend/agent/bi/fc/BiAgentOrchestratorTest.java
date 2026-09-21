@@ -75,7 +75,8 @@ class BiAgentOrchestratorTest {
         TableService tableService = mock(TableService.class);
         BiAgentContext context = new BiAgentContext(dishMapper, userMapper, registry);
         orchestrator = new BiAgentOrchestrator(chatClient, context, registry, dataMapper,
-                dishMapper, userMapper, aiModelConfig, tableService, new InMemoryCopilotMemoryService());
+                dishMapper, userMapper, aiModelConfig, tableService, new InMemoryCopilotMemoryService(),
+                mock(com.example.foodrecommend.service.CopilotActionService.class));
     }
 
     /**

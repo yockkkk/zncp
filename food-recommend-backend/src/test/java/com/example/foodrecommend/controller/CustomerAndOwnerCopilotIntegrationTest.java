@@ -52,6 +52,14 @@ public class CustomerAndOwnerCopilotIntegrationTest {
     @MockBean
     private OwnerBiService ownerBiService;
 
+    /** OwnerCopilotController 新增的写操作审批依赖（@WebMvcTest 不会自动扫描 Service） */
+    @MockBean
+    private com.example.foodrecommend.service.CopilotActionService copilotActionService;
+
+    /** OwnerCopilotController 的 Excel 导入查重依赖 */
+    @MockBean
+    private com.example.foodrecommend.service.DishService dishService;
+
     @MockBean
     private JwtAuthenticationFilter jwtAuthenticationFilter;
 

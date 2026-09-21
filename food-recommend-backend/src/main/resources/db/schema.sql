@@ -368,4 +368,29 @@ CREATE TABLE IF NOT EXISTS ai_long_term_memory (
     UNIQUE KEY uq_agent_store_key (agent_type, store_id, memory_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Copilot 跨会话长期记忆摘要';
 
+-- ====================================================================
+-- Copilot 待确认动作（写操作审批框架）
+-- 写操作先落 PENDING 记录并展示给店主确认，确认后才真正执行。
+-- 不写 DROP：该表为新增，避免初始化脚本误删生产数据。
+-- ====================================================================
+
+CREATE TABLE IF NOT EXISTS copilot_pending_action (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '自增主键',
+    action_id VARCHAR(64) NOT NULL COMMENT '对外动作ID(UUID)，前端确认时回传',
+    store_id BIGINT NOT NULL DEFAULT 1 COMMENT '门店ID',
+    owner_id BIGINT DEFAULT NULL COMMENT '发起人用户ID，确认时校验属主防越权',
+    conversation_id VARCHAR(64) DEFAULT NULL COMMENT '来源会话ID',
+    action_type VARCHAR(40) NOT NULL COMMENT '动作类型 IMPORT_DISHES/DELETE_DISH/...',
+    payload_json TEXT COMMENT '变更载荷JSON，执行时解析',
+    summary VARCHAR(500) DEFAULT NULL COMMENT '给店主看的一句话变更摘要',
+    risk_level VARCHAR(16) NOT NULL DEFAULT 'NORMAL' COMMENT 'HIGH/NORMAL',
+    status VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/EXECUTED/CANCELLED/EXPIRED',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    expire_at DATETIME NOT NULL COMMENT '过期时间，过期后拒绝确认',
+    executed_at DATETIME DEFAULT NULL COMMENT '执行时间',
+    result_json TEXT COMMENT '执行结果JSON，留痕审计',
+    UNIQUE KEY uq_pending_action_id (action_id),
+    INDEX idx_pending_action_owner_status (owner_id, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Copilot 待确认写操作（审批框架）';
+
 

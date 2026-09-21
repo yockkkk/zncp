@@ -107,7 +107,8 @@ class CopilotStreamListenerTest {
         DataAnalyticsMapper dataMapper = mock(DataAnalyticsMapper.class);
         BiAgentContext context = new BiAgentContext(dishMapper, userMapper, registry);
         biOrchestrator = new BiAgentOrchestrator(chatClient, context, registry, dataMapper,
-                dishMapper, userMapper, new AiModelConfig(), mock(TableService.class), memoryStub());
+                dishMapper, userMapper, new AiModelConfig(), mock(TableService.class), memoryStub(),
+                mock(com.example.foodrecommend.service.CopilotActionService.class));
 
         WaiterCopilotService waiterCopilotService = mock(WaiterCopilotService.class);
         waiterOrchestrator = new WaiterAgentOrchestrator(chatClient, memoryStub(), new AiModelConfig(),

@@ -273,6 +273,9 @@ public class AiRerankServiceImpl implements AiRerankService {
             // message.content 本身就是可直接解析的 JSON，避免推理模型把
             // 思考过程写进 content 导致 extractJson 取到不可解析的内容。
             body.put("response_format", Map.of("type", "json_object"));
+            // 关闭思维链（实测开启时 reasoning 消耗 2200~2900 token、耗时 10~15s，关闭后 0.7s）。
+            // 排序是确定性任务，不需要推理。
+            body.put("thinking", Map.of("type", "disabled"));
 
             String baseUrl = (config.getBaseUrl() != null && !config.getBaseUrl().trim().isEmpty())
                     ? config.getBaseUrl()
