@@ -50,6 +50,8 @@ public interface CopilotActionService {
             // 财务类
             "ABNORMAL_CLEAR_TABLE",
             // 权限类
-            "CREATE_STAFF", "UPDATE_STAFF", "UPDATE_STAFF_STATUS", "RESET_STAFF_PASSWORD", "DELETE_STAFF"
+            "CREATE_STAFF", "UPDATE_STAFF", "UPDATE_STAFF_STATUS", "RESET_STAFF_PASSWORD", "DELETE_STAFF",
+            // 桌台运营与品质运营
+            "CLEAN_TABLE", "INIT_DEFAULT_TABLES", "RESOLVE_DISH_ANOMALY"
     );
 }

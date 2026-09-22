@@ -11,6 +11,7 @@ import com.example.foodrecommend.entity.CopilotPendingAction;
 import com.example.foodrecommend.entity.Dish;
 import com.example.foodrecommend.mapper.CopilotPendingActionMapper;
 import com.example.foodrecommend.service.CopilotActionService;
+import com.example.foodrecommend.service.DishEvolutionQueryService;
 import com.example.foodrecommend.service.DishService;
 import com.example.foodrecommend.service.TableService;
 import com.example.foodrecommend.service.UserService;
@@ -56,6 +57,8 @@ public class CopilotActionServiceImpl implements CopilotActionService {
     private final TableService tableService;
     /** 员工管理（权限类写操作）——第二阶段接入 */
     private final UserService userService;
+    /** 菜品品质预警处置——第三阶段接入 */
+    private final DishEvolutionQueryService dishEvolutionQueryService;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
@@ -331,6 +334,25 @@ public class CopilotActionServiceImpl implements CopilotActionService {
                 Long id = payload.path("id").asLong();
                 userService.deleteWaiter(id);
                 yield build(action, true, "已删除该员工账号", 1);
+            }
+            // ---------- 桌台运营与品质运营（第三批） ----------
+            case "CLEAN_TABLE" -> {
+                Long id = payload.path("id").asLong();
+                var dto = tableService.cleanTable(id);
+                yield build(action, true, "已清台「" + dto.getTableNumber() + "」", 1);
+            }
+            case "INIT_DEFAULT_TABLES" -> {
+                Long storeId = payload.path("storeId").asLong(action.getStoreId() == null ? 1L : action.getStoreId());
+                List<com.example.foodrecommend.dto.TableDTO> created = tableService.initDefaultTables(storeId);
+                int n = created == null ? 0 : created.size();
+                yield build(action, true, "已初始化 " + n + " 张默认餐桌", n);
+            }
+            case "RESOLVE_DISH_ANOMALY" -> {
+                Long id = payload.path("id").asLong();
+                String notes = payload.path("notes").asText("");
+                dishEvolutionQueryService.resolveAnomaly(id,
+                        notes.isEmpty() ? "店主通过 AI 助手标记处理" : notes);
+                yield build(action, true, "已将该菜品品质预警标记为已处理", 1);
             }
             default -> throw new BusinessException("不支持的动作类型: " + action.getActionType());
         };

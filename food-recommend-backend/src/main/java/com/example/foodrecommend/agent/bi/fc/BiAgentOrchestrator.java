@@ -702,6 +702,27 @@ public class BiAgentOrchestrator {
                     return registerWrite(storeId, ownerId, convId, pendingSink, "DELETE_STAFF", "HIGH",
                             "将删除员工账号「" + args.path("name").asText("ID " + args.path("id").asLong()) + "」（不可恢复）", p);
                 }
+                // ---------- 桌台运营与品质运营（第三批） ----------
+                case "clean_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "CLEAN_TABLE", "NORMAL",
+                            "将正常清台「" + args.path("tableNumber").asText("ID " + args.path("id").asLong()) + "」", p);
+                }
+                case "init_default_tables" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("storeId", args.path("storeId").asLong(storeId));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "INIT_DEFAULT_TABLES", "HIGH",
+                            "将初始化本店默认桌台（会一次性创建一批餐桌）", p);
+                }
+                case "resolve_dish_anomaly" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("notes", args.path("notes").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "RESOLVE_DISH_ANOMALY", "NORMAL",
+                            "将把菜品「" + args.path("dishName").asText("异常记录 " + args.path("id").asLong())
+                                    + "」的品质预警标记为已处理", p);
+                }
                 default -> {
                     return err("未知工具 " + tool + "。可用工具: " + String.join(", ",
                             QUERY_TOOLS) + ", render_chart, navigate, reply_directly, "

@@ -109,7 +109,18 @@ public final class BiToolCatalog {
                     "{\"id\":\"员工ID 必填\",\"password\":\"新密码 必填(至少6位)\",\"name\":\"员工姓名，用于摘要 可选\"}"),
             new ToolDef("delete_staff",
                     "删除员工账号（高危不可逆）。调用后生成待确认卡片。",
-                    "{\"id\":\"员工ID 必填\",\"name\":\"员工姓名，用于摘要 可选\"}")
+                    "{\"id\":\"员工ID 必填\",\"name\":\"员工姓名，用于摘要 可选\"}"),
+
+            // ---------- 桌台运营与品质运营（第三批） ----------
+            new ToolDef("clean_table",
+                    "正常清台：客人已结账离店后释放餐桌（与 abnormal_clear_table 不同，清台不涉及损失）。调用后生成待确认卡片。",
+                    "{\"id\":\"桌台ID 必填（先 query_table_panorama 查）\",\"tableNumber\":\"桌号，用于摘要 可选\"}"),
+            new ToolDef("init_default_tables",
+                    "初始化本店默认桌台（高危批量操作：会一次性创建一批餐桌）。仅在门店尚未配置桌台、或店主明确要求重置桌台时调用；调用后生成待确认卡片。",
+                    "{\"storeId\":\"门店ID 可选默认1\"}"),
+            new ToolDef("resolve_dish_anomaly",
+                    "把一条菜品品质预警标记为「已处理」并归档（如后厨已调整配方）。先 list 出异常再用本工具。",
+                    "{\"id\":\"异常记录ID 必填\",\"notes\":\"处理说明 可选，如 已调整辣度\",\"dishName\":\"菜品名，用于摘要 可选\"}")
     );
 
     private BiToolCatalog() {}

@@ -52,6 +52,8 @@ class CopilotActionServiceImplTest {
     private TableService tableService;
     @Mock
     private com.example.foodrecommend.service.UserService userService;
+    @Mock
+    private com.example.foodrecommend.service.DishEvolutionQueryService dishEvolutionQueryService;
 
     @InjectMocks
     private CopilotActionServiceImpl service;
@@ -464,6 +466,84 @@ class CopilotActionServiceImplTest {
 
         assertThat(result.getMessage()).contains("小八");
         verify(userService).updateWaiter(eq(8L), eq("小八"), eq("13900000000"));
+    }
+
+    // ---------------- 第三批：桌台运营与品质运营 ----------------
+
+    @Test
+    @DisplayName("分发：CLEAN_TABLE 正常清台（非高危）")
+    void dispatchCleanTable() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 3));
+        CopilotPendingAction a = pending("act_1", "CLEAN_TABLE", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var dto = new com.example.foodrecommend.dto.TableDTO();
+        dto.setTableNumber("B3");
+        when(tableService.cleanTable(3L)).thenReturn(dto);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getMessage()).contains("B3");
+        verify(tableService).cleanTable(3L);
+    }
+
+    @Test
+    @DisplayName("CLEAN_TABLE 登记为 NORMAL 风险（与异常清台区分）")
+    void cleanTableIsNormalRisk() {
+        CopilotPendingAction created = service.create("CLEAN_TABLE", "将清台", "NORMAL",
+                "{\"id\":3}", 1L, 9L, null);
+        assertThat(created.getRiskLevel()).isEqualTo("NORMAL");
+    }
+
+    @Test
+    @DisplayName("分发：INIT_DEFAULT_TABLES 批量创建并返回张数（HIGH 风险）")
+    void dispatchInitDefaultTables() throws Exception {
+        String payload = om.writeValueAsString(Map.of("storeId", 1));
+        CopilotPendingAction a = pending("act_1", "INIT_DEFAULT_TABLES", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var t1 = new com.example.foodrecommend.dto.TableDTO();
+        t1.setTableNumber("A1");
+        var t2 = new com.example.foodrecommend.dto.TableDTO();
+        t2.setTableNumber("A2");
+        when(tableService.initDefaultTables(1L)).thenReturn(List.of(t1, t2));
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getAffectedCount()).isEqualTo(2);
+        assertThat(result.getMessage()).contains("2 张默认餐桌");
+        verify(tableService).initDefaultTables(1L);
+    }
+
+    @Test
+    @DisplayName("分发：RESOLVE_DISH_ANOMALY 标记品质预警；notes 为空时用兜底文案")
+    void dispatchResolveDishAnomaly() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 11));
+        CopilotPendingAction a = pending("act_1", "RESOLVE_DISH_ANOMALY", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("已处理");
+        ArgumentCaptor<String> notesCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dishEvolutionQueryService).resolveAnomaly(eq(11L), notesCaptor.capture());
+        assertThat(notesCaptor.getValue()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("分发：RESOLVE_DISH_ANOMALY 透传店主填写的处理说明")
+    void dispatchResolveDishAnomalyWithNotes() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 11, "notes", "已调整辣度"));
+        CopilotPendingAction a = pending("act_1", "RESOLVE_DISH_ANOMALY", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        service.confirm("act_1", 1L, 9L);
+
+        verify(dishEvolutionQueryService).resolveAnomaly(11L, "已调整辣度");
     }
 
     @Test
