@@ -4,6 +4,22 @@
 > 均表现为"我的新增被整段删除、无对方新内容"，已从 HEAD 恢复）。
 > 所以合并后请**逐项核对**以下标记——缺一项，就说明合并把某一侧的功能弄丢了。
 
+## ⭐ 最新合并状态（2026-09-22 更新）
+
+- **xt 的第一批（Excel 导入 + 审批框架 + 8 写工具）已被合入 yyy**：见 yyy 提交 `340890e`
+  「merge: integrate remote xt updates into yyy (SSE streaming, Excel dish import, action approval, and UI optimizations)」
+- **当前分叉**（以 `f6fef91` 为新 merge-base）：
+  - **xt 独有 4 个提交**：`2fe1dd4`（财务+权限类）、`4b1d362`（桌台运营+品质）、`c755c35`（并行改动同步）、`e5703bf`（本清单）
+  - **yyy 独有 5 个提交**：`65e4a22`（异常清台责任血缘 + 还款闭环 + 桌台状态一致性）、`340890e`（合并 xt 第一批）、`4cc99af`、`9ab2f8b`、`ebf9dc4`
+- **SSE 流式已在双方**：`f8c13d0`~`3ad7a27`（SSE 流式输出/打字机/三端流式体验）在 xt 历史中，已随 `f6fef91` 进入 yyy；`CopilotStreamController`、前端 `markdown.js` 均在。
+- **剩余待双向合并的就是上面这 4 + 5 个提交**；预计真冲突仍只有 `package.json`。
+
+## ⚠️ `65e4a22`（yyy）与第二批工具的关系
+
+yyy 的 `65e4a22` 给异常清台加了**责任血缘与还款闭环**（`repayAbnormalClear`、`RepayAbnormalClearRequest`、`TableServiceImpl +218 行`），
+**与 xt 第二批的 `abnormal_clear_table` 工具兼容**——工具调用的是 `tableService.abnormalClearTable(tableId, request)`，该方法签名未变，yyy 侧只是增强了内部血缘与还款能力。
+合并后建议追加一个 `repay_abnormal_clear` 工具（还款属财务类·HIGH），把这条闭环也暴露给智能体。
+
 ## A. 必须存在的后端文件与标记
 
 ### 1. 写操作审批框架 + 17 个写工具（xt 侧，勿丢）
@@ -43,16 +59,35 @@ clean_table  init_default_tables  resolve_dish_anomaly
 - `security/SecurityConfig.java` 含 **"双层防御"** 注释（顾客语音 401 修复，防 iOS/代理丢 Header）
 - `service/CopilotMemoryService.java` + `impl/CopilotMemoryServiceImpl.java`（Copilot 会话/长期记忆）
 - `agent/waiter/fc/*`（WaiterAgentOrchestrator / WaiterToolCatalog 等，服务员端 LLM FC 智能体）
+- **SSE 流式**（⚠️ 两侧都有，需确认合并后仍完整）：
+  - 后端：`controller/CopilotStreamController.java`、`BiAgentOrchestrator.StreamListener` 接口、`CopilotStreamListenerTest`
+  - 前端：`utils/markdown.js`、`OwnerCopilotDrawer.vue` 的 SSE 分支（`chunk.type` 处理、打字机、`revealedSteps`）
+  - 修复链：`f8c13d0`（SSE 流式输出）→ `4a6fe84`（ASYNC 派发流收尾）→ `f913dbf`（字面星号闪烁）→ `9f4cee8`（三端流式体验）→ `3ad7a27`（打字机被掐断）
+- **异常清台责任血缘 + 还款闭环**（`65e4a22`）：
+  - `TableServiceImpl` 的 +218 行（血缘、桌台状态一致性、还款）
+  - `RepayAbnormalClearRequest` DTO、`TableController.repayAbnormalClear`、`CustomerDiningController.repaySession`
+  - `AbnormalTableClearLog` 新增字段（生产库需 `ALTER TABLE`，见 B 节）
 - `pages/dining/dining.js` 保留 `getCustomerAuthToken()` 与两处 `header['Authorization'] = 'Bearer ' + token`
 - `pages/dining/dining.js` 的 544 行重构（checkout 清栈、桌台缓存清理、安全重绑）——合并冲突时**两边都要保**
 
 ## B. 数据库
 
-- 生产库必须存在表 `copilot_pending_action`：
-  ```sql
-  SHOW TABLES FROM food_recommend LIKE 'copilot%';
-  ```
-  缺失则执行 `main/resources/db/schema.sql` 中该表的 `CREATE TABLE` 语句。
+1. 生产库必须存在表 `copilot_pending_action`：
+   ```sql
+   SHOW TABLES FROM food_recommend LIKE 'copilot%';
+   ```
+   缺失则执行 `main/resources/db/schema.sql` 中该表的 `CREATE TABLE` 语句。
+
+2. **`abnormal_table_clear_log` 需要 5 个补缴字段**（yyy 的 `65e4a22` 还款闭环，缺了会运行时报错）：
+   ```sql
+   ALTER TABLE food_recommend.abnormal_table_clear_log
+     ADD COLUMN repay_status  VARCHAR(20)  DEFAULT 'UNPAID' COMMENT '补缴状态: UNPAID/REPAID',
+     ADD COLUMN repay_time    DATETIME     DEFAULT NULL    COMMENT '补缴到账时间',
+     ADD COLUMN repay_channel VARCHAR(50)  DEFAULT NULL    COMMENT '补缴渠道: WECHAT_ONLINE/OFFLINE_COUNTER',
+     ADD COLUMN repay_operator VARCHAR(100) DEFAULT NULL   COMMENT '补缴核销人',
+     ADD COLUMN repay_amount  DECIMAL(10,2) DEFAULT NULL   COMMENT '补缴到账金额';
+   ```
+   （先 `SHOW COLUMNS FROM food_recommend.abnormal_table_clear_log LIKE 'repay_%';` 确认是否已加）
 
 ## C. 唯一预期的真冲突
 
