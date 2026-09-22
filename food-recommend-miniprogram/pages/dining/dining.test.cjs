@@ -1013,8 +1013,8 @@ test('AI smart meal planning structured option tabs (人数/场景/预算/口味
     activeTab: 'ai'
   })
 
-  // 1. 就餐人数选项卡点击切换
-  assert.equal(page.data.selectedPeople, '1')
+  // 1. 就餐人数选项卡点击切换 (默认与顶部就餐人数 2 人保持严格一致)
+  assert.equal(page.data.selectedPeople, '2')
   await page.onSelectPeople({ currentTarget: { dataset: { val: '3-4' } } })
   assert.equal(page.data.selectedPeople, '3-4')
   assert.equal(apiCalls.length, 1)

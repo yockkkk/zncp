@@ -108,6 +108,23 @@ public class CustomerDiningController {
         return Result.success("补缴结账成功，感谢您的光临与诚信！", tableService.repayBySessionId(sessionId, request));
     }
 
+    /** 顾客线上补缴异常清台挂账（按订单ID反查补缴） */
+    @PostMapping("/order/{orderId}/repay")
+    public Result<com.example.foodrecommend.dto.AbnormalTableClearVO> repayOrder(
+            @org.springframework.web.bind.annotation.PathVariable("orderId") Long orderId,
+            @RequestBody(required = false) com.example.foodrecommend.dto.RepayAbnormalClearRequest request) {
+        if (request == null) {
+            request = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
+        }
+        if (request.getChannel() == null || request.getChannel().trim().isEmpty()) {
+            request.setChannel("WECHAT_ONLINE");
+        }
+        if (request.getOperator() == null || request.getOperator().trim().isEmpty()) {
+            request.setOperator("顾客微信自主补缴");
+        }
+        return Result.success("补缴结账成功，感谢您的光临与诚信！", tableService.repayByOrderId(orderId, request));
+    }
+
     /** 查询当前就餐会话状态与实时订单进度 */
     @GetMapping("/status")
     public Result<com.example.foodrecommend.dto.CustomerDiningSessionStatusResponse> getSessionStatus(

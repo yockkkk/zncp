@@ -614,6 +614,34 @@ public class TableServiceImpl implements TableService {
 
     @Override
     @Transactional
+    public AbnormalTableClearVO repayByOrderId(Long orderId, RepayAbnormalClearRequest request) {
+        if (orderId == null) {
+            throw new BusinessException("订单ID不能为空");
+        }
+        String sid = null;
+        if (waiterNotificationEventMapper != null) {
+            WaiterNotificationEvent ev = waiterNotificationEventMapper.selectById(orderId);
+            if (ev != null) {
+                sid = ev.getSessionId();
+                if ((sid == null || sid.isBlank()) && ev.getPayloadJson() != null && objectMapper != null) {
+                    try {
+                        WaiterRecommendationEventDTO payload = objectMapper.readValue(
+                                ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
+                        if (payload != null && payload.getSessionId() != null) {
+                            sid = payload.getSessionId();
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        if (sid == null || sid.isBlank()) {
+            throw new BusinessException("未找到与订单 #" + orderId + " 关联的就餐会话");
+        }
+        return repayBySessionId(sid, request);
+    }
+
+    @Override
+    @Transactional
     public AbnormalTableClearVO repayByLogId(Long logId, RepayAbnormalClearRequest request) {
         if (logId == null) {
             throw new BusinessException("异常清台记录ID不能为空");

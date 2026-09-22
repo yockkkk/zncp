@@ -462,6 +462,10 @@
   display: flex;
   align-items: center;
   gap: 8rpx;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6rpx;
+  margin-bottom: 8rpx;
 }
 
 .quick-chips-label {
@@ -469,18 +473,22 @@
   color: #94a3b8;
   flex-shrink: 0;
   font-weight: 700;
+  line-height: 52rpx;
 }
 
 .ai-chips-scroll {
   white-space: nowrap;
   flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
+  min-width: 0;
+  width: 0;
+  height: 52rpx;
+  line-height: 52rpx;
+  box-sizing: border-box;
 }
 
 .ai-quick-chip {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   font-size: 20rpx;
   color: #38bdf8;
   background: rgba(56, 189, 248, 0.1);
@@ -488,8 +496,10 @@
   border-radius: 20rpx;
   padding: 4rpx 14rpx;
   font-weight: 600;
-  margin-right: 8rpx;
+  margin-right: 12rpx;
   white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
   transition: all 0.15s ease;
 }
 
@@ -1127,34 +1137,71 @@
   justify-content: flex-end;
   align-items: center;
   gap: 16rpx;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10rpx;
 }
 
 .ai-ghost-btn {
-  margin: 0;
-  background: rgba(30, 41, 59, 0.5);
-  border: 1rpx solid rgba(148, 163, 184, 0.25);
-  border-radius: 12rpx;
-  color: #94a3b8;
-  font-size: 22rpx;
-  font-weight: 600;
-  padding: 8rpx 24rpx;
-  display: flex;
-  align-items: center;
-  gap: 6rpx;
+  margin: 0 !important;
+  width: auto !important;
+  min-width: unset !important;
+  max-width: unset !important;
+  min-height: unset !important;
+  height: 58rpx !important;
+  line-height: 58rpx !important;
+  background: rgba(30, 41, 59, 0.6) !important;
+  border: 1rpx solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 14rpx !important;
+  color: #94a3b8 !important;
+  font-size: 22rpx !important;
+  font-weight: 600 !important;
+  padding: 0 22rpx !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8rpx !important;
+  box-sizing: border-box !important;
+}
+
+.ai-ghost-btn::after {
+  display: none !important;
+  border: none !important;
+}
+
+.ai-ghost-btn[disabled] {
+  opacity: 0.45 !important;
+  background: rgba(30, 41, 59, 0.3) !important;
+  color: #64748b !important;
+  border-color: rgba(148, 163, 184, 0.15) !important;
 }
 
 .ai-submit-btn {
-  margin: 0;
-  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
-  border-radius: 12rpx;
-  color: #031524;
-  font-size: 24rpx;
-  font-weight: 800;
-  padding: 8rpx 28rpx;
-  display: flex;
-  align-items: center;
-  gap: 6rpx;
-  box-shadow: 0 4rpx 14rpx rgba(56, 189, 248, 0.28);
+  margin: 0 !important;
+  width: auto !important;
+  min-width: unset !important;
+  max-width: unset !important;
+  min-height: unset !important;
+  height: 58rpx !important;
+  line-height: 58rpx !important;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%) !important;
+  border: none !important;
+  border-radius: 14rpx !important;
+  color: #031524 !important;
+  font-size: 24rpx !important;
+  font-weight: 800 !important;
+  padding: 0 28rpx !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8rpx !important;
+  box-shadow: 0 4rpx 14rpx rgba(56, 189, 248, 0.28) !important;
+  box-sizing: border-box !important;
+}
+
+.ai-submit-btn::after {
+  display: none !important;
+  border: none !important;
 }
 
 .ai-submit-btn.btn-disabled,

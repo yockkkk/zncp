@@ -225,6 +225,7 @@ Page({
       paymentStatus,
       payMethod: order.payMethod || 'WECHAT',
       sessionId: order.sessionId || '',
+      tableId: order.tableId || '',
       items,
       totalDishCount
     }
@@ -275,12 +276,19 @@ Page({
   async onTapRepay(e) {
     const dataset = (e && e.currentTarget && e.currentTarget.dataset) || {}
     const orderId = dataset.orderId || ''
-    const sessionId = dataset.sessionId || ''
+    let sessionId = dataset.sessionId || ''
     const tableNumber = dataset.tableNumber || '餐桌'
     const amount = dataset.amount || '0.00'
 
-    if (!sessionId) {
-      wx.showToast({ title: '无法获取订单关联会话标识', icon: 'none' })
+    if (!sessionId && orderId) {
+      const match = (this.data.orders || []).find((o) => String(o.orderId) === String(orderId))
+      if (match && match.sessionId) {
+        sessionId = match.sessionId
+      }
+    }
+
+    if (!sessionId && !orderId) {
+      wx.showToast({ title: '无法获取订单关联标识', icon: 'none' })
       return
     }
 
@@ -296,7 +304,10 @@ Page({
               wx.showLoading({ title: '正在微信支付...', mask: true })
             }
             try {
-              await api.post(`/customer/session/${encodeURIComponent(sessionId)}/repay`, {
+              const repayUrl = sessionId
+                ? `/customer/session/${encodeURIComponent(sessionId)}/repay`
+                : `/customer/order/${encodeURIComponent(orderId)}/repay`
+              await api.post(repayUrl, {
                 amount: Number(amount) || null,
                 channel: 'WECHAT_ONLINE',
                 operator: '顾客微信自主补缴',

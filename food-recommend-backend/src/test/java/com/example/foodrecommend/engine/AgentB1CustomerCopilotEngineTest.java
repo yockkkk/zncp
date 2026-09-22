@@ -547,4 +547,82 @@ class AgentB1CustomerCopilotEngineTest {
         assertEquals("CART_ADD_AND_SUBMIT", resp.getActionCard().getAction());
         assertEquals(List.of("🔍 定位菜品: 精品五花肉", "🛒 加入购物车: 数量 x2", "🧾 自动提交点单"), resp.getActionTrace());
     }
+
+    @Test
+    @DisplayName("用户口味诉求：帮我点两份辣一点的、酸一点的、实惠一点的菜，三个人吃 -> 智能推荐在售酸辣实惠菜品，杜绝未提供报错")
+    void testRecommendationForSourSpicyAffordableThreePeople() {
+        Dish suancaiyu = new Dish();
+        suancaiyu.setId(201L);
+        suancaiyu.setName("酸菜鱼");
+        suancaiyu.setPrice(new BigDecimal("42.00"));
+        suancaiyu.setTaste("酸辣");
+        suancaiyu.setCategory("川湘菜");
+
+        Dish yuxiang = new Dish();
+        yuxiang.setId(202L);
+        yuxiang.setName("鱼香肉丝");
+        yuxiang.setPrice(new BigDecimal("20.00"));
+        yuxiang.setTaste("酸甜微辣");
+        yuxiang.setCategory("家常菜");
+
+        Dish gongbao = new Dish();
+        gongbao.setId(203L);
+        gongbao.setName("宫保鸡丁");
+        gongbao.setPrice(new BigDecimal("22.00"));
+        gongbao.setTaste("微辣");
+        gongbao.setCategory("家常菜");
+
+        Dish baiqie = new Dish();
+        baiqie.setId(204L);
+        baiqie.setName("白切鸡");
+        baiqie.setPrice(new BigDecimal("38.00"));
+        baiqie.setTaste("清淡");
+        baiqie.setCategory("粤菜");
+
+        List<Dish> menu = List.of(suancaiyu, yuxiang, gongbao, baiqie);
+
+        CustomerCopilotChatRequest req = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_REC_001")
+                .message("帮我点两份辣一点的、酸一点的、实惠一点的菜，三个人吃")
+                .cart(Collections.emptyList())
+                .build();
+
+        CustomerCopilotChatResponse resp = engine.analyze(req, menu, Collections.emptyList());
+
+        assertNotNull(resp);
+        assertEquals(CustomerCopilotIntent.RECOMMENDATION_QUERY.name(), resp.getIntent());
+        assertNotNull(resp.getRecommendationCard());
+        assertFalse(resp.getReply().contains("暂未提供"));
+        assertTrue(resp.getReply().contains("鱼香肉丝") || resp.getReply().contains("酸菜鱼"));
+        assertFalse(resp.getRecommendationCard().getItems().isEmpty());
+    }
+
+    @Test
+    @DisplayName("用户点未在售但有近似同系菜品：点红烧肉 -> 自动匹配并推荐红烧排骨")
+    void testSimilarDishRecommendation() {
+        Dish paigu = new Dish();
+        paigu.setId(301L);
+        paigu.setName("红烧排骨");
+        paigu.setPrice(new BigDecimal("35.00"));
+        paigu.setTaste("咸甜");
+        paigu.setCategory("家常菜");
+
+        List<Dish> menu = List.of(paigu);
+
+        CustomerCopilotChatRequest req = CustomerCopilotChatRequest.builder()
+                .sessionId("SESS_REC_002")
+                .message("帮我点两份红烧肉")
+                .cart(Collections.emptyList())
+                .build();
+
+        // 模拟 LLM 解析将 candidateDish 设为 "红烧肉"，进入 buildLlmActionResponse
+        CustomerCopilotChatResponse resp = engine.buildLlmActionResponse(
+                "CART_MUTATION", null, "红烧肉", 2, req, menu, Collections.emptyList());
+
+        assertNotNull(resp);
+        assertEquals(CustomerCopilotIntent.RECOMMENDATION_QUERY.name(), resp.getIntent());
+        assertNotNull(resp.getRecommendationCard());
+        assertTrue(resp.getReply().contains("红烧排骨"));
+        assertEquals("红烧排骨", resp.getRecommendationCard().getItems().get(0).getName());
+    }
 }

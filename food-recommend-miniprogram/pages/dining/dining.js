@@ -292,7 +292,7 @@ Page({
     ],
 
     // 选中状态
-    selectedPeople: '1',
+    selectedPeople: '2',
     selectedScene: '便餐',
     selectedBudget: '不限',
     customBudget: '',
@@ -474,6 +474,7 @@ Page({
       sessionId: active.sessionId,
       partySize,
       partySizeText,
+      selectedPeople: partySize,
       selectedTableId: tableId,
       selectedPartySize: partySize,
       isTableAndPartyConfirmed: true,
@@ -521,6 +522,7 @@ Page({
         profileModalVisible: false,
         partySize: savedPartySize,
         partySizeText: partyOpt ? partyOpt.label : (savedPartySize + '人'),
+        selectedPeople: savedPartySize,
         selectedPartySize: savedPartySize
       })
 
@@ -784,6 +786,7 @@ Page({
       tableNumber,
       partySize: targetPartySize,
       partySizeText,
+      selectedPeople: targetPartySize,
       selectedTableId: targetTableId,
       selectedPartySize: targetPartySize,
       dinerCount: partyNum,
@@ -888,6 +891,7 @@ Page({
     this.setData({
       partySize: size,
       partySizeText: label,
+      selectedPeople: size,
       selectedPartySize: size,
       dinerCount: num,
       inputCount: num,
@@ -911,6 +915,7 @@ Page({
           this.setData({
             partySize: String(res.partySize),
             partySizeText: confirmedLabel,
+            selectedPeople: String(res.partySize),
             memberCount: res.memberCount || num
           })
         }
@@ -1049,6 +1054,7 @@ Page({
         tableNumber: res.tableNumber || ('#' + this.data.tableId),
         partySize: effectivePartySize,
         partySizeText: effectivePartySize + '人',
+        selectedPeople: effectivePartySize,
         selectedPartySize: effectivePartySize,
         memberCount: res.memberCount || Number(effectivePartySize) || 1,
         accumulatedTags: tags,
@@ -1134,6 +1140,7 @@ Page({
           tableNumber: statusRes.tableNumber || this.data.tableNumber,
           partySize: effectivePartySize,
           partySizeText: effectivePartySize + '人',
+          selectedPeople: effectivePartySize,
           selectedPartySize: effectivePartySize,
           memberCount: statusRes.memberCount || Number(effectivePartySize) || this.data.memberCount,
           orders: statusRes.orders || [],
@@ -1641,7 +1648,18 @@ Page({
     if (this.data.generating) return
     const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
     if (!val || val === this.data.selectedPeople) return
-    this.setData({ selectedPeople: val })
+    const partyOpt = (this.data.partySizeOptions || []).find(o => o.size === String(val))
+    const partySizeText = partyOpt ? partyOpt.label : (val + '人')
+    this.setData({
+      selectedPeople: val,
+      partySize: String(val),
+      partySizeText,
+      selectedPartySize: String(val),
+      dinerCount: Number(val) || 1,
+      inputCount: Number(val) || 1,
+      memberCount: Number(val) || 1
+    })
+    wx.setStorageSync('customer_party_size', String(val))
     this.triggerHaptic()
     this.syncStructuredTags()
   },
