@@ -76,6 +76,10 @@ public class VoiceUnderstandingServiceImpl implements VoiceUnderstandingService 
         body.put("max_tokens", config.getMaxTokens() > 0 ? config.getMaxTokens() : 800);
         body.put("temperature", 0.3);
         body.put("response_format", Map.of("type", "json_object"));
+        // 关闭思维链。deepseek-flash 默认会先产出大量 reasoning_content：
+        // 实测同一请求开启时 completion=2978（其中 reasoning=2904）、耗时 14.49s；
+        // 显式关闭后 completion=73、耗时 0.71s。本任务是确定性的标签抽取，不需要推理。
+        body.put("thinking", Map.of("type", "disabled"));
 
         log.info("Agent0-语音理解: 使用模型 [{}] 解析, len={}", config.getModel(), voiceText.length());
 

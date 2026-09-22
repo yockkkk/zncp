@@ -902,21 +902,22 @@ page {
 .copilot-fab-txt {
   font-size: 20rpx;
   font-weight: 800;
-  color: #a5b4fc;
+  color: #4f46e5;
   margin-top: 6rpx;
-  background: rgba(15, 23, 42, 0.75);
+  background: rgba(255, 255, 255, 0.92);
   padding: 2rpx 10rpx;
   border-radius: 12rpx;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
-/* 抽屉弹窗 */
+/* 抽屉弹窗（亮色主题） */
 .copilot-modal-mask {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: rgba(15, 23, 42, 0.45);
   z-index: 1000;
   display: flex;
   flex-direction: column;
@@ -924,12 +925,13 @@ page {
 }
 
 .copilot-drawer {
-  background: #0f172a;
+  background: #f8fafc;
   border-top-left-radius: 36rpx;
   border-top-right-radius: 36rpx;
-  border-top: 2rpx solid rgba(99, 102, 241, 0.4);
-  padding: 28rpx 28rpx 40rpx;
-  max-height: 80vh;
+  border-top: 2rpx solid rgba(99, 102, 241, 0.25);
+  padding: 28rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
+  /* 固定高度 + 纵向 flex：消息区自动占满剩余空间，避免 80vh/48vh 双硬顶造成的拥挤 */
+  height: 84vh;
   display: flex;
   flex-direction: column;
 }
@@ -938,9 +940,10 @@ page {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1rpx solid rgba(148, 163, 184, 0.15);
+  border-bottom: 1rpx solid #e2e8f0;
   padding-bottom: 18rpx;
   margin-bottom: 16rpx;
+  flex-shrink: 0;
 }
 
 .copilot-header-left {
@@ -951,12 +954,12 @@ page {
 .copilot-badge {
   font-size: 30rpx;
   font-weight: 800;
-  color: #818cf8;
+  color: #4f46e5;
 }
 
 .copilot-sub {
   font-size: 20rpx;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 4rpx;
 }
 
@@ -972,27 +975,29 @@ page {
   flex-wrap: wrap;
   gap: 12rpx;
   margin-bottom: 16rpx;
+  flex-shrink: 0;
 }
 
 .copilot-chip {
-  background: rgba(99, 102, 241, 0.15);
-  border: 1rpx solid rgba(99, 102, 241, 0.35);
-  color: #a5b4fc;
+  background: rgba(79, 70, 229, 0.06);
+  border: 1rpx solid rgba(79, 70, 229, 0.25);
+  color: #4f46e5;
   font-size: 22rpx;
   padding: 8rpx 16rpx;
   border-radius: 20rpx;
 }
 
-/* 消息流 */
+/* 消息流：flex:1 占满抽屉剩余高度 */
 .copilot-msg-list {
-  max-height: 48vh;
-  overflow-y: auto;
-  margin-bottom: 20rpx;
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 16rpx;
 }
 
 .copilot-msg-item {
   display: flex;
-  margin-bottom: 16rpx;
+  align-items: flex-start;
+  margin-bottom: 14rpx;
 }
 
 .copilot-msg-item.user {
@@ -1003,39 +1008,126 @@ page {
   justify-content: flex-start;
 }
 
+/* 助手头像 */
+.copilot-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12rpx;
+  flex-shrink: 0;
+}
+
+.copilot-avatar-icon {
+  font-size: 30rpx;
+}
+
 .copilot-msg-bubble {
-  max-width: 80%;
+  max-width: 86%;
   padding: 14rpx 20rpx;
   border-radius: 20rpx;
   font-size: 26rpx;
-  line-height: 1.5;
+  line-height: 1.55;
+  box-sizing: border-box;
 }
 
 .copilot-msg-item.user .copilot-msg-bubble {
-  background: #4f46e5;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
   color: #ffffff;
   border-bottom-right-radius: 4rpx;
 }
 
 .copilot-msg-item.assistant .copilot-msg-bubble {
-  background: #1e293b;
-  color: #f1f5f9;
+  background: #ffffff;
+  color: #1e293b;
   border-bottom-left-radius: 4rpx;
-  border: 1rpx solid rgba(148, 163, 184, 0.2);
+  border: 1rpx solid #e2e8f0;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.04);
+}
+
+/* 思考中占位气泡 */
+.thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.thinking-ring {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(99, 102, 241, 0.2);
+  border-top-color: #6366f1;
+  animation: copilot-ring-rotate 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.thinking-dots {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.thinking-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #6366f1;
+  animation: copilot-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.thinking-dot.d2 {
+  animation-delay: 0.15s;
+}
+
+.thinking-dot.d3 {
+  animation-delay: 0.3s;
+}
+
+.thinking-text {
+  font-size: 22rpx;
+  color: #64748b;
+}
+
+@keyframes copilot-ring-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes copilot-dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-8rpx); opacity: 1; }
+}
+
+/* 打字机光标 */
+.typing-cursor {
+  display: inline-block;
+  color: #6366f1;
+  animation: copilot-cursor-blink 0.8s step-end infinite;
+  margin-left: 2rpx;
+}
+
+@keyframes copilot-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
 }
 
 /* 推荐快捷建议 */
 .copilot-suggestions {
-  background: rgba(30, 41, 59, 0.7);
-  border: 1rpx dashed rgba(99, 102, 241, 0.35);
+  background: #ffffff;
+  border: 1rpx dashed rgba(79, 70, 229, 0.35);
   border-radius: 16rpx;
   padding: 16rpx;
   margin: 10rpx 0 16rpx 0;
+  flex-shrink: 0;
 }
 
 .sug-title {
   font-size: 20rpx;
-  color: #a5b4fc;
+  color: #4f46e5;
   font-weight: 600;
   display: block;
   margin-bottom: 10rpx;
@@ -1048,12 +1140,12 @@ page {
 }
 
 .sug-chip {
-  background: rgba(99, 102, 241, 0.2);
-  color: #c7d2fe;
+  background: rgba(79, 70, 229, 0.06);
+  color: #4f46e5;
   font-size: 22rpx;
   padding: 6rpx 14rpx;
   border-radius: 14rpx;
-  border: 1rpx solid rgba(99, 102, 241, 0.4);
+  border: 1rpx solid rgba(79, 70, 229, 0.3);
 }
 
 /* 底部输入栏 */
@@ -1062,15 +1154,16 @@ page {
   align-items: center;
   gap: 16rpx;
   padding-top: 10rpx;
+  flex-shrink: 0;
 }
 
 .copilot-text-input {
   flex: 1;
-  background: #1e293b;
-  border: 1rpx solid rgba(148, 163, 184, 0.3);
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
   border-radius: 32rpx;
   padding: 12rpx 24rpx;
-  color: #ffffff;
+  color: #1e293b;
   font-size: 26rpx;
   height: 68rpx;
   box-sizing: border-box;
@@ -1089,7 +1182,7 @@ page {
 }
 
 .copilot-send-btn[disabled] {
-  opacity: 0.5;
-  background: #475569 !important;
+  opacity: 0.6;
+  background: #e2e8f0 !important;
   color: #94a3b8 !important;
 }

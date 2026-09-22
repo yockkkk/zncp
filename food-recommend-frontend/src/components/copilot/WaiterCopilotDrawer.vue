@@ -9,10 +9,10 @@
       <span class="trigger-label">服务助手</span>
     </div>
 
-    <!-- 侧边抽屉面板 (现代圆角卡片抽屉) -->
+    <!-- 侧边抽屉面板 (现代圆角卡片抽屉，宽度随屏幕自适应) -->
     <el-drawer
       v-model="drawerVisible"
-      size="520px"
+      :size="drawerSize"
       direction="rtl"
       :destroy-on-close="false"
       class="copilot-drawer waiter-drawer"
@@ -80,8 +80,31 @@
                   </div>
                 </div>
 
-                <!-- 自然语言回复文本 -->
-                <div class="narrative-content">{{ msg.narrative }}</div>
+                <!-- 简版思维链：每轮工具调用真实完成即点亮一行徽标（流式 thought 帧驱动） -->
+                <div v-if="msg.thoughtSteps && msg.thoughtSteps.length" class="thought-steps-area">
+                  <div
+                    v-for="(step, sIdx) in msg.thoughtSteps"
+                    :key="sIdx"
+                    class="thought-step-badge"
+                    :class="{ failed: step.status === 'FAILED' }"
+                  >
+                    <span class="step-dot"></span>
+                    <span class="step-title">{{ step.title }}</span>
+                    <span v-if="step.toolName" class="step-tool">{{ step.toolName }}</span>
+                  </div>
+                </div>
+
+                <!-- 自然语言回复文本 (Markdown 渲染 + 打字机流式输出，内容已经 DOMPurify 消毒) -->
+                <!-- eslint-disable vue/no-v-html -->
+                <div
+                  class="narrative-content md-body"
+                  v-html="
+                    renderMarkdown(
+                      safeMarkdownPrefix(msg.typedText != null ? msg.typedText : msg.narrative)
+                    )
+                  "
+                />
+                <!-- eslint-enable vue/no-v-html -->
 
                 <!-- 动作联动反馈卡片 (若有结构化数据) -->
                 <div v-if="msg.actionType && msg.actionType !== 'NONE'" class="action-card-box">
@@ -130,10 +153,22 @@
             </div>
           </div>
 
-          <!-- 加载中占位 -->
-          <div v-if="loading" class="loading-bubble">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span>AI 助手正在同步后厨工单与桌台状态...</span>
+          <!-- 等待中占位：左侧助手头像 + 思考中组合动画（旋转圆环 + 跳动圆点 + 轮播文案） -->
+          <div v-if="loading" class="assistant-row thinking-row">
+            <div class="assistant-avatar-badge">
+              <el-icon :size="16"><Bell /></el-icon>
+            </div>
+            <div class="assistant-card thinking-card">
+              <div class="thinking-inner">
+                <span class="thinking-ring" />
+                <span class="thinking-dots">
+                  <span class="thinking-dot" />
+                  <span class="thinking-dot" />
+                  <span class="thinking-dot" />
+                </span>
+                <span class="thinking-text">{{ thinkingText }}</span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -199,7 +234,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Bell,
@@ -212,7 +247,9 @@ import {
 } from '@element-plus/icons-vue'
 import { ElNotification, ElMessage } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
-import { sendWaiterCopilotCommand } from '../../api'
+import { sendWaiterCopilotCommand, streamCopilotSSE } from '../../api'
+import { renderMarkdown } from '../../utils/markdown'
+import { pickThinkingPhrases, phraseForTool } from '../../utils/thinkingPhrases'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -223,6 +260,13 @@ const isListening = ref(false)
 let recognitionInstance = null
 const inputPrompt = ref('')
 const chatScrollRef = ref(null)
+
+// 抽屉宽度自适应：小屏（<768px）用近全屏宽度，桌面端保持固定 520px
+const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
+const drawerSize = computed(() => (windowWidth.value < 768 ? '94%' : '520px'))
+const handleWindowResize = () => {
+  windowWidth.value = window.innerWidth
+}
 
 const presetPrompts = [
   {
@@ -274,6 +318,8 @@ const toggleDrawer = () => {
 }
 
 const clearMessages = () => {
+  // 清空对话时终止所有进行中的打字机动画
+  clearAllMessageTimers()
   conversationId.value = null
   messages.value = [
     {
@@ -298,6 +344,128 @@ const scrollToBottom = () => {
       chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
     }
   })
+}
+
+/* ================= 等待态「思考中」轮播文案（场景化文案池） ================= */
+// 当前轮播文案池，由 startThinkingRotation(phrases) 按提问场景注入
+const thinkingTexts = ref(pickThinkingPhrases(''))
+const thinkingText = ref(thinkingTexts.value[0])
+let thinkingTimer = null
+
+const startThinkingRotation = (phrases) => {
+  stopThinkingRotation()
+  thinkingTexts.value = Array.isArray(phrases) && phrases.length ? phrases : pickThinkingPhrases('')
+  thinkingText.value = thinkingTexts.value[0]
+  let idx = 0
+  // 每 1.8s 轮播一条等待文案，响应返回或组件卸载时清除
+  thinkingTimer = setInterval(() => {
+    idx = (idx + 1) % thinkingTexts.value.length
+    thinkingText.value = thinkingTexts.value[idx]
+  }, 1800)
+}
+
+const stopThinkingRotation = () => {
+  if (thinkingTimer) {
+    clearInterval(thinkingTimer)
+    thinkingTimer = null
+  }
+}
+
+/* ============ 打字机中间态保护 ============ */
+// 打字机前缀可能停在 ** 未闭合处，此时 marked 会把定界符当字面量渲染出星号。
+// 渲染前移除悬挂的 ** 标记（只删 2 个符号、保留文字），闭合后再整体加粗，避免闪星号。
+const safeMarkdownPrefix = (text) => {
+  if (!text) return text
+  const count = (text.match(/\*\*/g) || []).length
+  if (count % 2 === 0) return text
+  const idx = text.lastIndexOf('**')
+  return text.slice(0, idx) + text.slice(idx + 2)
+}
+
+/* ============ 自适应打字机（借鉴 aichat 模板 createTypewriter） ============ */
+// 16ms tick（~60fps），按缓冲积压量动态调速：积压越多每 tick 吐字越多，但永不一次性全吐
+const createAdaptiveTypewriter = () => {
+  let buffer = ''
+  let timer = null
+  let callback = null
+  const TICK_INTERVAL = 16
+  // 缓冲积压每 80 字提升 1 字/tick，每 tick 上限 4 字（约 250 字/秒，600 字约 2.4 秒打完）
+  const SPEED_DIVISOR = 80
+  const MAX_CHARS_PER_TICK = 4
+
+  function start(cb) {
+    callback = cb
+    timer = setInterval(() => {
+      if (buffer.length > 0 && callback) {
+        const count = Math.min(
+          MAX_CHARS_PER_TICK,
+          Math.max(1, Math.ceil(buffer.length / SPEED_DIVISOR))
+        )
+        const text = buffer.slice(0, count)
+        buffer = buffer.slice(count)
+        callback(text)
+      }
+    }, TICK_INTERVAL)
+  }
+
+  function add(text) {
+    buffer += text
+  }
+
+  function stop() {
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+
+  function flush() {
+    const remaining = buffer
+    buffer = ''
+    return remaining
+  }
+
+  return { start, add, stop, flush }
+}
+
+/* ================= 打字机流式输出（非流式降级路径用） ================= */
+// 定时器统一存模块级 Map（不挂在消息对象上，避免被响应式系统 observe）
+const typeTimerMap = new Map()
+
+// 打字机：每 24ms 追加 2~3 个字符，当前子串经 renderMarkdown 渲染
+const startTypewriter = (msg) => {
+  const full = typeof msg.narrative === 'string' ? msg.narrative : ''
+  if (!full) {
+    // narrative 为空则跳过打字，直接显示
+    msg.typedText = ''
+    return
+  }
+  msg.typedText = ''
+  let pos = 0
+  const timer = setInterval(() => {
+    pos = Math.min(full.length, pos + 2 + Math.floor(Math.random() * 2))
+    msg.typedText = full.slice(0, pos)
+    // 打字期间保持滚动到底部
+    scrollToBottom()
+    if (pos >= full.length) {
+      clearInterval(timer)
+      typeTimerMap.delete(msg)
+      msg.typedText = full
+    }
+  }, 24)
+  typeTimerMap.set(msg, timer)
+}
+
+// 清空所有消息相关定时器（发新消息 / 清空对话 / 组件卸载时调用）
+const clearAllMessageTimers = () => {
+  typeTimerMap.forEach((timer, msg) => {
+    clearInterval(timer)
+    // 未完成的打字机直接补全为完整文本，避免停留在半截内容
+    if (msg && typeof msg.narrative === 'string') {
+      msg.typedText = msg.narrative
+    }
+  })
+  typeTimerMap.clear()
 }
 
 const getSpeechRecognitionClass = () => {
@@ -399,51 +567,187 @@ const sendMessage = async (isVoice = false) => {
     stopSpeechRecognition()
   }
 
+  // 发新消息前终止上一条消息可能仍在进行的打字机动画
+  clearAllMessageTimers()
+
   messages.value.push({
     role: 'user',
     content: query
   })
   inputPrompt.value = ''
   loading.value = true
+  // 启动「思考中」轮播文案（按服务指令场景选择文案池）
+  startThinkingRotation(pickThinkingPhrases(query))
   scrollToBottom()
 
-  try {
-    const res = await sendWaiterCopilotCommand({
-      storeId: auth.user?.storeId || 1,
-      waiterId: auth.user?.id || 1,
-      command: query,
-      commandText: query,
-      voiceMode: Boolean(isVoice),
-      conversationId: conversationId.value || undefined
-    })
+  // 流式路径：先推入空助手消息占位，thought 帧即推即亮，message 帧驱动自适应打字机
+  const assistantMsg = reactive({
+    role: 'assistant',
+    narrative: '',
+    typedText: '',
+    thoughtSteps: [],
+    actionType: null,
+    executed: false,
+    suggestions: [],
+    deepLinks: [
+      { label: '前往点单中心', path: '/waiter/orders' },
+      { label: '查看历史记录', path: '/waiter/history' }
+    ],
+    streaming: true
+  })
+  messages.value.push(assistantMsg)
+  scrollToBottom()
 
-    const data = res.data || {}
-    if (data.conversationId) {
-      conversationId.value = data.conversationId
+  const streamBody = {
+    storeId: auth.user?.storeId || 1,
+    waiterId: auth.user?.id || 1,
+    command: query,
+    commandText: query,
+    voiceMode: Boolean(isVoice),
+    conversationId: conversationId.value || undefined
+  }
+
+  // 自适应打字机：message 帧到达后把回复喂进缓冲，按积压量动态调速
+  const typewriter = createAdaptiveTypewriter()
+  let typewriterStarted = false
+  let targetText = '' // 本轮已收到的完整回复文本
+  let streamEnded = false // 流是否已结束（收到 done 或异常）
+  let typingFinalized = false
+
+  // 自然收尾：等打字机把已收到的全部文本输出完毕再调用（关键：不能在流结束时就 flush，
+  // 否则 message 帧与 done 帧同批到达会让动画刚启动就被掐断，表现为「整段瞬间全出」）
+  const finalizeTyping = () => {
+    if (typingFinalized) return
+    typingFinalized = true
+    typewriter.stop()
+    assistantMsg.typedText = targetText
+    assistantMsg.narrative = targetText
+    assistantMsg.streaming = false
+  }
+
+  // 立即收尾（异常/降级路径）：不等待动画，直接补全完整文本
+  const finishTypewriter = () => {
+    if (typingFinalized) return
+    typingFinalized = true
+    const remaining = typewriter.flush()
+    if (remaining) {
+      assistantMsg.typedText += remaining
     }
-    const newMsg = {
-      role: 'assistant',
-      narrative: data.reply || '指令已成功执行。',
-      actionType: data.actionType || null,
-      executed: Boolean(data.executed),
-      suggestions: data.suggestions || [],
-      deepLinks: [
-        { label: '前往点单中心', path: '/waiter/orders' },
-        { label: '查看历史记录', path: '/waiter/history' }
-      ]
+    typewriter.stop()
+    if (targetText) {
+      assistantMsg.typedText = targetText
+      assistantMsg.narrative = targetText
     }
-    messages.value.push(newMsg)
-  } catch (err) {
-    messages.value.push({
-      role: 'assistant',
-      narrative: '执行服务员指令时异常：' + (err.message || '网络连接超时'),
-      actionType: null,
-      executed: false,
-      suggestions: ['查看待出餐菜品', '查看所有就餐中桌位'],
-      deepLinks: [{ label: '前往点单中心', path: '/waiter/orders' }]
+    assistantMsg.streaming = false
+  }
+
+  const startTypewriterIfNeeded = () => {
+    if (typewriterStarted) return
+    typewriterStarted = true
+    typewriter.start((text) => {
+      assistantMsg.typedText += text
+      scrollToBottom()
+      // 流已结束且缓冲已空、已输出全部文本 → 自然收尾
+      if (streamEnded && assistantMsg.typedText.length >= targetText.length) {
+        finalizeTyping()
+      }
     })
+  }
+
+  try {
+    for await (const chunk of streamCopilotSSE('/waiter/copilot/command/stream', streamBody)) {
+      if (chunk.type === 'thought') {
+        // 每轮工具调用真实完成即推送：立即点亮简版思维链徽标
+        const step = chunk.content
+        if (step && typeof step === 'object') {
+          assistantMsg.thoughtSteps.push(step)
+          // 真实工具名命中映射时，立即把等待文案切为该工具语义
+          const toolPhrase = phraseForTool(step.toolName)
+          if (toolPhrase) {
+            thinkingText.value = toolPhrase
+          }
+          scrollToBottom()
+        }
+      } else if (chunk.type === 'message') {
+        // 最终回复帧：喂进打字机缓冲，由动画逐字播出
+        const reply = typeof chunk.content === 'string' ? chunk.content : ''
+        targetText = reply
+        assistantMsg.narrative = reply
+        if (reply) {
+          startTypewriterIfNeeded()
+          typewriter.add(reply)
+        }
+      } else if (chunk.type === 'done') {
+        // 完整载荷落地（intent/actionType/executed/suggestions/conversationId）
+        const data = typeof chunk.content === 'object' && chunk.content ? chunk.content : {}
+        if (data.conversationId) {
+          conversationId.value = data.conversationId
+        }
+        assistantMsg.actionType = data.actionType || null
+        assistantMsg.executed = Boolean(data.executed)
+        if (Array.isArray(data.suggestions) && data.suggestions.length) {
+          assistantMsg.suggestions = data.suggestions
+        }
+      } else if (chunk.type === 'error') {
+        throw new Error(typeof chunk.content === 'string' ? chunk.content : '服务员智能体异常')
+      }
+    }
+
+    // 流已结束：不立即 flush，交给打字机自然播完（回调内检测到全部输出后收尾）
+    streamEnded = true
+    if (!targetText) {
+      targetText = '指令已成功执行。'
+      assistantMsg.narrative = targetText
+      assistantMsg.typedText = targetText
+      finalizeTyping()
+    } else if (!typewriterStarted || assistantMsg.typedText.length >= targetText.length) {
+      // 打字机未启动或已输出完毕 → 立即收尾
+      finalizeTyping()
+    }
+  } catch (err) {
+    // 流式异常降级：回退旧非流式接口重试一次
+    finishTypewriter()
+    assistantMsg.streaming = false
+    console.warn('[WaiterCopilot] 流式链路异常，降级非流式接口:', err.message)
+    try {
+      const res = await sendWaiterCopilotCommand(streamBody)
+      const data = res.data || {}
+      if (data.conversationId) {
+        conversationId.value = data.conversationId
+      }
+      const idx = messages.value.indexOf(assistantMsg)
+      if (idx >= 0) messages.value.splice(idx, 1)
+      messages.value.push({
+        role: 'assistant',
+        narrative: data.reply || '指令已成功执行。',
+        actionType: data.actionType || null,
+        executed: Boolean(data.executed),
+        suggestions: data.suggestions || [],
+        deepLinks: [
+          { label: '前往点单中心', path: '/waiter/orders' },
+          { label: '查看历史记录', path: '/waiter/history' }
+        ],
+        typedText: ''
+      })
+      startTypewriter(messages.value[messages.value.length - 1])
+    } catch (fallbackErr) {
+      const idx = messages.value.indexOf(assistantMsg)
+      if (idx >= 0) messages.value.splice(idx, 1)
+      messages.value.push({
+        role: 'assistant',
+        narrative: '执行服务员指令时异常：' + (fallbackErr.message || '网络连接超时'),
+        actionType: null,
+        executed: false,
+        suggestions: ['查看待出餐菜品', '查看所有就餐中桌位'],
+        deepLinks: [{ label: '前往点单中心', path: '/waiter/orders' }],
+        typedText: ''
+      })
+      startTypewriter(messages.value[messages.value.length - 1])
+    }
   } finally {
     loading.value = false
+    // 响应返回，停止轮播文案
+    stopThinkingRotation()
     scrollToBottom()
   }
 }
@@ -630,9 +934,15 @@ watch(drawerVisible, (visible) => {
 
 onMounted(() => {
   connectWebSocket()
+  // 监听窗口尺寸变化，驱动抽屉宽度自适应
+  window.addEventListener('resize', handleWindowResize)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', handleWindowResize)
+  // 组件卸载时清理所有轮播/打字机定时器
+  stopThinkingRotation()
+  clearAllMessageTimers()
   cleanupSocket()
   if (recognitionInstance) {
     try {
@@ -942,13 +1252,76 @@ onUnmounted(() => {
   margin-top: 1px;
 }
 
-/* 自然语言叙述 */
+/* 简版思维链徽标：每轮工具调用真实完成即点亮一行（流式 thought 帧驱动） */
+.thought-steps-area {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.thought-step-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #92400e;
+  animation: thought-fade-in-up 0.3s ease;
+}
+
+.thought-step-badge.failed {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+.thought-step-badge.failed .step-dot {
+  background: #ef4444;
+}
+
+.step-title {
+  font-weight: 600;
+}
+
+.step-tool {
+  margin-left: auto;
+  padding: 1px 8px;
+  background: #fef3c7;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  color: #b45309;
+}
+
+@keyframes thought-fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 自然语言叙述（Markdown 渲染，换行交给 markdown 处理） */
 .narrative-content {
   font-size: 14px;
   color: #1e293b;
   line-height: 1.6;
   margin-bottom: 12px;
-  white-space: pre-line;
 }
 
 /* 动作反馈卡片 */
@@ -1205,14 +1578,232 @@ onUnmounted(() => {
   }
 }
 
-.loading-bubble {
+/* 等待态「思考中」组合动画（旋转圆环 + 跳动圆点 + 轮播文案，琥珀主题） */
+.thinking-row {
+  align-self: flex-start;
+  width: 100%;
+}
+
+.thinking-card {
+  padding: 12px 14px;
+}
+
+.thinking-inner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+/* 旋转圆环：border 双色 + 0.8s 线性无限旋转 */
+.thinking-ring {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid #fde68a;
+  border-top-color: #d97706;
+  animation: thinking-rotate 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes thinking-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 三个跳动圆点，错开 delay 形成波浪 */
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+  animation: thinking-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.thinking-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.thinking-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes thinking-dot-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.thinking-text {
   font-size: 12px;
+  color: #b45309;
+}
+
+/* ================= Markdown 正文样式（v-html 内容需 :deep 穿透，琥珀主题） ================= */
+.md-body {
+  word-break: break-word;
+}
+
+.md-body :deep(p) {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
+.md-body :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.md-body :deep(h1),
+.md-body :deep(h2),
+.md-body :deep(h3),
+.md-body :deep(h4) {
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 10px 0 6px;
+  color: #78350f;
+}
+
+.md-body :deep(h1) {
+  font-size: 17px;
+}
+
+.md-body :deep(h2) {
+  font-size: 16px;
+}
+
+.md-body :deep(h3) {
+  font-size: 15px;
+}
+
+.md-body :deep(h4) {
+  font-size: 14px;
+}
+
+.md-body :deep(ul),
+.md-body :deep(ol) {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+
+.md-body :deep(li) {
+  margin: 2px 0;
+  line-height: 1.6;
+}
+
+.md-body :deep(strong) {
+  font-weight: 700;
+  color: #92400e;
+}
+
+.md-body :deep(a) {
   color: #d97706;
-  padding: 8px 12px;
-  background: #fffbeb;
+  text-decoration: none;
+}
+
+.md-body :deep(a:hover) {
+  text-decoration: underline;
+}
+
+/* 表格：横向滚动容器防撑破气泡 */
+.md-body :deep(.md-table-wrap) {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.md-body :deep(table) {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+
+.md-body :deep(th),
+.md-body :deep(td) {
+  border: 1px solid #fde68a;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.md-body :deep(th) {
+  background: #fef3c7;
+  font-weight: 600;
+  color: #92400e;
+}
+
+/* 行内代码 */
+.md-body :deep(code) {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  background: #fef3c7;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12.5px;
+  color: #92400e;
+}
+
+/* 代码块：外包容器 + 语言角标 + 深琥珀底 */
+.md-body :deep(.code-block-wrapper) {
+  position: relative;
+  margin: 8px 0;
   border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #fde68a;
+}
+
+.md-body :deep(.code-lang) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  color: #fcd34d;
+  background: rgba(69, 26, 3, 0.85);
+  border-bottom-left-radius: 6px;
+}
+
+.md-body :deep(pre) {
+  background: #451a03;
+  padding: 10px 12px;
+  overflow-x: auto;
+  margin: 0;
+  border-radius: 0;
+}
+
+.md-body :deep(pre code) {
+  background: transparent;
+  color: #fde68a;
+  padding: 0;
+  font-size: 12px;
+}
+
+/* 引用块：左边框 + 缩进 + 灰字 */
+.md-body :deep(blockquote) {
+  border-left: 3px solid #f59e0b;
+  padding-left: 10px;
+  margin: 8px 0;
+  color: #64748b;
+}
+
+.md-body :deep(blockquote p) {
+  margin: 0;
+}
+
+.md-body :deep(hr) {
+  border: none;
+  border-top: 1px solid #fde68a;
+  margin: 10px 0;
 }
 </style>

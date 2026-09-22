@@ -37,4 +37,7 @@ public class OwnerCopilotChatResponse implements Serializable {
 
     @Schema(description = "数据血缘与追溯元数据（R8标准）")
     private com.example.foodrecommend.model.bi.DataLineageVO dataLineage;
+
+    @Schema(description = "待确认的写/高危动作（前端渲染「确认执行 / 取消」卡片）。为空表示本次无需确认")
+    private List<PendingActionVO> pendingActions;
 }

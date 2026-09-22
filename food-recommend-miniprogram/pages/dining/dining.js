@@ -2,6 +2,11 @@ const api = require('../../utils/api')
 const config = require('../../config')
 const customerIdentity = require('../../utils/customerIdentity')
 const voiceRecorder = require('../../utils/voiceRecorder')
+const mdParser = require('../../utils/mdParser')
+const thinkingPhrases = require('../../utils/thinkingPhrases')
+
+// Copilot 欢迎语文案（推送时同步生成富文本 html 字段，支持 Markdown 子集渲染）
+const COPILOT_WELCOME_TEXT = '您好！我是您的智味 AI 伙伴。您可以对我说：“帮我加2份五花肉并下单”、“加2碗米饭”或“催一下菜”，我将实时为您追踪执行并可极速自动下单！'
 
 function parseQueryString(qs) {
   const result = {}
@@ -253,6 +258,48 @@ Page({
     globalDiseases: [],
     hasTags: false,
     result: null,
+    aiQuickChips: ['微辣酸香', '清淡免辣', '少油低卡', '不要香菜', '朋友聚餐', '有老人小孩', '实惠便餐', '招牌特色'],
+
+    // 结构化选项卡配置 (选项卡矩阵)
+    PEOPLE_OPTIONS: [
+      { val: '1', label: '1人' },
+      { val: '2', label: '2人' },
+      { val: '3-4', label: '3-4人' },
+      { val: '5-6', label: '5-6人' },
+      { val: '7-8', label: '7-8人' },
+      { val: '8+', label: '8人以上' }
+    ],
+    SCENE_OPTIONS: [
+      { val: '便餐', label: '日常便餐', icon: '🍲', desc: '家常省心' },
+      { val: '朋友聚餐', label: '朋友聚餐', icon: '🍻', desc: '畅快小酌' },
+      { val: '同学聚会', label: '同学聚会', icon: '🎓', desc: '热闹实惠' },
+      { val: '生日派对', label: '生日庆祝', icon: '🎂', desc: '好彩头·仪式' },
+      { val: '家庭亲子', label: '家庭亲子', icon: '👨‍👩‍👧', desc: '老少咸宜' },
+      { val: '商务宴请', label: '商务宴请', icon: '💼', desc: '体面排面' },
+      { val: '情侣约会', label: '情侣约会', icon: '🌹', desc: '浪漫精致' }
+    ],
+    BUDGET_OPTIONS: [
+      { val: '实惠', label: '经济实惠', sub: '~¥35/人', icon: '🏷️' },
+      { val: '中等', label: '品质适中', sub: '~¥70/人', icon: '💎' },
+      { val: '高端', label: '豪华盛宴', sub: '~¥120+/人', icon: '👑' },
+      { val: '不限', label: '丰俭由人', sub: '不限预算', icon: '🌟' }
+    ],
+    TASTE_OPTIONS: [
+      '清淡免辣', '微辣酸香', '麻辣浓郁', '酸甜开胃', '少油低卡', '咸香下饭', '营养温补'
+    ],
+    AVOID_OPTIONS: [
+      '不吃香菜', '不吃葱蒜', '不吃羊肉', '花生过敏', '海鲜过敏', '胃病少刺激', '痛风低嘌呤'
+    ],
+
+    // 选中状态
+    selectedPeople: '1',
+    selectedScene: '便餐',
+    selectedBudget: '不限',
+    customBudget: '',
+    selectedTastes: [],
+    selectedAvoids: [],
+    showOptionsDrawer: false,
+    showVoiceDrawer: false,
 
     // ===== 3. 我的桌单 (Line 3) =====
     orders: [],
@@ -283,6 +330,7 @@ Page({
     copilotVisible: false,
     copilotInput: '',
     copilotLoading: false,
+    copilotThinkingText: '正在理解您的问题…',
     copilotRecording: false,
     copilotRecordDuration: 0,
     copilotRecordCancelling: false,
@@ -290,7 +338,8 @@ Page({
     copilotMessages: [
       {
         role: 'assistant',
-        content: '您好！我是您的智味 AI 伙伴。您可以对我说：“帮我加2份五花肉并下单”、“加2碗米饭”或“催一下菜”，我将实时为您追踪执行并可极速自动下单！',
+        content: COPILOT_WELCOME_TEXT,
+        html: mdParser.parseMarkdown(COPILOT_WELCOME_TEXT),
         structuredCard: {
           badge: '推荐',
           title: '招牌精品菜品速选',
@@ -921,6 +970,8 @@ Page({
   onHide() {
     this._isVisible = false
     this.stopStatusPolling()
+    // 页面切后台时立即结束打字动画，消息以完整最终文本呈现
+    this._abortCopilotAnimation(true)
   },
 
   onUnload() {
@@ -928,6 +979,8 @@ Page({
     this._isDestroyed = true
     this._isMounted = false
     this.stopStatusPolling()
+    // 页面卸载时清理思维链/打字机动画定时器（页面销毁后无需再写回视图）
+    this._abortCopilotAnimation(false)
     if (typeof clearInterval === 'function' && this._copilotTimer) {
       clearInterval(this._copilotTimer)
       this._copilotTimer = null
@@ -1521,6 +1574,24 @@ Page({
     this.setData({ voiceText: '' })
   },
 
+  appendAiQuickChip(e) {
+    if (this.data.generating) return
+    const chip = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.chip
+    if (!chip) return
+    let current = (this.data.voiceText || '').trim()
+    if (current.includes(chip)) {
+      wx.showToast({ title: '已添加该偏好', icon: 'none' })
+      return
+    }
+    const updated = current ? `${current}，${chip}` : chip
+    this.setData({ voiceText: updated })
+    try {
+      if (typeof wx.vibrateShort === 'function') {
+        wx.vibrateShort({ type: 'light' })
+      }
+    } catch (err) {}
+  },
+
   async submitVoiceText() {
     if (this.data.generating) return
     if (!this.data.voiceText.trim()) {
@@ -1546,12 +1617,162 @@ Page({
   applyVoiceResponse(res) {
     const tags = (res && res.accumulatedTags) || {}
     const parsedText = (res && res.parsedText) || ''
+    const avoids = [
+      ...(tags.avoidIngredients || []),
+      ...(tags.allergens || []).map(a => a.includes('过敏') ? a : `${a}过敏`),
+      ...(tags.diseases || [])
+    ]
+    const isStandardBudget = ['实惠', '中等', '高端', '不限'].includes(tags.budgetLevel)
     this.setData({
       accumulatedTags: tags,
       recommendationReady: !!(res && res.recommendationReady),
       hasTags: this.hasAnyTags(tags),
-      voiceText: parsedText || this.data.voiceText || ''
+      voiceText: parsedText || this.data.voiceText || '',
+      selectedPeople: tags.peopleCount || this.data.selectedPeople || '1',
+      selectedScene: tags.diningScene || this.data.selectedScene || '便餐',
+      selectedBudget: tags.budgetLevel || this.data.selectedBudget || '不限',
+      customBudget: (!isStandardBudget && tags.budgetLevel) ? tags.budgetLevel : '',
+      selectedTastes: tags.tastePreferences || this.data.selectedTastes || [],
+      selectedAvoids: avoids.length ? avoids : this.data.selectedAvoids
     })
+  },
+
+  onSelectPeople(e) {
+    if (this.data.generating) return
+    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    if (!val || val === this.data.selectedPeople) return
+    this.setData({ selectedPeople: val })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  onSelectScene(e) {
+    if (this.data.generating) return
+    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    if (!val || val === this.data.selectedScene) return
+    this.setData({ selectedScene: val })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  onSelectBudget(e) {
+    if (this.data.generating) return
+    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    if (!val || val === this.data.selectedBudget) return
+    this.setData({
+      selectedBudget: val,
+      customBudget: ''
+    })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  onCustomBudgetInput(e) {
+    if (this.data.generating) return
+    const val = (e.detail && e.detail.value != null ? e.detail.value : '')
+    const trimmed = val.trim()
+    this.setData({
+      customBudget: val,
+      selectedBudget: trimmed || '不限'
+    })
+    if (this._budgetSyncTimer) clearTimeout(this._budgetSyncTimer)
+    this._budgetSyncTimer = setTimeout(() => {
+      this.syncStructuredTags()
+    }, 400)
+  },
+
+  clearCustomBudget() {
+    if (this.data.generating) return
+    this.setData({
+      customBudget: '',
+      selectedBudget: '不限'
+    })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  toggleOptionsDrawer() {
+    this.setData({ showOptionsDrawer: !this.data.showOptionsDrawer })
+    this.triggerHaptic()
+  },
+
+  onToggleTaste(e) {
+    if (this.data.generating) return
+    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    if (!val) return
+    let list = [...(this.data.selectedTastes || [])]
+    const idx = list.indexOf(val)
+    if (idx >= 0) list.splice(idx, 1)
+    else list.push(val)
+    this.setData({ selectedTastes: list })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  onToggleAvoid(e) {
+    if (this.data.generating) return
+    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    if (!val) return
+    let list = [...(this.data.selectedAvoids || [])]
+    const idx = list.indexOf(val)
+    if (idx >= 0) list.splice(idx, 1)
+    else list.push(val)
+    this.setData({ selectedAvoids: list })
+    this.triggerHaptic()
+    this.syncStructuredTags()
+  },
+
+  toggleVoiceDrawer() {
+    this.setData({ showVoiceDrawer: !this.data.showVoiceDrawer })
+  },
+
+  triggerHaptic() {
+    try {
+      if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' })
+    } catch (e) {}
+  },
+
+  async syncStructuredTags() {
+    const avoids = this.data.selectedAvoids || []
+    const allergens = avoids.filter(a => a.includes('过敏')).map(a => a.replace('过敏', ''))
+    const diseases = avoids.filter(a => a.includes('病') || a.includes('痛风')).map(a => a.replace('少刺激', '').replace('低嘌呤', ''))
+    const ingredients = avoids.filter(a => !a.includes('过敏') && !a.includes('病') && !a.includes('痛风')).map(a => a.replace('不吃', ''))
+
+    const tagsPayload = {
+      peopleCount: this.data.selectedPeople,
+      diningScene: this.data.selectedScene,
+      budgetLevel: this.data.selectedBudget,
+      tastePreferences: this.data.selectedTastes || [],
+      avoidIngredients: ingredients,
+      allergens: allergens,
+      diseases: diseases
+    }
+
+    // 乐观更新本地已收录画像
+    const mergedTags = { ...(this.data.accumulatedTags || {}), ...tagsPayload }
+    this.setData({
+      accumulatedTags: mergedTags,
+      hasTags: true,
+      recommendationReady: true
+    })
+
+    if (!this.data.sessionId) return
+    try {
+      const res = await api.post('/customer/session/tags/update', {
+        sessionId: this.data.sessionId,
+        openid: this.data.openid,
+        tags: tagsPayload
+      })
+      if (res && res.accumulatedTags) {
+        this.setData({
+          accumulatedTags: res.accumulatedTags,
+          hasTags: this.hasAnyTags(res.accumulatedTags),
+          recommendationReady: true
+        })
+      }
+    } catch (err) {
+      // 弱网或离线静默降级，不阻断顾客选餐流程
+    }
   },
 
   resetPreferences() {
@@ -1575,7 +1796,14 @@ Page({
             hasTags: false,
             recommendationReady: false,
             voiceText: '',
-            result: null
+            result: null,
+            selectedPeople: '1',
+            selectedScene: '便餐',
+            selectedBudget: '不限',
+            customBudget: '',
+            selectedTastes: [],
+            selectedAvoids: [],
+            showOptionsDrawer: false
           })
           wx.showToast({ title: '偏好已清空', icon: 'success' })
         } catch (err) {
@@ -2048,7 +2276,8 @@ Page({
 
   async sendCopilotMessage() {
     const query = String(this.data.copilotInput || '').trim()
-    if (!query || this.data.copilotLoading) return
+    // copilotLoading 覆盖请求期，_copilotBusy 覆盖思维链点亮与打字机动画期，均禁止重复发送
+    if (!query || this.data.copilotLoading || this._copilotBusy) return
 
     if (this.data.diningStage === 'CHECKED_OUT') {
       wx.showToast({ title: '当前就餐已结账，请重新选桌开台', icon: 'none' })
@@ -2078,6 +2307,10 @@ Page({
       copilotLoading: true,
       copilotScrollTarget: 'copilot-bottom-anchor'
     })
+    // 动画期间加内部发送锁，直至打字机收尾或异常兜底时释放
+    this._copilotBusy = true
+    // 请求进行中启动场景化思考文案轮播（无定时器环境自动跳过）
+    this._startThinkingRotation(query)
 
     try {
       const cartItems = Object.values(this.data.cart || {}).map(i => ({
@@ -2126,11 +2359,13 @@ Page({
       if (isDirectAdd && card.dishId) {
         if (!this._isTableAndPartyConfirmed() || this.data.diningStage === 'CHECKED_OUT') {
           this.showTableAndPartyModal()
+          const tableTip = '请先绑定餐桌并确认就餐人数，即可为您将菜品加入购物车~'
+          this._copilotBusy = false
           this.setData({
             copilotLoading: false,
             copilotMessages: [
               ...this.data.copilotMessages,
-              { role: 'assistant', content: '请先绑定餐桌并确认就餐人数，即可为您将菜品加入购物车~' }
+              { role: 'assistant', content: tableTip, html: mdParser.parseMarkdown(tableTip) }
             ]
           })
           wx.showToast({ title: '请先选桌并确认就餐人数', icon: 'none' })
@@ -2221,13 +2456,12 @@ Page({
             meta: `数量: ${card.delta || targetQty} 份 · 批次 #${batchNumber}`
           }
 
-          const assistantMsg = {
-            role: 'assistant',
-            content: reply || `已为您成功添加【${card.dishName}】并自动提交点单！后厨正在备菜中。`,
+          const autoOrderReply = reply || `已为您成功添加【${card.dishName}】并自动提交点单！后厨正在备菜中。`
+          const assistantMsg = this._buildTypingAssistantMessage({
             actionTrace,
             structuredCard,
             orderBatchCard
-          }
+          })
           if (res.clarificationOptions && res.clarificationOptions.length > 0) {
             assistantMsg.clarificationOptions = res.clarificationOptions
           }
@@ -2239,6 +2473,7 @@ Page({
             copilotLoading: false,
             copilotScrollTarget: 'copilot-bottom-anchor'
           })
+          this._playCopilotMessageAnimation(this.data.copilotMessages.length - 1, autoOrderReply)
 
           wx.showToast({ title: '点单已送达后厨！', icon: 'success' })
           setTimeout(() => {
@@ -2254,12 +2489,10 @@ Page({
           meta: `单价: ¥${card.unitPrice != null ? card.unitPrice : 0} · 调整: +${card.delta || targetQty} 份`
         }
 
-        const assistantMsg = {
-          role: 'assistant',
-          content: reply,
+        const assistantMsg = this._buildTypingAssistantMessage({
           actionTrace,
           structuredCard
-        }
+        })
         if (res.clarificationOptions && res.clarificationOptions.length > 0) {
           assistantMsg.clarificationOptions = res.clarificationOptions
         }
@@ -2274,6 +2507,7 @@ Page({
           copilotLoading: false,
           copilotScrollTarget: 'copilot-bottom-anchor'
         })
+        this._playCopilotMessageAnimation(this.data.copilotMessages.length - 1, reply)
 
         wx.showToast({ title: '已添加: ' + (card.dishName || '菜品'), icon: 'success' })
         setTimeout(() => {
@@ -2316,29 +2550,26 @@ Page({
           `🛒 校验购物车菜品: 共 ${savedCartList.length} 种`,
           `🧾 自动提交点单: 批次 #${batchNumber}`
         ])
+        const batchReply = '已为您将购物车中所有菜品自动提交后厨点单！后厨正在加急备菜。'
         this.setData({
           copilotMessages: [
             ...this.data.copilotMessages,
-            {
-              role: 'assistant',
-              content: '已为您将购物车中所有菜品自动提交后厨点单！后厨正在加急备菜。',
+            this._buildTypingAssistantMessage({
               actionTrace,
               orderBatchCard
-            }
+            })
           ],
           copilotLoading: false,
           copilotScrollTarget: 'copilot-bottom-anchor'
         })
+        this._playCopilotMessageAnimation(this.data.copilotMessages.length - 1, batchReply)
         wx.showToast({ title: '点单已送达后厨！', icon: 'success' })
         return
       }
 
       // 减菜/退菜/其他意图展示
       const formattedTrace = res.actionTrace ? this.formatActionTrace(res.actionTrace) : null
-      const assistantMsg = {
-        role: 'assistant',
-        content: reply
-      }
+      const assistantMsg = this._buildTypingAssistantMessage({})
       if (formattedTrace && formattedTrace.length > 0) {
         assistantMsg.actionTrace = formattedTrace
       }
@@ -2361,6 +2592,7 @@ Page({
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
+      this._playCopilotMessageAnimation(this.data.copilotMessages.length - 1, reply)
     } catch (err) {
       const fallbackCard = {
         type: 'DEGRADATION_FALLBACK',
@@ -2368,12 +2600,16 @@ Page({
         tip: 'AI 管家遇到网络波动或服务繁忙，您可以重试或通过以下方式继续：',
         lastQuery: query
       }
+      const fallbackText = '抱歉，服务繁忙：' + (err.message || '请稍候再试')
+      // 异常路径直接完整呈现，不进入打字机动画
+      this._copilotBusy = false
       this.setData({
         copilotMessages: [
           ...this.data.copilotMessages,
           {
             role: 'assistant',
-            content: '抱歉，服务繁忙：' + (err.message || '请稍候再试'),
+            content: fallbackText,
+            html: mdParser.parseMarkdown(fallbackText),
             fallbackCard
           }
         ],
@@ -2381,7 +2617,197 @@ Page({
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
+    } finally {
+      // 请求结束（含各分支提前 return）统一停止思考文案轮播
+      this._stopThinkingRotation()
     }
+  },
+
+  // ===== 助手消息渲染动画：思维链逐步点亮 + 打字机渐进输出 =====
+
+  // 构造带打字机标记的助手消息：content 先置空由动画渐进填充，html 在打完后生成；
+  // 兼容性红线：完整最终文本语义由动画收尾保证（item.content 始终在静止态为完整文本）
+  _buildTypingAssistantMessage(fields) {
+    const msg = {
+      role: 'assistant',
+      content: '',
+      typing: true,
+      html: '',
+      ...(fields || {})
+    }
+    if (Array.isArray(msg.actionTrace)) {
+      // 思维链步骤初始全部未点亮，由动画逐条揭示
+      msg.actionTrace = msg.actionTrace.map(step => ({ ...step, revealed: false }))
+    }
+    return msg
+  },
+
+  // 播放单条助手消息动画：trace 每 350ms 点亮一条，随后每 30ms 输出 2 个字符；
+  // 运行环境不支持 setInterval（如 node 测试沙箱）时直接一次性完整渲染，保证行为可断言
+  _playCopilotMessageAnimation(msgIndex, fullContent) {
+    const fullText = String(fullContent == null ? '' : fullContent)
+    this._clearCopilotAnimationTimers()
+
+    if (typeof setInterval !== 'function' || typeof clearInterval !== 'function') {
+      this._finishCopilotAnimation(msgIndex, fullText)
+      return
+    }
+
+    const current = this.data.copilotMessages && this.data.copilotMessages[msgIndex]
+    const traceLen = current && Array.isArray(current.actionTrace) ? current.actionTrace.length : 0
+    // 进度游标必须显式初始化：否则 typeIdx/traceIdx 为 undefined，
+    // 运算得到 NaN 会让切片恒为空、比较恒为 false，动画永久卡死在打字态（真机可见、测试沙箱因无定时器而掩盖）
+    this._copilotAnimState = { msgIndex, fullText, typeIdx: 0, traceIdx: 0 }
+
+    // 打字机阶段：渐进更新 content 触发视图，并交替滚动锚点保证最新内容可见
+    const startTyping = () => {
+      if (!this._copilotAnimState) return
+      this._copilotTypeTimer = setInterval(() => {
+        if (!this._copilotAnimState) return
+        try {
+          const state = this._copilotAnimState
+          // 自适应步长：长文本每 tick 多打几个字，整体耗时稳定在约 2 秒内
+          const step = Math.min(4, Math.max(1, Math.ceil((fullText.length - state.typeIdx) / 60)))
+          state.typeIdx = Math.min(fullText.length, state.typeIdx + step)
+          state.scrollFlip = !state.scrollFlip
+          const msgs = this.data.copilotMessages.slice()
+          if (!msgs[msgIndex]) {
+            this._finishCopilotAnimation(msgIndex, fullText)
+            return
+          }
+          msgs[msgIndex] = { ...msgs[msgIndex], content: fullText.slice(0, state.typeIdx) }
+          this.setData({
+            copilotMessages: msgs,
+            copilotScrollTarget: state.scrollFlip ? 'copilot-bottom-anchor' : ''
+          })
+          if (state.typeIdx >= fullText.length) {
+            this._finishCopilotAnimation(msgIndex, fullText)
+          }
+        } catch (e) {
+          this._finishCopilotAnimation(msgIndex, fullText)
+        }
+      }, 30)
+    }
+
+    if (traceLen > 0) {
+      // 思维链点亮阶段：每 350ms 揭示一条步骤
+      this._copilotTraceTimer = setInterval(() => {
+        if (!this._copilotAnimState) return
+        try {
+          const state = this._copilotAnimState
+          state.traceIdx += 1
+          const msgs = this.data.copilotMessages.slice()
+          const msg = msgs[msgIndex]
+          if (!msg) {
+            this._finishCopilotAnimation(msgIndex, fullText)
+            return
+          }
+          msgs[msgIndex] = {
+            ...msg,
+            actionTrace: (msg.actionTrace || []).map((step, idx) => ({
+              ...step,
+              revealed: idx < state.traceIdx
+            }))
+          }
+          this.setData({
+            copilotMessages: msgs,
+            copilotScrollTarget: 'copilot-bottom-anchor'
+          })
+          // 按当前最新揭示的步骤切换思考文案（无法识别时保持原文案）
+          const latestStep = (msgs[msgIndex].actionTrace || [])[state.traceIdx - 1]
+          if (latestStep) {
+            const phrase = thinkingPhrases.phraseForTrace(
+              (latestStep.title || '') + ' ' + (latestStep.icon || '')
+            )
+            if (phrase) this.setData({ copilotThinkingText: phrase })
+          }
+          if (state.traceIdx >= traceLen) {
+            if (this._copilotTraceTimer) {
+              clearInterval(this._copilotTraceTimer)
+              this._copilotTraceTimer = null
+            }
+            startTyping()
+          }
+        } catch (e) {
+          this._finishCopilotAnimation(msgIndex, fullText)
+        }
+      }, 350)
+    } else {
+      startTyping()
+    }
+  },
+
+  // 动画收尾：一次性写入完整文本与富文本 html，解除发送锁
+  _finishCopilotAnimation(msgIndex, fullText) {
+    this._clearCopilotAnimationTimers()
+    this._copilotAnimState = null
+    this._copilotBusy = false
+    const msgs = (this.data.copilotMessages || []).slice()
+    const msg = msgs[msgIndex]
+    if (!msg) return
+    msgs[msgIndex] = {
+      ...msg,
+      content: fullText,
+      typing: false,
+      html: mdParser.parseMarkdown(fullText || ''),
+      actionTrace: Array.isArray(msg.actionTrace)
+        ? msg.actionTrace.map(step => ({ ...step, revealed: true }))
+        : msg.actionTrace
+    }
+    this.setData({
+      copilotMessages: msgs,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+  },
+
+  // 清理思维链点亮与打字机定时器
+  _clearCopilotAnimationTimers() {
+    if (typeof clearInterval === 'function') {
+      if (this._copilotTraceTimer) {
+        clearInterval(this._copilotTraceTimer)
+        this._copilotTraceTimer = null
+      }
+      if (this._copilotTypeTimer) {
+        clearInterval(this._copilotTypeTimer)
+        this._copilotTypeTimer = null
+      }
+    }
+  },
+
+  // 页面隐藏/卸载时的动画兜底：applyFullText 为 true 时立即以完整文本呈现
+  _abortCopilotAnimation(applyFullText) {
+    const anim = this._copilotAnimState
+    this._clearCopilotAnimationTimers()
+    this._stopThinkingRotation()
+    this._copilotAnimState = null
+    this._copilotBusy = false
+    if (anim && applyFullText) {
+      this._finishCopilotAnimation(anim.msgIndex, anim.fullText)
+    }
+  },
+
+  // ===== 场景化思考文案轮播：请求进行中每 1.8s 切换一条文案 =====
+
+  // 无定时器环境（如 node 测试沙箱）直接跳过轮播，仅保留静态文案，保证行为可断言
+  _startThinkingRotation(question) {
+    this._stopThinkingRotation()
+    const phrases = thinkingPhrases.pickThinkingPhrases(question)
+    if (!phrases || phrases.length === 0) return
+    this.setData({ copilotThinkingText: phrases[0] })
+    if (typeof setInterval !== 'function' || typeof clearInterval !== 'function') return
+    this._thinkingPhraseIndex = 0
+    this._thinkingTimer = setInterval(() => {
+      this._thinkingPhraseIndex = (this._thinkingPhraseIndex + 1) % phrases.length
+      this.setData({ copilotThinkingText: phrases[this._thinkingPhraseIndex] })
+    }, 1800)
+  },
+
+  _stopThinkingRotation() {
+    if (typeof clearInterval === 'function' && this._thinkingTimer) {
+      clearInterval(this._thinkingTimer)
+    }
+    this._thinkingTimer = null
+    this._thinkingPhraseIndex = 0
   },
 
   async confirmCopilotActionCard() {
@@ -2405,7 +2831,7 @@ Page({
         currentActionCard: null,
         copilotMessages: [
           ...this.data.copilotMessages,
-          { role: 'assistant', content: '✅ 购物车已为您成功清空。' }
+          { role: 'assistant', content: '✅ 购物车已为您成功清空。', contentHtml: mdParser.parseMarkdown('✅ 购物车已为您成功清空。') }
         ]
       })
       wx.showToast({ title: '购物车已清空', icon: 'success' })
@@ -2420,7 +2846,7 @@ Page({
       currentActionCard: null,
       copilotMessages: [
         ...this.data.copilotMessages,
-        { role: 'assistant', content: '好的，已取消本次菜品调整。' }
+        { role: 'assistant', content: '好的，已取消本次菜品调整。', contentHtml: mdParser.parseMarkdown('好的，已取消本次菜品调整。') }
       ]
     })
   },
@@ -2459,6 +2885,7 @@ Page({
     this.recalculateCart(cart)
     this.highlightAndScrollToDish(card.dishId)
 
+    const updatedQtyText = `✅ 已成功为您将【${card.dishName}】份数修改为 ${targetQty} 份！`
     this.setData({
       currentActionCard: null,
       highlightDishId: card.dishId,
@@ -2466,7 +2893,8 @@ Page({
         ...this.data.copilotMessages,
         {
           role: 'assistant',
-          content: `✅ 已成功为您将【${card.dishName}】份数修改为 ${targetQty} 份！`
+          content: updatedQtyText,
+          contentHtml: mdParser.parseMarkdown(updatedQtyText)
         }
       ]
     })
@@ -2571,13 +2999,15 @@ Page({
         reason: card.reason || '顾客通过智能管家申请退菜'
       })
 
+      const returnSubmittedText = `已为您向服务员台提交【${card.dishName}】退菜申请工单，服务员正前往处理！`
       this.setData({
         currentActionCard: null,
         copilotMessages: [
           ...this.data.copilotMessages,
           {
             role: 'assistant',
-            content: `已为您向服务员台提交【${card.dishName}】退菜申请工单，服务员正前往处理！`
+            content: returnSubmittedText,
+            contentHtml: mdParser.parseMarkdown(returnSubmittedText)
           }
         ]
       })

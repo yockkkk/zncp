@@ -116,6 +116,75 @@ export const rebuildDishVector = (id) => api.post(`/owner/dishes/${id}/vector/re
 // Copilot & 菜品动态演进与主厨建议接口
 export const sendOwnerCopilotChat = (data) => api.post('/owner/copilot/chat', data)
 export const sendWaiterCopilotCommand = (data) => api.post('/waiter/copilot/command', data)
+
+/**
+ * Copilot SSE 流式消费（借鉴 aichat 模板 api.stream）。
+ * fetch + getReader 手写解析 event:/data: 帧，yield { type, content }；
+ * 帧协议：thought（每轮工具调用）→ message（最终回答）→ done（完整载荷）→ error。
+ * 非流式端点保留作为降级路径。
+ */
+export async function* streamCopilotSSE(url, body) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' }
+  try {
+    const auth = useAuthStore()
+    if (auth.token) {
+      headers.Authorization = `Bearer ${auth.token}`
+    }
+  } catch (e) {
+    /* Pinia not initialized yet */
+  }
+
+  const base = import.meta.env.VITE_API_BASE || '/api'
+  const response = await fetch(`${base}${url}`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  })
+
+  if (!response.ok) {
+    let detail = `请求失败 (${response.status})`
+    try {
+      const errData = await response.json()
+      detail = errData.message || detail
+    } catch (e) {
+      /* 非 JSON 响应体 */
+    }
+    throw new Error(detail)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let currentEvent = 'message'
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() || '' // 保留最后不完整的行
+
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+
+      if (trimmed.startsWith('event:')) {
+        currentEvent = trimmed.slice(6).trim()
+      } else if (trimmed.startsWith('data:')) {
+        const dataStr = trimmed.slice(5).trim()
+        if (dataStr === '[DONE]') return
+        try {
+          yield { type: currentEvent, content: JSON.parse(dataStr) }
+        } catch (e) {
+          yield { type: currentEvent, content: dataStr }
+        }
+        currentEvent = 'message'
+      }
+    }
+  }
+}
+
 export const getDishEvolution = (dishId) => api.get(`/owner/dishes/${dishId}/evolution`)
 export const getDishAnomalies = (params) => api.get('/owner/dishes/anomalies', { params })
 export const resolveDishAnomaly = (id, data) =>

@@ -1,6 +1,11 @@
 const api = require('../../utils/api')
 const auth = require('../../utils/auth')
 const waiterSocket = require('../../utils/waiterSocket')
+const mdParser = require('../../utils/mdParser')
+const thinkingPhrases = require('../../utils/thinkingPhrases')
+
+// 服务员 Copilot 回复打字机：间隔 ms（每 tick 字符数按剩余长度自适应，见 _playWaiterCopilotAnimation）
+const COPILOT_TYPE_INTERVAL_MS = 30
 
 Page({
   data: {
@@ -32,10 +37,12 @@ Page({
     copilotVisible: false,
     copilotInput: '',
     copilotLoading: false,
+    copilotThinkingText: '正在理解您的问题…',
     copilotMessages: [
       {
         role: 'assistant',
-        content: '您好！我是服务台智能助理。您可以直接输入或点击快捷指令，支持：全店查台、未上菜催单、跨桌迁移及异常清台审批。'
+        content: '您好！我是服务台智能助理。您可以直接输入或点击快捷指令，支持：全店查台、未上菜催单、跨桌迁移及异常清台审批。',
+        html: mdParser.parseMarkdown('您好！我是服务台智能助理。您可以直接输入或点击快捷指令，支持：**全店查台**、**未上菜催单**、跨桌迁移及**异常清台审批**。')
       }
     ],
     copilotSuggestions: ['查看待清台桌位', '查看所有就餐中桌位', '催一下3号桌所有未上菜品'],
@@ -47,6 +54,8 @@ Page({
     this._isMounted = true
     this._isVisible = true
     this._isDestroyed = false
+    this._copilotTimers = []
+    this._copilotPending = null
 
     const diningParams = this.resolveDiningParams(options || {})
     if (diningParams) {
@@ -142,6 +151,8 @@ Page({
   onHide() {
     this._isVisible = false
     this.closeWaiterRealtime()
+    // 退后台时立即以完整文本收尾打字机动画，避免半截输出残留
+    this._finishCopilotAnimationInstantly()
   },
 
   onPullDownRefresh() {
@@ -157,6 +168,8 @@ Page({
     this._isDestroyed = true
     this._isMounted = false
     this.closeWaiterRealtime()
+    this._clearCopilotAnimationTimers()
+    this._stopThinkingRotation()
   },
 
   connectWaiterRealtime(user) {
@@ -606,6 +619,8 @@ Page({
       copilotLoading: true,
       copilotScrollTarget: 'copilot-bottom-anchor'
     })
+    // 请求进行中启动场景化思考文案轮播（无定时器环境自动跳过）
+    this._startThinkingRotation(query)
 
     const storeId = (this.data.userInfo && (this.data.userInfo.storeId || this.data.userInfo.store_id)) || 1
     try {
@@ -615,7 +630,8 @@ Page({
       })
 
       const reply = res && res.reply ? res.reply : '指令已处理。'
-      const updatedMessages = [...messages, { role: 'assistant', content: reply }]
+      // 先推入打字中占位消息，动画结束后补全 content/html
+      const typingMessages = [...messages, { role: 'assistant', content: '', typing: true }]
       const suggestions = (res && res.suggestions) || []
 
       // 联动操作执行
@@ -631,20 +647,120 @@ Page({
       }
 
       this.setData({
-        copilotMessages: updatedMessages,
+        copilotMessages: typingMessages,
         copilotSuggestions: suggestions,
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
+      this._playWaiterCopilotAnimation(typingMessages.length - 1, reply)
     } catch (err) {
       const errMsg = (err && err.message) || '助理指令响应失败，请重试'
-      const updatedMessages = [...messages, { role: 'assistant', content: `❌ ${errMsg}` }]
+      const errText = `❌ ${errMsg}`
+      const updatedMessages = [...messages, { role: 'assistant', content: errText, html: mdParser.parseMarkdown(errText) }]
       this.setData({
         copilotMessages: updatedMessages,
         copilotLoading: false,
         copilotScrollTarget: 'copilot-bottom-anchor'
       })
+    } finally {
+      // 请求结束统一停止思考文案轮播
+      this._stopThinkingRotation()
     }
+  },
+
+  // ===== 服务员 Copilot 打字机动画（无 setInterval 的环境自动降级为一次性完整渲染） =====
+  // 注意：更新消息统一用「整组数组替换」而非 setData 路径键，
+  // 以兼容测试沙箱中 Object.assign 版 setData mock（其不解析路径键）。
+  _playWaiterCopilotAnimation(msgIndex, fullContent) {
+    if (typeof setInterval !== 'function' || typeof clearInterval !== 'function') {
+      this._applyCopilotFullMessage(msgIndex, fullContent)
+      return
+    }
+    if (!this._copilotTimers) this._copilotTimers = []
+    this._copilotPending = { msgIndex, fullContent, shown: 0 }
+
+    const timer = setInterval(() => {
+      const pending = this._copilotPending
+      if (!pending) {
+        clearInterval(timer)
+        return
+      }
+      // 自适应步长：长文本每 tick 多打几个字，整体耗时稳定在约 2 秒内
+      const step = Math.min(4, Math.max(1, Math.ceil((fullContent.length - pending.shown) / 60)))
+      pending.shown = Math.min(pending.shown + step, fullContent.length)
+      const finished = pending.shown >= fullContent.length
+      this._updateCopilotMessage(pending.msgIndex, {
+        content: fullContent.slice(0, pending.shown),
+        typing: !finished,
+        html: finished ? mdParser.parseMarkdown(fullContent) : ''
+      })
+      if (finished) {
+        clearInterval(timer)
+        this._copilotPending = null
+      }
+    }, COPILOT_TYPE_INTERVAL_MS)
+    this._copilotTimers.push(timer)
+  },
+
+  _updateCopilotMessage(msgIndex, patch) {
+    const msgs = [...(this.data.copilotMessages || [])]
+    if (!msgs[msgIndex]) return
+    msgs[msgIndex] = { ...msgs[msgIndex], ...patch }
+    this.setData({
+      copilotMessages: msgs,
+      copilotScrollTarget: 'copilot-bottom-anchor'
+    })
+  },
+
+  _applyCopilotFullMessage(msgIndex, fullContent) {
+    this._updateCopilotMessage(msgIndex, {
+      content: fullContent,
+      typing: false,
+      html: mdParser.parseMarkdown(fullContent || '')
+    })
+  },
+
+  _finishCopilotAnimationInstantly() {
+    const pending = this._copilotPending
+    if (pending) {
+      this._applyCopilotFullMessage(pending.msgIndex, pending.fullContent)
+      this._copilotPending = null
+    }
+    this._clearCopilotAnimationTimers()
+  },
+
+  _clearCopilotAnimationTimers() {
+    if (Array.isArray(this._copilotTimers)) {
+      this._copilotTimers.forEach((t) => {
+        if (typeof clearInterval === 'function') clearInterval(t)
+      })
+    }
+    this._copilotTimers = []
+    this._copilotPending = null
+  },
+
+  // ===== 场景化思考文案轮播：请求进行中每 1.8s 切换一条文案 =====
+
+  // 无定时器环境（如 node 测试沙箱）直接跳过轮播，仅保留静态文案，保证行为可断言
+  _startThinkingRotation(question) {
+    this._stopThinkingRotation()
+    const phrases = thinkingPhrases.pickThinkingPhrases(question)
+    if (!phrases || phrases.length === 0) return
+    this.setData({ copilotThinkingText: phrases[0] })
+    if (typeof setInterval !== 'function' || typeof clearInterval !== 'function') return
+    this._thinkingPhraseIndex = 0
+    this._thinkingTimer = setInterval(() => {
+      this._thinkingPhraseIndex = (this._thinkingPhraseIndex + 1) % phrases.length
+      this.setData({ copilotThinkingText: phrases[this._thinkingPhraseIndex] })
+    }, 1800)
+  },
+
+  _stopThinkingRotation() {
+    if (typeof clearInterval === 'function' && this._thinkingTimer) {
+      clearInterval(this._thinkingTimer)
+    }
+    this._thinkingTimer = null
+    this._thinkingPhraseIndex = 0
   },
 
   switchToCustomerDining() {
