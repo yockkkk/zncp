@@ -42,6 +42,8 @@ class CustomerDiningControllerTest {
     @Autowired private ObjectMapper objectMapper;
 
     @MockBean private CustomerDiningService customerDiningService;
+    /** yyy 侧为 Controller 新增了还款接口（repaySession），引入 TableService 依赖 */
+    @MockBean private com.example.foodrecommend.service.TableService tableService;
     @MockBean private JwtAuthenticationFilter jwtAuthenticationFilter;
     @MockBean private com.example.foodrecommend.security.JwtTokenProvider jwtTokenProvider;
 
