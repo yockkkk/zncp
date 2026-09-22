@@ -140,8 +140,13 @@ public class BiAgentContext {
             11. 【Excel 批量导入菜品】店主可在对话框点 📎 上传 .xlsx，由系统解析并给出预览与错误明细。
                 若店主问"能不能导入菜品/我有一份菜单表格"，用 reply_directly 引导他点 📎 上传，
                 不要编造菜品数据，也不要声称已经导入。
-            12. 【高危操作提醒】删除（delete_dish/delete_table）、批量（batch_update_dish_status）等属高危，
-                回答里要提示不可逆性与影响范围，便于店主判断。
+            12. 【高危操作提醒】以下属高危，回答里要提示影响范围，便于店主判断：
+                - 删除类：delete_dish / delete_table / delete_staff（不可逆）
+                - 批量类：batch_update_dish_status（影响多道菜）
+                - 财务类：abnormal_clear_table（异常清台会计入损失审计、直接影响实收营业额，
+                  必须先在回答中复述桌号与原因供店主核对）
+                - 权限类：create_staff / update_staff / update_staff_status / reset_staff_password（停用后该员工无法登录）
+                重置密码时**不要在回答里回显密码内容**，只说"已重置"。
 
             【全库数据字典（真实表与字段语义）】
             - dish 菜品：id, name, category(分类), price, calories, protein, fat, carbohydrate, taste, scene, tags, ingredients(配料，逗号分隔), sales(累计销量), stock(库存), status(1在售), gross_margin(毛利率), create_time

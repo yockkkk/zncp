@@ -652,6 +652,56 @@ public class BiAgentOrchestrator {
                     return registerWrite(storeId, ownerId, convId, pendingSink, "RESET_TABLE", "NORMAL",
                             "将重置餐桌（ID " + args.path("id").asLong() + "）的占用状态", p);
                 }
+                // ---------- 财务类（高危） ----------
+                case "abnormal_clear_table" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("reason", args.path("reason").asText(""));
+                    p.put("remark", args.path("remark").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "ABNORMAL_CLEAR_TABLE", "HIGH",
+                            "将异常清台（桌台ID " + args.path("id").asLong() + "），原因："
+                                    + args.path("reason").asText("未填写") + "；该操作会计入损失审计",
+                            p);
+                }
+                // ---------- 权限类（高危，摘要中绝不回显密码） ----------
+                case "create_staff" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("username", args.path("username").asText(""));
+                    p.put("password", args.path("password").asText(""));
+                    p.put("realName", args.path("realName").asText(""));
+                    p.put("phone", args.path("phone").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "CREATE_STAFF", "HIGH",
+                            "将新增员工账号「" + args.path("username").asText("") + "」", p);
+                }
+                case "update_staff" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("realName", args.path("realName").asText(""));
+                    p.put("phone", args.path("phone").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "UPDATE_STAFF", "HIGH",
+                            "将修改员工「" + args.path("name").asText("ID " + args.path("id").asLong()) + "」的姓名/手机号", p);
+                }
+                case "update_staff_status" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("status", args.path("status").asInt(1));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "UPDATE_STAFF_STATUS", "HIGH",
+                            "将" + (args.path("status").asInt(1) == 1 ? "启用" : "停用") + "员工「"
+                                    + args.path("name").asText("ID " + args.path("id").asLong()) + "」的账号", p);
+                }
+                case "reset_staff_password" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    p.put("password", args.path("password").asText(""));
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "RESET_STAFF_PASSWORD", "HIGH",
+                            "将重置员工「" + args.path("name").asText("ID " + args.path("id").asLong()) + "」的登录密码", p);
+                }
+                case "delete_staff" -> {
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("id", args.path("id").asLong());
+                    return registerWrite(storeId, ownerId, convId, pendingSink, "DELETE_STAFF", "HIGH",
+                            "将删除员工账号「" + args.path("name").asText("ID " + args.path("id").asLong()) + "」（不可恢复）", p);
+                }
                 default -> {
                     return err("未知工具 " + tool + "。可用工具: " + String.join(", ",
                             QUERY_TOOLS) + ", render_chart, navigate, reply_directly, "

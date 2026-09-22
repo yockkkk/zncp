@@ -3,6 +3,7 @@ package com.example.foodrecommend.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.example.foodrecommend.common.BusinessException;
+import com.example.foodrecommend.dto.AbnormalTableClearRequest;
 import com.example.foodrecommend.dto.TableSaveRequest;
 import com.example.foodrecommend.dto.copilot.ActionExecuteResultVO;
 import com.example.foodrecommend.dto.copilot.PendingActionVO;
@@ -12,6 +13,7 @@ import com.example.foodrecommend.mapper.CopilotPendingActionMapper;
 import com.example.foodrecommend.service.CopilotActionService;
 import com.example.foodrecommend.service.DishService;
 import com.example.foodrecommend.service.TableService;
+import com.example.foodrecommend.service.UserService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,8 @@ public class CopilotActionServiceImpl implements CopilotActionService {
     private final CopilotPendingActionMapper actionMapper;
     private final DishService dishService;
     private final TableService tableService;
+    /** 员工管理（权限类写操作）——第二阶段接入 */
+    private final UserService userService;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
@@ -272,6 +276,62 @@ public class CopilotActionServiceImpl implements CopilotActionService {
                 var saved = tableService.resetTable(id);
                 yield build(action, true, "已重置桌台「" + saved.getTableNumber() + "」", 1);
             }
+            // ---------- 财务类 ----------
+            case "ABNORMAL_CLEAR_TABLE" -> {
+                Long tableId = payload.path("id").asLong();
+                AbnormalTableClearRequest req = new AbnormalTableClearRequest();
+                req.setStoreId(action.getStoreId());
+                req.setReason(payload.path("reason").asText(""));
+                req.setRemark(payload.path("remark").asText(""));
+                req.setWaiterId(action.getOwnerId());
+                var vo = tableService.abnormalClearTable(tableId, req);
+                yield build(action, true, "已对桌台「" + vo.getTableNumber() + "」执行异常清台（"
+                        + req.getReason() + "），已记入损失审计", 1);
+            }
+            // ---------- 权限类 ----------
+            case "CREATE_STAFF" -> {
+                String username = payload.path("username").asText("");
+                if (username.isEmpty()) {
+                    throw new BusinessException("用户名不能为空");
+                }
+                String password = payload.path("password").asText("");
+                if (password.length() < 6) {
+                    throw new BusinessException("初始密码至少 6 位");
+                }
+                userService.createWaiter(username, password,
+                        payload.path("realName").asText(""), payload.path("phone").asText(""));
+                yield build(action, true, "已创建员工账号「" + username + "」", 1);
+            }
+            case "UPDATE_STAFF" -> {
+                Long id = payload.path("id").asLong();
+                var updated = userService.updateWaiter(id,
+                        payload.path("realName").asText(""), payload.path("phone").asText(""));
+                yield build(action, true, "已更新员工「" + displayName(updated) + "」的姓名/手机号", 1);
+            }
+            case "UPDATE_STAFF_STATUS" -> {
+                Long id = payload.path("id").asLong();
+                int status = payload.path("status").asInt(1);
+                userService.updateStatus(id, status);
+                yield build(action, true, "已" + (status == 1 ? "启用" : "停用") + "该员工账号", 1);
+            }
+            case "RESET_STAFF_PASSWORD" -> {
+                Long id = payload.path("id").asLong();
+                String password = payload.path("password").asText("");
+                if (password.length() < 6) {
+                    throw new BusinessException("新密码至少 6 位");
+                }
+                userService.resetPassword(id, password);
+                // 安全：执行成功后立即清空 payload 中的密码，避免明文长期留存
+                actionMapper.update(null, new LambdaUpdateWrapper<CopilotPendingAction>()
+                        .eq(CopilotPendingAction::getActionId, action.getActionId())
+                        .set(CopilotPendingAction::getPayloadJson, "{}"));
+                yield build(action, true, "已重置该员工的登录密码（密码不会回显）", 1);
+            }
+            case "DELETE_STAFF" -> {
+                Long id = payload.path("id").asLong();
+                userService.deleteWaiter(id);
+                yield build(action, true, "已删除该员工账号", 1);
+            }
             default -> throw new BusinessException("不支持的动作类型: " + action.getActionType());
         };
     }
@@ -293,6 +353,15 @@ public class CopilotActionServiceImpl implements CopilotActionService {
             success++;
         }
         return build(action, true, "已新增 " + success + " 道菜", success);
+    }
+
+    /** 员工展示名：优先真实姓名，缺失则回退用户名 */
+    private String displayName(com.example.foodrecommend.entity.User u) {
+        if (u == null) {
+            return "该员工";
+        }
+        String real = u.getRealName();
+        return (real != null && !real.trim().isEmpty()) ? real : u.getUsername();
     }
 
     private Dish buildStatusPatch(int status) {
