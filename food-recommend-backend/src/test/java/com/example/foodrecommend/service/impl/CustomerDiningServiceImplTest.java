@@ -313,6 +313,39 @@ class CustomerDiningServiceImplTest {
     }
 
     @Test
+    void updateStructuredTags_mergesStructuredTagsDirectlyWithoutLlm() throws Exception {
+        DiningSession session = new DiningSession();
+        session.setId("sess_opt");
+        session.setStoreId(1L);
+        session.setTableId(12L);
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{\"peopleCount\":\"1\",\"diningScene\":\"便餐\"}");
+
+        when(diningSessionMapper.selectById("sess_opt")).thenReturn(session);
+
+        TagInputDTO directTags = new TagInputDTO();
+        directTags.setPeopleCount("3-4");
+        directTags.setDiningScene("生日派对");
+        directTags.setBudgetLevel("品质适中");
+        directTags.setTastePreferences(List.of("微辣酸香", "少油低卡"));
+        directTags.setAvoidIngredients(List.of("香菜"));
+
+        com.example.foodrecommend.dto.CustomerTagUpdateRequest request = new com.example.foodrecommend.dto.CustomerTagUpdateRequest();
+        request.setSessionId("sess_opt");
+        request.setOpenid("openid-test");
+        request.setTags(directTags);
+
+        CustomerVoiceTextResponse response = service.updateStructuredTags(request);
+
+        assertThat(response.getRecommendationReady()).isTrue();
+        assertThat(response.getAccumulatedTags().getPeopleCount()).isEqualTo("3-4");
+        assertThat(response.getAccumulatedTags().getDiningScene()).isEqualTo("生日派对");
+        assertThat(response.getAccumulatedTags().getBudgetLevel()).isEqualTo("品质适中");
+        assertThat(response.getAccumulatedTags().getTastePreferences()).containsExactlyInAnyOrder("微辣酸香", "少油低卡");
+        assertThat(response.getAccumulatedTags().getAvoidIngredients()).containsExactly("香菜");
+    }
+
+    @Test
     void collectVoiceText_rejectsBeforeParsingWhenCustomerDailyLimitExceeded() {
         DiningSession session = new DiningSession();
         session.setId("sess_1");
@@ -595,7 +628,7 @@ class CustomerDiningServiceImplTest {
         session.setStatus("ACTIVE");
 
         when(diningSessionMapper.selectById("sess_1")).thenReturn(session);
-        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L);
+        when(diningSessionMemberMapper.selectCount(any())).thenReturn(0L, 1L);
 
         CustomerSessionCheckoutRequest request = new CustomerSessionCheckoutRequest();
         request.setSessionId("sess_1");
@@ -759,7 +792,7 @@ class CustomerDiningServiceImplTest {
         verify(dishService).deductStock(102L, 1);
 
         // 验证广播给服务员
-        verify(waiterNotificationService).publishCustomerOrder(eq(session), eq(table), any(), eq(response.getItems()));
+        verify(waiterNotificationService).publishCustomerOrder(eq(session), eq(table), any(), eq(response.getItems()), eq("openid-1"));
     }
 
     @Test
