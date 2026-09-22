@@ -44,6 +44,9 @@ function loadDiningPage(apiMock, wxOverrides = {}) {
     wx: wxMock,
     console: { log() {}, warn() {}, error() {} },
     Promise,
+    Array,
+    Object,
+    JSON,
     Number,
     String,
     Math,
@@ -268,6 +271,24 @@ test('voice inputs are locked while menu is generating', async () => {
 
   await page.submitVoiceText()
   assert.equal(calls.length, 0, 'generating 期间不得提交偏好/语音')
+})
+
+test('appendAiQuickChip appends quick preference chips to voiceText and avoids duplicates', () => {
+  const page = createPageInstance(loadDiningPage({}), {
+    voiceText: '微辣',
+    generating: false
+  })
+  page.appendAiQuickChip({ currentTarget: { dataset: { chip: '少油低卡' } } })
+  assert.equal(page.data.voiceText, '微辣，少油低卡')
+
+  // Duplicates are ignored
+  page.appendAiQuickChip({ currentTarget: { dataset: { chip: '少油低卡' } } })
+  assert.equal(page.data.voiceText, '微辣，少油低卡')
+
+  // Blocked while generating
+  page.setData({ generating: true })
+  page.appendAiQuickChip({ currentTarget: { dataset: { chip: '不要香菜' } } })
+  assert.equal(page.data.voiceText, '微辣，少油低卡')
 })
 
 test('Customer Copilot parses "减5份五花肉" and applies Action Preview Card to cart', async () => {
@@ -970,6 +991,159 @@ test('Customer Copilot real voice recording lifecycle, cancel, and auto-dispatch
   assert.ok(wxss.includes('soundWave'), 'dining.wxss must contain soundWave animation')
   assert.ok(wxss.includes('.copilot-voice-btn.recording'), 'dining.wxss must contain .copilot-voice-btn.recording')
 })
+
+test('AI smart meal planning structured option tabs (人数/场景/预算/口味/避忌) interaction and direct sync', async () => {
+  const apiCalls = []
+  const mockApi = {
+    post: async (path, data) => {
+      apiCalls.push({ path, data })
+      if (path === '/customer/session/tags/update') {
+        return {
+          sessionId: data.sessionId,
+          accumulatedTags: data.tags
+        }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(mockApi), {
+    sessionId: 'sess_options_test',
+    openid: 'openid_options_user',
+    activeTab: 'ai'
+  })
+
+  // 1. 就餐人数选项卡点击切换
+  assert.equal(page.data.selectedPeople, '1')
+  await page.onSelectPeople({ currentTarget: { dataset: { val: '3-4' } } })
+  assert.equal(page.data.selectedPeople, '3-4')
+  assert.equal(apiCalls.length, 1)
+  assert.equal(apiCalls[0].path, '/customer/session/tags/update')
+  assert.equal(apiCalls[0].data.tags.peopleCount, '3-4')
+
+  // 2. 场景网格选项卡点击切换 (生日庆祝)
+  await page.onSelectScene({ currentTarget: { dataset: { val: '生日派对' } } })
+  assert.equal(page.data.selectedScene, '生日派对')
+  assert.equal(apiCalls.length, 2)
+  assert.equal(apiCalls[1].data.tags.diningScene, '生日派对')
+
+  // 3. 预算胶囊选项卡点击切换 (品质适中)
+  await page.onSelectBudget({ currentTarget: { dataset: { val: '中等' } } })
+  assert.equal(page.data.selectedBudget, '中等')
+  assert.equal(apiCalls.length, 3)
+  assert.equal(apiCalls[2].data.tags.budgetLevel, '中等')
+
+  // 4. 口味偏好多选切换
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '微辣酸香' } } })
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '少油低卡' } } })
+  assert.deepEqual(Array.from(page.data.selectedTastes), ['微辣酸香', '少油低卡'])
+  // 再次点击反选
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '微辣酸香' } } })
+  assert.deepEqual(Array.from(page.data.selectedTastes), ['少油低卡'])
+
+  // 5. 忌口红线多选切换 (过敏、疾病、忌口成分分流)
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '花生过敏' } } })
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '不吃香菜' } } })
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '痛风低嘌呤' } } })
+  assert.deepEqual(Array.from(page.data.selectedAvoids), ['花生过敏', '不吃香菜', '痛风低嘌呤'])
+
+  const lastCall = apiCalls[apiCalls.length - 1]
+  assert.ok(lastCall.data.tags.allergens.includes('花生'))
+  assert.ok(lastCall.data.tags.avoidIngredients.includes('香菜'))
+  assert.ok(lastCall.data.tags.diseases.includes('痛风'))
+
+  // 6. 折叠语音/输入抽屉切换
+  assert.equal(page.data.showVoiceDrawer, false)
+  page.toggleVoiceDrawer()
+  assert.equal(page.data.showVoiceDrawer, true)
+
+  // 7. WXML 静态断言：包含结构化选项卡矩阵与各分段组件
+  const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.ok(wxml.includes('people-segmented-bar'), 'dining.wxml must include people-segmented-bar')
+  assert.ok(wxml.includes('scene-card-grid'), 'dining.wxml must include scene-card-grid')
+  assert.ok(wxml.includes('budget-capsule-grid'), 'dining.wxml must include budget-capsule-grid')
+  assert.ok(wxml.includes('custom-note-drawer'), 'dining.wxml must include custom-note-drawer')
+  assert.ok(wxml.includes('bindtap="onSelectPeople"'), 'dining.wxml must bind onSelectPeople')
+  assert.ok(wxml.includes('bindtap="onSelectScene"'), 'dining.wxml must bind onSelectScene')
+  assert.ok(wxml.includes('bindtap="onSelectBudget"'), 'dining.wxml must bind onSelectBudget')
+
+  // 8. WXSS 静态断言：包含选项卡矩阵及激活状态动效样式
+  const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.ok(wxss.includes('.matrix-card'), 'dining.wxss must define .matrix-card')
+  assert.ok(wxss.includes('.scene-grid-item.active'), 'dining.wxss must define active scene style')
+  assert.ok(wxss.includes('.budget-capsule-item.active'), 'dining.wxss must define active budget style')
+})
+
+test('AI smart meal planning top chat input, collapsible options drawer, and custom budget input', async () => {
+  const apiCalls = []
+  const mockApi = {
+    post: async (path, data) => {
+      apiCalls.push({ path, data })
+      if (path === '/customer/session/tags/update') {
+        return {
+          sessionId: data.sessionId,
+          accumulatedTags: data.tags
+        }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(mockApi), {
+    sessionId: 'sess_custom_budget_test',
+    openid: 'openid_budget_user',
+    activeTab: 'ai'
+  })
+
+  // 1. 抽屉式选项卡卡片折叠/展开测试
+  assert.equal(page.data.showOptionsDrawer, false, 'options drawer defaults to shrunken/collapsed state')
+  page.toggleOptionsDrawer()
+  assert.equal(page.data.showOptionsDrawer, true, 'options drawer toggles to open')
+  page.toggleOptionsDrawer()
+  assert.equal(page.data.showOptionsDrawer, false, 'options drawer toggles to closed')
+
+  // 2. 自定义预算输入测试
+  assert.equal(page.data.customBudget, '')
+  page.onCustomBudgetInput({ detail: { value: '人均60' } })
+  assert.equal(page.data.customBudget, '人均60')
+  assert.equal(page.data.selectedBudget, '人均60')
+
+  // 等待防抖同步定时器触发
+  await new Promise(resolve => setTimeout(resolve, 450))
+  const lastCall = apiCalls[apiCalls.length - 1]
+  assert.ok(lastCall, 'should have called tags update API')
+  assert.equal(lastCall.data.tags.budgetLevel, '人均60')
+
+  // 3. 点击预设预算会清除自定义预算
+  await page.onSelectBudget({ currentTarget: { dataset: { val: '高端' } } })
+  assert.equal(page.data.selectedBudget, '高端')
+  assert.equal(page.data.customBudget, '', 'preset budget selection clears customBudget')
+
+  // 4. 清除自定义预算恢复为不限
+  page.onCustomBudgetInput({ detail: { value: '300元' } })
+  assert.equal(page.data.customBudget, '300元')
+  page.clearCustomBudget()
+  assert.equal(page.data.customBudget, '')
+  assert.equal(page.data.selectedBudget, '不限')
+
+  // 5. WXML 静态检查：顶置对话舱、抽屉式结构与自定义输入框
+  const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.ok(wxml.includes('hero-chat-card'), 'dining.wxml must place hero chat card at top')
+  assert.ok(wxml.includes('collapsible-header-bar'), 'dining.wxml must include collapsible-header-bar')
+  assert.ok(wxml.includes('mini-summary-pill-row'), 'dining.wxml must render mini-summary-pill-row for compact state')
+  assert.ok(wxml.includes('custom-budget-input'), 'dining.wxml must support custom budget input')
+  assert.ok(wxml.includes('bindinput="onCustomBudgetInput"'), 'dining.wxml must bind onCustomBudgetInput')
+  assert.ok(wxml.includes('bindtap="toggleOptionsDrawer"'), 'dining.wxml must bind toggleOptionsDrawer')
+
+  // 6. WXSS 静态检查：顶置输入舱与抽屉折叠样式
+  const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.ok(wxss.includes('.hero-chat-card'), 'dining.wxss must define .hero-chat-card')
+  assert.ok(wxss.includes('.collapsible-header-bar'), 'dining.wxss must define .collapsible-header-bar')
+  assert.ok(wxss.includes('.custom-budget-field'), 'dining.wxss must define .custom-budget-field')
+  assert.ok(wxss.includes('.drawer-collapse-bar'), 'dining.wxss must define .drawer-collapse-bar')
+})
+
+
 
 
 

@@ -320,6 +320,33 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
     }
 
     @Override
+    public CustomerVoiceTextResponse updateStructuredTags(com.example.foodrecommend.dto.CustomerTagUpdateRequest request) {
+        loadActiveSession(request.getSessionId());
+        assertRateLimitAllowed(request.getOpenid());
+        if (request.getTags() == null) {
+            throw new BusinessException("偏好标签不能为空");
+        }
+        return customerSessionLockService.executeWithSessionLock(request.getSessionId(),
+                () -> transactionTemplate.execute(status -> {
+                    DiningSession currentSession = loadActiveSession(request.getSessionId());
+                    TagInputDTO accumulated = readTags(currentSession.getAccumulatedTagsJson());
+                    mergeTags(accumulated, request.getTags());
+                    boolean ready = isRecommendationReady(accumulated);
+
+                    currentSession.setAccumulatedTagsJson(writeTags(accumulated));
+                    currentSession.setIsRecommendationReady(ready ? 1 : 0);
+                    diningSessionMapper.updateById(currentSession);
+
+                    CustomerVoiceTextResponse response = new CustomerVoiceTextResponse();
+                    response.setSessionId(currentSession.getId());
+                    response.setParsedText("");
+                    response.setAccumulatedTags(accumulated);
+                    response.setRecommendationReady(ready);
+                    return response;
+                }));
+    }
+
+    @Override
     public RecommendWithScriptDTO triggerRecommendation(CustomerRecommendTriggerRequest request) {
         DiningSession session = loadActiveSession(request.getSessionId());
         assertRateLimitAllowed(request.getOpenid());

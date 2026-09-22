@@ -18,6 +18,9 @@ public interface CustomerDiningService {
     CustomerVoiceTextResponse collectVoiceText(CustomerVoiceTextRequest request);
 
     CustomerVoiceTextResponse collectVoiceAudio(String sessionId, String openid, MultipartFile file);
+ 
+    /** 顾客端通过结构化选项卡直接更新偏好，无需走语音/LLM文本理解 */
+    CustomerVoiceTextResponse updateStructuredTags(com.example.foodrecommend.dto.CustomerTagUpdateRequest request);
 
     RecommendWithScriptDTO triggerRecommendation(CustomerRecommendTriggerRequest request);
 

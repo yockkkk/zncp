@@ -55,6 +55,13 @@ public class CustomerDiningController {
                 customerDiningService.collectVoiceAudio(sessionId, SecurityUtils.resolveOpenid(openid), file));
     }
 
+    @PostMapping("/tags/update")
+    public Result<CustomerVoiceTextResponse> updateTags(
+            @Valid @RequestBody com.example.foodrecommend.dto.CustomerTagUpdateRequest request) {
+        request.setOpenid(SecurityUtils.resolveOpenid(request.getOpenid()));
+        return Result.success("偏好已更新", customerDiningService.updateStructuredTags(request));
+    }
+
     @PostMapping("/tags/reset")
     public Result<CustomerSessionBindResponse> resetTags(
             @Valid @RequestBody com.example.foodrecommend.dto.CustomerSessionResetRequest request) {

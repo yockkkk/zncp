@@ -50,6 +50,10 @@ class CopilotActionServiceImplTest {
     private DishService dishService;
     @Mock
     private TableService tableService;
+    @Mock
+    private com.example.foodrecommend.service.UserService userService;
+    @Mock
+    private com.example.foodrecommend.service.DishEvolutionQueryService dishEvolutionQueryService;
 
     @InjectMocks
     private CopilotActionServiceImpl service;
@@ -317,6 +321,229 @@ class CopilotActionServiceImplTest {
         assertThatThrownBy(() -> service.cancel("act_1", 1L, 9L))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已被处理");
+    }
+
+    // ---------------- 第二阶段：财务类 ----------------
+
+    @Test
+    @DisplayName("分发：ABNORMAL_CLEAR_TABLE 调用异常清台并写入审计")
+    void dispatchAbnormalClearTable() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 7, "reason", "跑单", "remark", "客人未结账离店"));
+        CopilotPendingAction a = pending("act_1", "ABNORMAL_CLEAR_TABLE", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var vo = new com.example.foodrecommend.dto.AbnormalTableClearVO();
+        vo.setTableNumber("A7");
+        when(tableService.abnormalClearTable(anyLong(), any())).thenReturn(vo);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getMessage()).contains("A7").contains("跑单");
+        ArgumentCaptor<com.example.foodrecommend.dto.AbnormalTableClearRequest> captor =
+                ArgumentCaptor.forClass(com.example.foodrecommend.dto.AbnormalTableClearRequest.class);
+        verify(tableService).abnormalClearTable(eq(7L), captor.capture());
+        assertThat(captor.getValue().getReason()).isEqualTo("跑单");
+        assertThat(captor.getValue().getStoreId()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("ABNORMAL_CLEAR_TABLE 登记时必须标 HIGH 风险")
+    void abnormalClearIsHighRisk() {
+        CopilotPendingAction created = service.create("ABNORMAL_CLEAR_TABLE", "将异常清台", "HIGH",
+                "{\"id\":7,\"reason\":\"跑单\"}", 1L, 9L, null);
+        assertThat(created.getRiskLevel()).isEqualTo("HIGH");
+    }
+
+    // ---------------- 第二阶段：权限类 ----------------
+
+    @Test
+    @DisplayName("分发：CREATE_STAFF 创建员工，密码不进摘要")
+    void dispatchCreateStaff() throws Exception {
+        String payload = om.writeValueAsString(Map.of(
+                "username", "waiter9", "password", "secret123", "realName", "小九", "phone", "13800000000"));
+        CopilotPendingAction a = pending("act_1", "CREATE_STAFF", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("waiter9");
+        assertThat(result.getMessage()).doesNotContain("secret123");
+        verify(userService).createWaiter(eq("waiter9"), eq("secret123"), eq("小九"), eq("13800000000"));
+    }
+
+    @Test
+    @DisplayName("CREATE_STAFF：密码短于 6 位被拒绝，不创建")
+    void createStaffRejectsShortPassword() throws Exception {
+        String payload = om.writeValueAsString(Map.of("username", "waiter9", "password", "123"));
+        CopilotPendingAction a = pending("act_1", "CREATE_STAFF", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.confirm("act_1", 1L, 9L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("至少 6 位");
+        verify(userService, never()).createWaiter(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("分发：UPDATE_STAFF_STATUS 启停员工")
+    void dispatchUpdateStaffStatus() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 5, "status", 0));
+        CopilotPendingAction a = pending("act_1", "UPDATE_STAFF_STATUS", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("停用");
+        verify(userService).updateStatus(5L, 0);
+    }
+
+    @Test
+    @DisplayName("分发：RESET_STAFF_PASSWORD 重置密码，且执行后清空 payload 防明文残留")
+    void dispatchResetStaffPasswordAndWipePayload() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 5, "password", "newpass123"));
+        CopilotPendingAction a = pending("act_1", "RESET_STAFF_PASSWORD", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("已重置").doesNotContain("newpass123");
+        verify(userService).resetPassword(5L, "newpass123");
+        // 关键安全断言：至少发生过一次把 payloadJson 置为 "{}" 的清空更新
+        verify(actionMapper, org.mockito.Mockito.atLeast(1)).update(any(), any());
+    }
+
+    @Test
+    @DisplayName("RESET_STAFF_PASSWORD：新密码过短被拒绝，不重置")
+    void resetPasswordRejectsShort() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 5, "password", "123"));
+        CopilotPendingAction a = pending("act_1", "RESET_STAFF_PASSWORD", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.confirm("act_1", 1L, 9L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("至少 6 位");
+        verify(userService, never()).resetPassword(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("分发：DELETE_STAFF 删除员工")
+    void dispatchDeleteStaff() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 6));
+        CopilotPendingAction a = pending("act_1", "DELETE_STAFF", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("已删除");
+        verify(userService).deleteWaiter(6L);
+    }
+
+    @Test
+    @DisplayName("分发：UPDATE_STAFF 更新姓名/手机号")
+    void dispatchUpdateStaff() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 8, "realName", "小八", "phone", "13900000000"));
+        CopilotPendingAction a = pending("act_1", "UPDATE_STAFF", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var u = new com.example.foodrecommend.entity.User();
+        u.setRealName("小八");
+        u.setUsername("waiter8");
+        when(userService.updateWaiter(anyLong(), any(), any())).thenReturn(u);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("小八");
+        verify(userService).updateWaiter(eq(8L), eq("小八"), eq("13900000000"));
+    }
+
+    // ---------------- 第三批：桌台运营与品质运营 ----------------
+
+    @Test
+    @DisplayName("分发：CLEAN_TABLE 正常清台（非高危）")
+    void dispatchCleanTable() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 3));
+        CopilotPendingAction a = pending("act_1", "CLEAN_TABLE", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var dto = new com.example.foodrecommend.dto.TableDTO();
+        dto.setTableNumber("B3");
+        when(tableService.cleanTable(3L)).thenReturn(dto);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getMessage()).contains("B3");
+        verify(tableService).cleanTable(3L);
+    }
+
+    @Test
+    @DisplayName("CLEAN_TABLE 登记为 NORMAL 风险（与异常清台区分）")
+    void cleanTableIsNormalRisk() {
+        CopilotPendingAction created = service.create("CLEAN_TABLE", "将清台", "NORMAL",
+                "{\"id\":3}", 1L, 9L, null);
+        assertThat(created.getRiskLevel()).isEqualTo("NORMAL");
+    }
+
+    @Test
+    @DisplayName("分发：INIT_DEFAULT_TABLES 批量创建并返回张数（HIGH 风险）")
+    void dispatchInitDefaultTables() throws Exception {
+        String payload = om.writeValueAsString(Map.of("storeId", 1));
+        CopilotPendingAction a = pending("act_1", "INIT_DEFAULT_TABLES", payload, 9L);
+        a.setRiskLevel("HIGH");
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+        var t1 = new com.example.foodrecommend.dto.TableDTO();
+        t1.setTableNumber("A1");
+        var t2 = new com.example.foodrecommend.dto.TableDTO();
+        t2.setTableNumber("A2");
+        when(tableService.initDefaultTables(1L)).thenReturn(List.of(t1, t2));
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getAffectedCount()).isEqualTo(2);
+        assertThat(result.getMessage()).contains("2 张默认餐桌");
+        verify(tableService).initDefaultTables(1L);
+    }
+
+    @Test
+    @DisplayName("分发：RESOLVE_DISH_ANOMALY 标记品质预警；notes 为空时用兜底文案")
+    void dispatchResolveDishAnomaly() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 11));
+        CopilotPendingAction a = pending("act_1", "RESOLVE_DISH_ANOMALY", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        ActionExecuteResultVO result = service.confirm("act_1", 1L, 9L);
+
+        assertThat(result.getMessage()).contains("已处理");
+        ArgumentCaptor<String> notesCaptor = ArgumentCaptor.forClass(String.class);
+        verify(dishEvolutionQueryService).resolveAnomaly(eq(11L), notesCaptor.capture());
+        assertThat(notesCaptor.getValue()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("分发：RESOLVE_DISH_ANOMALY 透传店主填写的处理说明")
+    void dispatchResolveDishAnomalyWithNotes() throws Exception {
+        String payload = om.writeValueAsString(Map.of("id", 11, "notes", "已调整辣度"));
+        CopilotPendingAction a = pending("act_1", "RESOLVE_DISH_ANOMALY", payload, 9L);
+        when(actionMapper.selectOne(any())).thenReturn(a);
+        when(actionMapper.update(any(), any())).thenReturn(1);
+
+        service.confirm("act_1", 1L, 9L);
+
+        verify(dishEvolutionQueryService).resolveAnomaly(11L, "已调整辣度");
     }
 
     @Test

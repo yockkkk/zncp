@@ -42,10 +42,16 @@ public interface CopilotActionService {
 
     PendingActionVO toVO(CopilotPendingAction action);
 
-    /** 本轮支持的动作类型 */
+    /** 支持的动作类型。第二阶段补齐财务类（异常清台）与权限类（员工管理）。 */
     List<String> SUPPORTED_TYPES = List.of(
             "IMPORT_DISHES",
             "CREATE_DISH", "UPDATE_DISH", "DELETE_DISH", "BATCH_UPDATE_DISH_STATUS",
-            "CREATE_TABLE", "UPDATE_TABLE", "DELETE_TABLE", "RESET_TABLE"
+            "CREATE_TABLE", "UPDATE_TABLE", "DELETE_TABLE", "RESET_TABLE",
+            // 财务类
+            "ABNORMAL_CLEAR_TABLE",
+            // 权限类
+            "CREATE_STAFF", "UPDATE_STAFF", "UPDATE_STAFF_STATUS", "RESET_STAFF_PASSWORD", "DELETE_STAFF",
+            // 桌台运营与品质运营
+            "CLEAN_TABLE", "INIT_DEFAULT_TABLES", "RESOLVE_DISH_ANOMALY"
     );
 }
