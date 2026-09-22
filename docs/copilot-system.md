@@ -88,7 +88,7 @@ flowchart LR
 
 | 核心分析领域 | 语义工具名称 | 生成式UI形态 (`GenerativeWidgetVO`) | 深链接导航跳转 (`DeepLinkVO`) |
 |---|---|---|---|
-| **全店营收与损失核算** | `query_store_revenue_summary` | `STAT_CARD` 指标卡（出餐总销售额 ¥4,800.00、实收净营收 ¥4,623.00、异常损失 ¥177.00） | 前往经营大屏 `/owner/analytics` |
+| **全店营收与损失核算** | `query_store_revenue_summary` | `STAT_CARD` 指标卡（出餐总销售额 ¥1,017.00、实收净营收 ¥889.00、异常损失 ¥128.00） | 前往经营大屏 `/owner/analytics` |
 | **爆款排行与毛利率** | `query_top_dishes_by_sales` | `BAR_CHART` 条形图（出餐量 TOP 5 与品类分布占比，基于 `gross_margin`） | 前往菜品管理 `/owner/dishes`（带高亮） |
 | **顾客风味与标签演化** | `query_dish_review_evolution` | `TAG_CLOUD` 标签词云（14天半衰期衰减正负标签胶囊与真实顾客评价摘要） | 前往菜品管理查阅标签画像 |
 | **主厨改良预警** | `query_chef_advisories` | `TIMELINE` 时间线（负向激增/评分骤降预警及配方调优对策） | 前往配方调优中心 |

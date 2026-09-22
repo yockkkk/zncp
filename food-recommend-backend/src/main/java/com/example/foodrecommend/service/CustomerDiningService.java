@@ -47,6 +47,9 @@ public interface CustomerDiningService {
     /** 检测顾客当前是否有进行中未结账的就餐会话与订单 */
     com.example.foodrecommend.dto.CustomerActiveSessionDTO getActiveSession(String openid, Long storeId);
 
+    /** 检测并释放无点单的空开台会话，防止员工/顾客误开台产生假占用 */
+    java.util.Map<String, Object> cancelEmptySession(String sessionId, Long tableId, Long storeId, String openid);
+
     /** 兼容别名方法 */
     default java.util.List<com.example.foodrecommend.dto.CustomerOrderHistoryDTO> getCustomerOrderHistory(String openid, Long storeId) {
         return getOrderHistory(openid, storeId);

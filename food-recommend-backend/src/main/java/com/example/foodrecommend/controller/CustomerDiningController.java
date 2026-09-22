@@ -165,5 +165,27 @@ public class CustomerDiningController {
             @RequestParam(value = "storeId", required = false) Long storeId) {
         return Result.success(customerDiningService.getActiveSession(SecurityUtils.resolveOpenid(openid), storeId));
     }
+
+    /** 释放无点单的空开台餐桌，杜绝假占用 */
+    @PostMapping({"/session/cancel-empty", "/session/release-empty"})
+    public Result<java.util.Map<String, Object>> cancelEmptySession(
+            @RequestBody(required = false) java.util.Map<String, Object> params) {
+        String sessionId = params != null && params.get("sessionId") != null ? params.get("sessionId").toString() : null;
+        Long tableId = null;
+        if (params != null && params.get("tableId") != null) {
+            try {
+                tableId = Long.valueOf(params.get("tableId").toString());
+            } catch (Exception ignored) {}
+        }
+        Long storeId = null;
+        if (params != null && params.get("storeId") != null) {
+            try {
+                storeId = Long.valueOf(params.get("storeId").toString());
+            } catch (Exception ignored) {}
+        }
+        String openid = params != null && params.get("openid") != null ? params.get("openid").toString() : null;
+        openid = SecurityUtils.resolveOpenid(openid);
+        return Result.success("空餐桌会话已释放", customerDiningService.cancelEmptySession(sessionId, tableId, storeId, openid));
+    }
 }
 

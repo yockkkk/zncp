@@ -681,13 +681,28 @@ public class TableServiceImpl implements TableService {
             abnormalTableClearLogMapper.updateById(logRecord);
         }
 
-        // 同步将该会话/订单的 paymentStatus 从 ABNORMAL_CLEARED 更新为 PAID
+        // 1. 同步将关联就餐会话的状态更新为 COMPLETED，确保营业额与对账指标即刻转入实收
+        if (logRecord.getSessionId() != null && diningSessionMapper != null) {
+            try {
+                DiningSession sess = diningSessionMapper.selectById(logRecord.getSessionId().trim());
+                if (sess != null) {
+                    sess.setStatus("COMPLETED");
+                    diningSessionMapper.updateById(sess);
+                }
+            } catch (Exception e) {
+                log.warn("补缴结账同步更新会话状态异常: {}", e.getMessage());
+            }
+        }
+
+        // 2. 同步将该会话/订单的 paymentStatus 从 ABNORMAL_CLEARED 更新为 PAID，收拢终态为 COMPLETED
         if (logRecord.getSessionId() != null && waiterNotificationEventMapper != null && objectMapper != null) {
             try {
+                String sid = logRecord.getSessionId().trim();
                 List<WaiterNotificationEvent> sessionEvents = waiterNotificationEventMapper.selectList(
                         new LambdaQueryWrapper<WaiterNotificationEvent>()
-                                .eq(WaiterNotificationEvent::getSessionId, logRecord.getSessionId())
-                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER"));
+                                .eq(WaiterNotificationEvent::getEventType, "CUSTOMER_ORDER")
+                                .and(w -> w.eq(WaiterNotificationEvent::getSessionId, sid)
+                                        .or().like(WaiterNotificationEvent::getPayloadJson, sid)));
                 if (sessionEvents != null) {
                     for (WaiterNotificationEvent ev : sessionEvents) {
                         if (ev.getPayloadJson() != null) {
@@ -695,8 +710,14 @@ public class TableServiceImpl implements TableService {
                                 WaiterRecommendationEventDTO p = objectMapper.readValue(
                                         ev.getPayloadJson(), WaiterRecommendationEventDTO.class);
                                 p.setPaymentStatus("PAID");
+                                p.setStatus("COMPLETED");
                                 p.setPayMethod(channel.contains("WECHAT") ? "WECHAT" : "CASH");
+                                p.setPaidTime(LocalDateTime.now().toString());
                                 ev.setPayloadJson(objectMapper.writeValueAsString(p));
+                                ev.setSessionId(sid);
+                                if (ev.getStatus() == null || !"CANCELLED".equalsIgnoreCase(ev.getStatus())) {
+                                    ev.setStatus("COMPLETED");
+                                }
                                 waiterNotificationEventMapper.updateById(ev);
                             } catch (Exception ignored) {}
                         }

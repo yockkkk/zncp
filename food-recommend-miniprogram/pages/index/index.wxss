@@ -707,125 +707,181 @@ page {
   padding: 32rpx;
 }
 
-.abnormal-modal {
+.abnormal-modal,
+.abnormal-modal-card {
   width: 90%;
   max-width: 620rpx;
-  background: #ffffff;
-  border-radius: 20rpx;
+  background: #ffffff !important;
+  border-radius: 24rpx;
   overflow: hidden;
-  box-shadow: 0 10rpx 40rpx rgba(0, 0, 0, 0.2);
+  box-shadow: 0 16rpx 48rpx rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 .abnormal-modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 28rpx 32rpx;
-  background: #fff;
+  align-items: flex-start;
+  padding: 30rpx 32rpx 20rpx;
+  background: #ffffff;
   border-bottom: 1rpx solid #f0f2f5;
+  box-sizing: border-box;
+}
+
+.modal-title-box {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-right: 16rpx;
+}
+
+.modal-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #303133;
+  color: #1f2937;
+  line-height: 1.3;
+}
+
+.modal-sub {
+  font-size: 24rpx;
+  color: #6b7280;
+  margin-top: 8rpx;
+  line-height: 1.4;
 }
 
 .modal-close {
-  font-size: 36rpx;
-  color: #909399;
+  font-size: 38rpx;
+  color: #9ca3af;
   line-height: 1;
+  padding: 4rpx 10rpx;
 }
 
-.abnormal-modal-body {
-  padding: 30rpx 32rpx;
+.modal-close:active {
+  color: #4b5563;
 }
 
-.modal-table-info {
-  background: #f4f4f5;
-  padding: 16rpx 20rpx;
-  border-radius: 10rpx;
-  font-size: 26rpx;
-  color: #303133;
-  margin-bottom: 24rpx;
+.abnormal-modal-body,
+.reason-section,
+.remark-section {
+  padding: 20rpx 32rpx 10rpx;
+  background: #ffffff;
+  box-sizing: border-box;
 }
 
+.section-label,
 .modal-field-title {
+  display: block;
   font-size: 26rpx;
   font-weight: 600;
-  color: #606266;
+  color: #374151;
   margin-bottom: 16rpx;
-  margin-top: 12rpx;
 }
 
+.reason-tags,
 .reason-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
-  margin-bottom: 20rpx;
+  gap: 14rpx;
+  margin-bottom: 12rpx;
 }
 
+.reason-tag,
 .reason-chip {
-  padding: 12rpx 20rpx;
-  border-radius: 28rpx;
+  padding: 12rpx 22rpx;
+  border-radius: 30rpx;
   font-size: 24rpx;
-  background: #f4f4f5;
-  color: #606266;
-  border: 1rpx solid #dcdfe6;
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1rpx solid #e5e7eb;
+  transition: all 0.2s ease;
+  line-height: 1.2;
 }
 
+.reason-tag:active,
+.reason-chip:active {
+  opacity: 0.8;
+}
+
+.reason-tag.active,
 .reason-chip.selected {
-  background: #ecf5ff;
-  color: #409eff;
-  border-color: #409eff;
+  background: #fef2f2 !important;
+  color: #dc2626 !important;
+  border-color: #f87171 !important;
   font-weight: 600;
+  box-shadow: 0 2rpx 8rpx rgba(220, 38, 38, 0.15);
 }
 
+.remark-textarea,
 .remark-input {
   width: 100%;
-  height: 120rpx;
-  border: 1rpx solid #dcdfe6;
-  border-radius: 10rpx;
-  padding: 16rpx;
-  font-size: 24rpx;
+  height: 140rpx;
+  border: 1rpx solid #d1d5db;
+  border-radius: 12rpx;
+  padding: 16rpx 20rpx;
+  font-size: 26rpx;
   box-sizing: border-box;
-  background: #fafafa;
+  background: #f9fafb;
+  color: #1f2937;
+  line-height: 1.4;
 }
 
-.modal-tip-warning {
-  margin-top: 20rpx;
-  font-size: 22rpx;
-  color: #e6a23c;
-  line-height: 1.5;
-}
-
-.abnormal-modal-footer {
-  display: flex;
-  border-top: 1rpx solid #ebeef5;
-}
-
-.modal-btn-cancel,
-.modal-btn-confirm {
-  flex: 1;
-  text-align: center;
-  padding: 26rpx 0;
-  font-size: 28rpx;
-}
-
-.modal-btn-cancel {
-  color: #606266;
+.remark-textarea:focus,
+.remark-input:focus {
+  border-color: #ef4444;
   background: #ffffff;
 }
 
-.modal-btn-cancel:active {
-  background: #f5f7fa;
+.abnormal-modal-actions,
+.abnormal-modal-footer {
+  display: flex;
+  gap: 20rpx;
+  padding: 24rpx 32rpx 32rpx;
+  background: #ffffff;
+  border-top: 1rpx solid #f3f4f6;
+  box-sizing: border-box;
 }
 
-.modal-btn-confirm {
-  color: #ffffff;
-  background: #f56c6c;
+.btn-cancel,
+.modal-btn-cancel {
+  flex: 1;
+  text-align: center;
+  padding: 20rpx 0;
+  font-size: 28rpx;
   font-weight: 600;
+  color: #4b5563;
+  background: #f3f4f6;
+  border-radius: 14rpx;
+  border: none;
+  line-height: 1.4;
+  margin: 0;
 }
 
+.btn-cancel:active,
+.modal-btn-cancel:active {
+  background: #e5e7eb;
+}
+
+.btn-confirm-danger,
+.modal-btn-confirm {
+  flex: 1.3;
+  text-align: center;
+  padding: 20rpx 0;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  border-radius: 14rpx;
+  border: none;
+  line-height: 1.4;
+  margin: 0;
+  box-shadow: 0 4rpx 14rpx rgba(239, 68, 68, 0.35);
+}
+
+.btn-confirm-danger:active,
 .modal-btn-confirm:active {
-  background: #e64242;
+  background: #b91c1c;
 }
 
 /* ===== 餐桌高亮过滤与脉冲动画 ===== */

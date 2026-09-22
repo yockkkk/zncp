@@ -1282,7 +1282,63 @@ Page({
   },
 
   goWaiterEntry() {
-    wx.navigateTo({ url: '/pages/login/login?mode=waiter' })
+    this.onSwitchToStaff()
+  },
+
+  async onSwitchToStaff() {
+    const that = this
+    wx.showModal({
+      title: '店内员工通道',
+      content: '即将切换到员工登录工作台。若当前桌位未产生有效点单，系统将自动帮您释放餐桌。是否前往？',
+      confirmText: '前往员工端',
+      cancelText: '继续就餐',
+      confirmColor: '#10b981',
+      success: async (modalRes) => {
+        if (!modalRes.confirm) return
+
+        wx.showLoading({ title: '正在切换...', mask: true })
+        try {
+          const sid = that.data.sessionId
+          const tid = that.data.tableId || that.data.selectedTableId
+          const storeId = that.data.storeId || '1'
+          const orders = that.data.orders || []
+          const hasActiveOrders = that.data.hasActiveOrders
+
+          // 若存在开台会话且未发生点单，调用后端自动释放空餐桌
+          if (sid && (!orders.length || !hasActiveOrders)) {
+            try {
+              await api.post('/customer/session/cancel-empty', {
+                sessionId: sid,
+                tableId: tid ? Number(tid) : null,
+                storeId: Number(storeId),
+                openid: that.data.openid || ''
+              })
+            } catch (releaseErr) {
+              console.warn('自动释放空开台餐桌异常:', releaseErr)
+            }
+          }
+
+          // 清空临时顾客与会话缓存
+          that.clearDiningSessionStorage()
+          try {
+            wx.removeStorageSync('customer_openid')
+            wx.removeStorageSync('active_dining_session')
+            wx.removeStorageSync('customer_party_size')
+            const u = wx.getStorageSync('userInfo')
+            const r = (u && (u.role || (u.roles && u.roles[0]) || '')).toUpperCase()
+            if (r === 'CUSTOMER') {
+              wx.removeStorageSync('token')
+              wx.removeStorageSync('userInfo')
+            }
+          } catch (_e) {}
+        } finally {
+          wx.hideLoading()
+          wx.reLaunch({
+            url: '/pages/login/login?mode=waiter'
+          })
+        }
+      }
+    })
   },
 
 

@@ -638,10 +638,13 @@
   <!-- ==================== 强制开台模态卡片 (M1 Pre-Order Guard) ==================== -->
   <view class="mandatory-bind-mask" wx:if="{{tableAndPartyModalVisible || (tablePickerVisible && !isTableAndPartyConfirmed)}}" catchtouchmove="noop">
     <view class="mandatory-bind-card" catchtap="noop">
-      <!-- 头部：无任何关闭按钮，顾客无法跳过 -->
+      <!-- 头部：新增员工入口通道标签 -->
       <view class="mandatory-bind-header">
         <view class="mandatory-badge-row">
           <text class="mandatory-badge-tag">智能开台 · 点餐前置确认</text>
+          <view class="mandatory-staff-tag" bindtap="onSwitchToStaff">
+            <text class="staff-tag-icon">👔</text>员工通道 ➔
+          </view>
         </view>
         <text class="mandatory-modal-title">绑定餐桌并确认就餐人数</text>
         <text class="mandatory-modal-sub">请先选定您的就餐桌位与用餐人数，开启智能美味之旅</text>
@@ -694,11 +697,15 @@
         </view>
       </scroll-view>
 
-      <!-- 底部确认按钮 -->
+      <!-- 底部确认按钮与员工免选桌通道 -->
       <view class="mandatory-bind-footer">
         <button class="btn-mandatory-confirm" bindtap="confirmTableAndParty">
           确认桌号与人数，开始点餐
         </button>
+        <view class="mandatory-staff-escape" bindtap="onSwitchToStaff">
+          <text class="staff-escape-icon">👔</text>
+          <text class="staff-escape-text">我是店内员工，前往员工工作台 ➔</text>
+        </view>
       </view>
     </view>
   </view>
@@ -709,6 +716,9 @@
       <view class="table-picker-header">
         <view class="picker-badge-row">
           <text class="picker-badge-tag">入座点餐 · 快速选桌</text>
+          <view class="mandatory-staff-tag" bindtap="onSwitchToStaff">
+            <text class="staff-tag-icon">👔</text>员工通道 ➔
+          </view>
         </view>
         <text class="picker-modal-title">请选择您的就餐桌台</text>
         <text class="picker-modal-sub">未检测到扫码桌号，请在下方预设桌位中点击入座</text>
@@ -735,6 +745,10 @@
       </scroll-view>
       <view class="table-picker-footer">
         <text class="table-picker-hint">💡 点击桌号后自动绑定，即可浏览全部菜品及使用 AI 智能配餐</text>
+        <view class="mandatory-staff-escape" bindtap="onSwitchToStaff">
+          <text class="staff-escape-icon">👔</text>
+          <text class="staff-escape-text">我是店内员工，前往员工工作台 ➔</text>
+        </view>
       </view>
     </view>
   </view>

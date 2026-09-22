@@ -1143,6 +1143,81 @@ test('AI smart meal planning top chat input, collapsible options drawer, and cus
   assert.ok(wxss.includes('.drawer-collapse-bar'), 'dining.wxss must define .drawer-collapse-bar')
 })
 
+test('onSwitchToStaff releases empty table session, clears customer auth, and routes to waiter login', async () => {
+  const calls = []
+  let reLaunchUrl = ''
+  const storage = {
+    active_dining_session: { storeId: '1', tableId: '3', tableNumber: 'A03' },
+    customer_party_size: '2',
+    customer_openid: 'wx_openid_123',
+    token: 'customer_token_123',
+    userInfo: { role: 'CUSTOMER', username: '微信顾客' }
+  }
+
+  const wxOverrides = {
+    showModal({ success }) {
+      if (success) success({ confirm: true })
+    },
+    showLoading() {},
+    hideLoading() {},
+    getStorageSync(k) { return storage[k] || null },
+    setStorageSync(k, v) { storage[k] = v },
+    removeStorageSync(k) { delete storage[k] },
+    reLaunch(opts) { reLaunchUrl = opts && opts.url }
+  }
+
+  const api = {
+    async post(path, data) {
+      calls.push({ path, data })
+      if (path === '/customer/session/cancel-empty') {
+        return { released: true, tableId: 3 }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(api, wxOverrides), {
+    sessionId: 'sess_empty_3',
+    tableId: '3',
+    storeId: '1',
+    orders: [],
+    hasActiveOrders: false
+  })
+
+  await page.onSwitchToStaff()
+
+  // 1. 验证调用了后端 /customer/session/cancel-empty 释放桌台
+  const cancelCall = calls.find(c => c.path === '/customer/session/cancel-empty')
+  assert.ok(cancelCall, '必须调用 /customer/session/cancel-empty 释放空开台桌台')
+  assert.equal(cancelCall.data.sessionId, 'sess_empty_3')
+  assert.equal(cancelCall.data.tableId, 3)
+
+  // 2. 验证顾客身份与餐桌缓存被彻底清空
+  assert.equal(storage.active_dining_session, undefined, 'active_dining_session 应被清除')
+  assert.equal(storage.customer_party_size, undefined, 'customer_party_size 应被清除')
+  assert.equal(storage.token, undefined, '顾客身份 token 应被清除以避免路由死循环')
+  assert.equal(storage.userInfo, undefined, '顾客 userInfo 应被清除')
+
+  // 3. 验证跳转员工登录页
+  assert.equal(reLaunchUrl, '/pages/login/login?mode=waiter', '应重定向到员工工作台登录入口')
+
+  // 4. 静态检查：WXML 与 WXSS
+  const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.ok(wxml.includes('mandatory-staff-tag'), 'dining.wxml 必须包含员工入口通道')
+  assert.ok(wxml.includes('mandatory-staff-escape'), 'dining.wxml 必须包含员工免选桌通道')
+  assert.ok(wxml.includes('onSwitchToStaff'), 'dining.wxml 必须绑定 onSwitchToStaff')
+
+  const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.ok(wxss.includes('.mandatory-staff-tag'), 'dining.wxss 必须包含 .mandatory-staff-tag 样式')
+  assert.ok(wxss.includes('.mandatory-staff-escape'), 'dining.wxss 必须包含 .mandatory-staff-escape 样式')
+
+  const indexWxss = fs.readFileSync(path.join(__dirname, '../index/index.wxss'), 'utf8')
+  assert.ok(indexWxss.includes('.abnormal-modal-card'), 'index.wxss 必须包含 .abnormal-modal-card')
+  assert.ok(indexWxss.includes('.reason-tag.active'), 'index.wxss 必须包含 .reason-tag.active')
+  assert.ok(indexWxss.includes('.btn-confirm-danger'), 'index.wxss 必须包含 .btn-confirm-danger')
+})
+
+
 
 
 

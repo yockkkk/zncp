@@ -142,4 +142,41 @@ class OwnerAnalyticsControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.tableNumber").value("V01"));
     }
+
+    @Test
+    @WithMockUser(roles = "OWNER")
+    void getOverview_includesRepaidAbnormalClearInActualPaidRevenue() throws Exception {
+        when(recordMapper.selectList(any())).thenReturn(List.of());
+        when(dishMapper.selectCount(null)).thenReturn(10L);
+        when(userMapper.selectCount(any())).thenReturn(2L);
+        when(dishMapper.selectList(null)).thenReturn(List.of());
+
+        com.example.foodrecommend.dto.AbnormalTableClearSummaryDTO clearSummary = new com.example.foodrecommend.dto.AbnormalTableClearSummaryDTO();
+        clearSummary.setTotalCount(1L);
+        clearSummary.setTotalUnpaidAmount(java.math.BigDecimal.ZERO); // 已经补缴，损失归零
+        clearSummary.setTotalRepaidAmount(new java.math.BigDecimal("84.00"));
+        when(tableService.getAbnormalClearSummary(null, null, null)).thenReturn(clearSummary);
+
+        com.example.foodrecommend.dto.WaiterOrderDTO repaidOrder = new com.example.foodrecommend.dto.WaiterOrderDTO();
+        repaidOrder.setId(201L);
+        repaidOrder.setStatus("COMPLETED");
+        repaidOrder.setPaymentStatus("PAID");
+        repaidOrder.setSessionId("sess_repaid_84");
+        repaidOrder.setTotalAmount(new java.math.BigDecimal("84.00"));
+
+        when(waiterNotificationService.listOrders(eq(1L), any(), eq(2000)))
+                .thenReturn(List.of(repaidOrder));
+
+        com.example.foodrecommend.entity.DiningSession session = new com.example.foodrecommend.entity.DiningSession();
+        session.setId("sess_repaid_84");
+        session.setStatus("COMPLETED");
+        when(diningSessionMapper.selectList(null)).thenReturn(List.of(session));
+
+        mockMvc.perform(get("/api/owner/analytics/revenue-summary"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.actualPaidRevenue").value(84.0))
+                .andExpect(jsonPath("$.data.totalRevenue").value(84.0))
+                .andExpect(jsonPath("$.data.abnormalLossAmount").value(0));
+    }
 }

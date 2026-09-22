@@ -26,6 +26,8 @@ import com.example.foodrecommend.dto.WaiterOrderDTO;
 import com.example.foodrecommend.dto.WaiterRecommendationEventDTO;
 import com.example.foodrecommend.service.TableService;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.stream.Collectors;
 import com.example.foodrecommend.entity.CustomerGlobalProfile;
 import com.example.foodrecommend.entity.DiningSession;
@@ -1534,6 +1536,64 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         }
 
         return dto;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> cancelEmptySession(String sessionId, Long tableId, Long storeId, String openid) {
+        Map<String, Object> result = new HashMap<>();
+        DiningSession session = null;
+        if (sessionId != null && !sessionId.isBlank()) {
+            session = diningSessionMapper.selectById(sessionId.trim());
+        }
+        if (session == null && tableId != null) {
+            StoreTable table = storeTableMapper.selectById(tableId);
+            if (table != null && table.getCurrentSessionId() != null) {
+                session = diningSessionMapper.selectById(table.getCurrentSessionId());
+            }
+        }
+        if (session == null && openid != null && !openid.isBlank()) {
+            CustomerActiveSessionDTO active = getActiveSession(openid, storeId);
+            if (active != null && active.getSessionId() != null) {
+                session = diningSessionMapper.selectById(active.getSessionId());
+            }
+        }
+
+        if (session == null) {
+            result.put("released", false);
+            result.put("message", "未找到可释放的会话");
+            return result;
+        }
+
+        // 校验该会话是否存在有效已点单（非 CANCELLED）
+        if (waiterNotificationService != null) {
+            List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(session.getId());
+            boolean hasOrders = orders != null && orders.stream()
+                    .anyMatch(o -> o.getStatus() == null || !"CANCELLED".equalsIgnoreCase(o.getStatus()));
+            if (hasOrders) {
+                throw new BusinessException("该餐桌已有已下单菜品，无法自动释放，请联系服务员处理");
+            }
+        }
+
+        // 释放会话与桌台
+        session.setStatus("CANCELLED");
+        diningSessionMapper.updateById(session);
+
+        StoreTable table = storeTableMapper.selectById(session.getTableId());
+        if (table != null) {
+            if (session.getId().equals(table.getCurrentSessionId()) || (table.getStatus() != null && table.getStatus() == 1)) {
+                table.setCurrentSessionId(null);
+                table.setStatus(0);
+                storeTableMapper.updateById(table);
+            }
+        }
+
+        result.put("released", true);
+        result.put("sessionId", session.getId());
+        result.put("tableId", session.getTableId());
+        result.put("message", "空开台桌台已成功释放");
+        log.info("空开台会话释放成功: sessionId={}, tableId={}", session.getId(), session.getTableId());
+        return result;
     }
 }
 

@@ -200,5 +200,25 @@ class CustomerDiningControllerTest {
 
         verify(customerDiningService).getOrderHistory(org.mockito.ArgumentMatchers.eq("openid-1"), any());
     }
+
+    @Test
+    void cancelEmptySession_releasesTableSuccessfully() throws Exception {
+        java.util.Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("released", true);
+        resp.put("sessionId", "sess_empty_123");
+        resp.put("tableId", 3L);
+        when(customerDiningService.cancelEmptySession(any(), any(), any(), any())).thenReturn(resp);
+
+        mockMvc.perform(post("/api/customer/session/cancel-empty")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sessionId\":\"sess_empty_123\",\"tableId\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.released").value(true))
+                .andExpect(jsonPath("$.data.sessionId").value("sess_empty_123"));
+
+        verify(customerDiningService).cancelEmptySession(any(), any(), any(), any());
+    }
 }
 

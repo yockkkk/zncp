@@ -4011,8 +4011,10 @@
 
 .mandatory-badge-row {
   display: flex;
-  justify-content: center;
-  margin-bottom: 10rpx;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+  padding: 0 4rpx;
 }
 
 .mandatory-badge-tag {
@@ -4023,6 +4025,23 @@
   padding: 6rpx 18rpx;
   border-radius: 20rpx;
   border: 1rpx solid rgba(56, 189, 248, 0.3);
+}
+
+.mandatory-staff-tag {
+  background: rgba(245, 158, 11, 0.18);
+  color: #f59e0b;
+  font-size: 22rpx;
+  font-weight: 700;
+  padding: 6rpx 18rpx;
+  border-radius: 20rpx;
+  border: 1rpx solid rgba(245, 158, 11, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.mandatory-staff-tag:active {
+  background: rgba(245, 158, 11, 0.3);
 }
 
 .mandatory-modal-title {
@@ -4205,6 +4224,32 @@
   line-height: 1.4;
   border: none;
   box-shadow: 0 10rpx 25rpx rgba(16, 185, 129, 0.35);
+}
+
+.mandatory-staff-escape {
+  margin-top: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  padding: 12rpx 0;
+}
+
+.staff-escape-icon {
+  font-size: 26rpx;
+}
+
+.staff-escape-text {
+  font-size: 24rpx;
+  color: #94a3b8;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4rpx;
+  letter-spacing: 0.5rpx;
+}
+
+.mandatory-staff-escape:active .staff-escape-text {
+  color: #38bdf8;
 }
 
 

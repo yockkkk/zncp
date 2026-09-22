@@ -37,7 +37,7 @@
 3. **Scenario 3: Admin Instant Penetration & Traceability**:
    - Admin opens `/owner/orders`, searches "A01", immediately sees newly submitted batch with clean `YYYY-MM-DD HH:mm:ss` timestamps.
 4. **Scenario 4: Perfect Financial Reconciliation**:
-   - Admin opens Dashboard overview (¥1,109.00) and Customer Center; total of all customer cumulative spends matches Dashboard revenue to the cent (¥1,109.00). In-flight orders do not leak into completed spend.
+   - Admin opens Dashboard overview (¥1,017.00) and Customer Center; total of all customer cumulative spends matches Dashboard revenue to the cent (¥1,017.00). In-flight orders do not leak into completed spend.
 5. **Scenario 5: Mixed Order AI Attribution Accuracy**:
    - Diner accepts 1 AI recommended dish and self-adds 3 menu dishes. Order history and admin records show "1道已采纳", with the 3 autonomous dishes clearly grouped under "顾客自主加菜".
 

@@ -174,15 +174,15 @@ public class OwnerAnalyticsController {
                                 waiterRevenueMap.getOrDefault(o.getWaiterId(), java.math.BigDecimal.ZERO).add(amt));
                     }
 
-                    // 支付对账：只有完成付款（PAID）才计入实收营业额，就餐中未买单算作在桌待付
+                    // 支付对账：只要已完成付款或挂账已补缴（PAID/COMPLETED）即计入实收营业额，就餐中未买单算作在桌待付
                     String payStatus = o.getPaymentStatus();
                     DiningSession sess = o.getSessionId() != null ? sessionMap.get(o.getSessionId()) : null;
                     boolean isPaid = "PAID".equalsIgnoreCase(payStatus)
                             || (sess != null && ("PAID".equalsIgnoreCase(sess.getStatus()) || "COMPLETED".equalsIgnoreCase(sess.getStatus())));
-                    boolean isAbnormal = "ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
-                            || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus()));
+                    boolean isAbnormal = !isPaid && ("ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
+                            || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus())));
 
-                    if (isPaid && !isAbnormal) {
+                    if (isPaid) {
                         actualPaid = actualPaid.add(amt);
                     } else if (!isAbnormal) {
                         unpaidActive = unpaidActive.add(amt);

@@ -220,6 +220,11 @@ class AbnormalTableClearTest {
 
         when(abnormalTableClearLogMapper.selectOne(any())).thenReturn(logRecord);
 
+        DiningSession session = new DiningSession();
+        session.setId("sess_online_02");
+        session.setStatus("ABNORMAL_CLEARED");
+        when(diningSessionMapper.selectById("sess_online_02")).thenReturn(session);
+
         com.example.foodrecommend.dto.RepayAbnormalClearRequest req = new com.example.foodrecommend.dto.RepayAbnormalClearRequest();
         req.setAmount(new BigDecimal("99.00"));
         req.setChannel("WECHAT_ONLINE");
@@ -231,6 +236,8 @@ class AbnormalTableClearTest {
         assertThat(vo.getRepayStatus()).isEqualTo("REPAID");
         assertThat(logRecord.getRepayChannel()).isEqualTo("WECHAT_ONLINE");
         verify(abnormalTableClearLogMapper).updateById(logRecord);
+        assertThat(session.getStatus()).isEqualTo("COMPLETED");
+        verify(diningSessionMapper).updateById(session);
     }
 }
 
