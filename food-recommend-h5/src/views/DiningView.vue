@@ -1527,3 +1527,18 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/**
+ * 高度链修正：原 wxss 里菜单区高度是 calc(100vh - 270rpx)——小程序的视口高是恒定的，
+ * 转换脚本把 100vh 统一改为 100% 后，此处父链（.dining-page / .tab-content）高度都是
+ * auto，百分比退化失效，菜单区被 overflow:hidden 裁切且菜谱无法滚动。
+ *
+ * 本工程画布高度固定为 812px（.phone-screen），即原 100vh 的等价值，
+ * 故这里用确定值还原设计意图；侧栏的 height:100% 也随之生效。
+ * 全工程仅此一处存在内层 100vh 用法（其余 10 处均为页面根 min-height，转换正确）。
+ */
+.page-dining .menu-layout {
+  height: calc(812px - 135px);
+}
+</style>

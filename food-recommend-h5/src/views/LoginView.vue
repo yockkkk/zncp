@@ -183,3 +183,37 @@ async function handleWaiterPwdLogin() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/**
+ * 可用性修正（用户反馈：登录协议勾选不明显）：
+ * 原 wxss 把 checkbox 缩放到 0.8 且文字为浅灰 24rpx(12px)，浏览器原生控件
+ * 在深色背景下几乎看不见。这里恢复原尺寸并用主题色提升对比度。
+ * 若要回到与小程序逐像素一致，删除本段即可。
+ */
+.page-login .agreement-checkbox {
+  transform: none;
+  width: 16px;
+  height: 16px;
+  accent-color: #409eff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.page-login .agreement-text {
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.page-login .agreement-link {
+  color: #66b1ff;
+  font-weight: 600;
+}
+
+.page-login .agreement-area {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+</style>
