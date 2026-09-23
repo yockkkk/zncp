@@ -131,9 +131,9 @@ test('[M3-REV-01] Review page initializes with active order snapshot from storag
   assert.equal(page.data.partySizeDesc, '3人就餐')
   assert.equal(page.data.items.length, 2)
   assert.equal(page.data.items[0].dishName, '特选鲜嫩雪花牛')
-  assert.equal(page.data.items[0].rating, 5)
-  assert.equal(page.data.overallRating, 5)
-  assert.equal(page.data.serviceRating, 5)
+  assert.equal(page.data.items[0].rating, 0)
+  assert.equal(page.data.overallRating, 0)
+  assert.equal(page.data.serviceRating, 0)
 })
 
 test('[M3-REV-02] Review page gracefully falls back to backend history query when storage is empty', async () => {
@@ -159,7 +159,7 @@ test('[M3-REV-03] Review page applies safe defensive defaults when order data is
 
   assert.equal(page.data.items.length, 1)
   assert.equal(page.data.items[0].dishName, '精选菜品')
-  assert.equal(page.data.overallRating, 5)
+  assert.equal(page.data.overallRating, 0)
 })
 
 // =============================================================================
@@ -310,6 +310,7 @@ test('[M3-REV-08] Review submission posts to /customer/session/review and persis
 
   // Select tags and enter comment
   page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '鲜嫩多汁' } } })
+  page.onSelectDishRating({ currentTarget: { dataset: { dishIdx: 1, rating: 5 } } })
   page.onOverallCommentInput({ detail: { value: '用餐体验极佳！' } })
 
   // Submit review
@@ -352,6 +353,7 @@ test('[M3-REV-09] Review submission handles network rejection gracefully without
   const page = createPageInstance(loadReviewPage(apiMock, wxMock))
   await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
 
+  page.onOneClickFiveStars()
   await page.onSubmitReview()
 
   assert.equal(page.data.submitting, false)
@@ -377,6 +379,7 @@ test('[M3-REV-10] Rapid duplicate submit clicks are debounced while submitting i
   const page = createPageInstance(loadReviewPage(apiMock, wxMock))
   await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
 
+  page.onOneClickFiveStars()
   // Trigger 3 rapid concurrent submits
   const p1 = page.onSubmitReview()
   const p2 = page.onSubmitReview()
@@ -454,3 +457,111 @@ test('[M3-REV-12] onGoBack navigates back safely with fallback to redirectTo', (
   assert.equal(backCalled, true)
   assert.equal(redirectUrl, '/pages/order-history/order-history')
 })
+
+test('[M3-REV-13] Selecting a negative tag automatically lowers dish rating to 2 stars (不满意)', async () => {
+  const wxMock = {
+    getStorageSync(key) {
+      if (key === 'active_review_order') return JSON.stringify(SAMPLE_ORDER)
+      return null
+    }
+  }
+  const page = createPageInstance(loadReviewPage({}, wxMock))
+  await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
+
+  // 初始为 0 待评分
+  assert.equal(page.data.items[0].rating, 0)
+  assert.equal(page.data.items[0].ratingText, '待打分')
+
+  // 勾选单个负向标签 '偏咸'
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '偏咸', polarity: '-1' } } })
+
+  assert.equal(page.data.items[0].rating, 2, '单一差评标签必须自动降为 2 星')
+  assert.equal(page.data.items[0].ratingText, '不满意')
+  assert.equal(page.data.overallRating, 2, '总体评分应随菜品差评自动联动')
+})
+
+test('[M3-REV-14] Selecting multiple negative tags automatically lowers dish rating to 1 star (非常不满意)', async () => {
+  const wxMock = {
+    getStorageSync(key) {
+      if (key === 'active_review_order') return JSON.stringify(SAMPLE_ORDER)
+      return null
+    }
+  }
+  const page = createPageInstance(loadReviewPage({}, wxMock))
+  await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
+
+  // 勾选两个负向标签 '偏咸' 与 '偏油'
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '偏咸', polarity: '-1' } } })
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '偏油', polarity: '-1' } } })
+
+  assert.equal(page.data.items[0].rating, 1, '2个差评标签必须自动降为 1 星')
+  assert.equal(page.data.items[0].ratingText, '非常不满意')
+  assert.equal(page.data.overallRating, 1)
+})
+
+test('[M3-REV-15] Selecting a positive tag automatically sets dish rating to 5 stars (非常满意)', async () => {
+  const wxMock = {
+    getStorageSync(key) {
+      if (key === 'active_review_order') return JSON.stringify(SAMPLE_ORDER)
+      return null
+    }
+  }
+  const page = createPageInstance(loadReviewPage({}, wxMock))
+  await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
+
+  // 勾选好评标签 '鲜嫩多汁'
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '鲜嫩多汁', polarity: '1' } } })
+
+  assert.equal(page.data.items[0].rating, 5, '好评标签自动点亮为 5 星')
+  assert.equal(page.data.items[0].ratingText, '非常满意')
+  assert.equal(page.data.overallRating, 5)
+})
+
+test('[M3-REV-16] Mixed positive and negative tags automatically balance to 3 stars (一般)', async () => {
+  const wxMock = {
+    getStorageSync(key) {
+      if (key === 'active_review_order') return JSON.stringify(SAMPLE_ORDER)
+      return null
+    }
+  }
+  const page = createPageInstance(loadReviewPage({}, wxMock))
+  await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
+
+  // 勾选 1 个好评标签 + 1 个差评标签
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '鲜嫩多汁', polarity: '1' } } })
+  page.onToggleTag({ currentTarget: { dataset: { dishIdx: 0, tag: '偏咸', polarity: '-1' } } })
+
+  assert.equal(page.data.items[0].rating, 3, '褒贬结合标签自动折中为 3 星')
+  assert.equal(page.data.items[0].ratingText, '一般')
+  assert.equal(page.data.overallRating, 3)
+})
+
+test('[M3-REV-17] onOneClickFiveStars immediately sets all dishes and overall ratings to 5 stars', async () => {
+  let toastMsg = ''
+  const wxMock = {
+    getStorageSync(key) {
+      if (key === 'active_review_order') return JSON.stringify(SAMPLE_ORDER)
+      return null
+    },
+    showToast({ title }) {
+      toastMsg = title
+    }
+  }
+  const page = createPageInstance(loadReviewPage({}, wxMock))
+  await page.onLoad({ mode: 'review', orderId: 'ORD_2026_901' })
+
+  assert.equal(page.data.overallRating, 0)
+  assert.equal(page.data.items[0].rating, 0)
+  assert.equal(page.data.items[1].rating, 0)
+
+  // 点击一键五星好评
+  page.onOneClickFiveStars()
+
+  assert.equal(page.data.overallRating, 5)
+  assert.equal(page.data.overallRatingText, '非常满意')
+  assert.equal(page.data.serviceRating, 5)
+  assert.equal(page.data.items[0].rating, 5)
+  assert.equal(page.data.items[1].rating, 5)
+  assert.ok(toastMsg.includes('全五星好评'))
+})
+

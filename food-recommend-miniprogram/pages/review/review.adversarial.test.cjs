@@ -298,7 +298,8 @@ test('[ADV-REV-06] Boundary validation: serviceRating missing or < 1 blocks subm
   const page = createPageInstance(loadReviewPage(apiMock, wxMock))
   await page.onLoad({ mode: 'review', orderId: 'ORD_2026_999' })
 
-  // Force serviceRating to 0
+  // Fill valid base ratings first, then force serviceRating to 0
+  page.onOneClickFiveStars()
   page.setData({ serviceRating: 0 })
   await page.onSubmitReview()
 
@@ -323,7 +324,8 @@ test('[ADV-REV-07] Boundary validation: dish rating missing or < 1 blocks submis
   const page = createPageInstance(loadReviewPage(apiMock, wxMock))
   await page.onLoad({ mode: 'review', orderId: 'ORD_2026_999' })
 
-  // Set dish 1 rating to 0
+  // Fill valid base ratings first, then set dish 1 rating to 0
+  page.onOneClickFiveStars()
   const items = [...page.data.items]
   items[1].rating = 0
   page.setData({ items })
@@ -492,7 +494,8 @@ test('[ADV-REV-15] Post-submit double-tap protection: tapping submit again after
   const page = createPageInstance(loadReviewPage(apiMock, wxMock))
   await page.onLoad({ mode: 'review', orderId: 'ORD_2026_999' })
 
-  // First submission
+  // Fill valid base ratings first, then trigger first submission
+  page.onOneClickFiveStars()
   await page.onSubmitReview()
   assert.equal(callCount, 1, 'First submission must succeed and dispatch API call')
   assert.equal(page.data.hasSubmitted, true)

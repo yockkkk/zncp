@@ -91,10 +91,38 @@
 .section-title-box {
   display: flex;
   align-items: center;
-  gap: 12rpx;
+  justify-content: space-between;
   margin-bottom: 24rpx;
   padding-bottom: 16rpx;
   border-bottom: 1rpx solid #f1f5f9;
+}
+
+.section-title-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.btn-quick-praise {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #b45309;
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+  border: 1rpx solid #fcd34d;
+}
+
+.btn-quick-praise:active {
+  opacity: 0.8;
+  transform: scale(0.96);
+}
+
+.quick-praise-icon {
+  font-size: 24rpx;
 }
 
 .section-icon {
@@ -165,6 +193,26 @@
   color: #d97706;
   width: 140rpx;
   text-align: right;
+}
+
+.score-unrated {
+  color: #94a3b8 !important;
+  font-weight: normal !important;
+}
+
+.score-1, .score-2 {
+  color: #ef4444 !important;
+  font-weight: 700 !important;
+}
+
+.score-3 {
+  color: #f59e0b !important;
+  font-weight: 600 !important;
+}
+
+.score-4, .score-5 {
+  color: #10b981 !important;
+  font-weight: 700 !important;
 }
 
 /* 菜品单项卡片 */

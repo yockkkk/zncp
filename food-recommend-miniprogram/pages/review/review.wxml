@@ -22,8 +22,13 @@
   <!-- 总体与服务评分区域 -->
   <view class="rating-section-card">
     <view class="section-title-box">
-      <text class="section-icon">🌟</text>
-      <text class="section-title">总体就餐满意度</text>
+      <view class="section-title-left">
+        <text class="section-icon">🌟</text>
+        <text class="section-title">总体就餐满意度</text>
+      </view>
+      <view class="btn-quick-praise" wx:if="{{mode !== 'viewReview'}}" bindtap="onOneClickFiveStars">
+        <text class="quick-praise-icon">✨</text>一键全五星
+      </view>
     </view>
 
     <!-- 总体星级打分 (1-5星) -->
@@ -32,15 +37,15 @@
       <view class="star-group">
         <block wx:for="{{stars}}" wx:key="*this">
           <view
-            class="star-item {{item <= overallRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+            class="star-item {{overallRating > 0 && item <= overallRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
             data-rating="{{item}}"
             bindtap="onSelectOverallRating"
           >
-            {{item <= overallRating ? '★' : '☆'}}
+            {{overallRating > 0 && item <= overallRating ? '★' : '☆'}}
           </view>
         </block>
       </view>
-      <view class="star-score-text">{{overallRatingText}}</view>
+      <view class="star-score-text {{overallRating === 0 ? 'score-unrated' : ('score-' + overallRating)}}">{{overallRatingText}}</view>
     </view>
 
     <!-- 服务星级打分 (1-5星) -->
@@ -49,15 +54,15 @@
       <view class="star-group">
         <block wx:for="{{stars}}" wx:key="*this">
           <view
-            class="star-item {{item <= serviceRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+            class="star-item {{serviceRating > 0 && item <= serviceRating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
             data-rating="{{item}}"
             bindtap="onSelectServiceRating"
           >
-            {{item <= serviceRating ? '★' : '☆'}}
+            {{serviceRating > 0 && item <= serviceRating ? '★' : '☆'}}
           </view>
         </block>
       </view>
-      <view class="star-score-text">{{serviceRatingText}}</view>
+      <view class="star-score-text {{serviceRating === 0 ? 'score-unrated' : ('score-' + serviceRating)}}">{{serviceRatingText}}</view>
     </view>
   </view>
 
@@ -96,16 +101,16 @@
         <view class="dish-star-group">
           <block wx:for="{{stars}}" wx:for-item="starVal" wx:key="*this">
             <view
-              class="dish-star {{starVal <= item.rating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
+              class="dish-star {{item.rating > 0 && starVal <= item.rating ? 'star-active' : 'star-inactive'}} {{mode === 'viewReview' ? 'star-disabled' : ''}}"
               data-dish-idx="{{dishIdx}}"
               data-rating="{{starVal}}"
               bindtap="onSelectDishRating"
             >
-              {{starVal <= item.rating ? '★' : '☆'}}
+              {{item.rating > 0 && starVal <= item.rating ? '★' : '☆'}}
             </view>
           </block>
         </view>
-        <text class="dish-star-desc">{{item.ratingText}}</text>
+        <text class="dish-star-desc {{item.rating === 0 ? 'score-unrated' : ('score-' + item.rating)}}">{{item.ratingText}}</text>
       </view>
 
       <!-- 口味/分量/温度标签选择区 -->

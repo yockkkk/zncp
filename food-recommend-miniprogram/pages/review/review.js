@@ -7,7 +7,20 @@ try {
 const POSITIVE_TAG_PRESETS = ['鲜嫩多汁', '份量十足', '热气腾腾', '咸淡适中', '麻辣过瘾']
 const NEGATIVE_TAG_PRESETS = ['偏咸', '偏油', '份量偏少', '温度不够/温吞', '肉质发柴']
 
+const KNOWN_NEGATIVE_TAGS = [
+  '偏咸', '偏油', '份量偏少', '温度不够/温吞', '肉质发柴', '调味欠佳', '口感柴老',
+  '偏淡', '偏甜', '偏酸', '油腻发闷', '夹生不熟', '过辣难咽', '辣味不足',
+  '菜品放凉', '火候过大', '欠火候', '食材不新鲜', '鱼肉发腥', '难吃', '味道怪'
+]
+
+const KNOWN_POSITIVE_TAGS = [
+  '鲜嫩多汁', '份量十足', '热气腾腾', '咸淡适中', '麻辣过瘾', '香浓郁',
+  '酸甜适中', '肉质鲜嫩', '酥脆爽口', '清爽不腻', '软糯可口', '劲道有嚼劲',
+  '辣度适中', '份量充足', '温热适口', '食材新鲜'
+]
+
 const RATING_TEXTS = {
+  0: '待打分',
   1: '非常不满意',
   2: '不满意',
   3: '一般',
@@ -27,10 +40,12 @@ Page({
     openid: '',
     createTime: '',
     totalAmount: '0.00',
-    overallRating: 5,
-    overallRatingText: '非常满意',
-    serviceRating: 5,
-    serviceRatingText: '非常满意',
+    overallRating: 0,
+    overallRatingText: '点击星星或选择标签评分',
+    serviceRating: 0,
+    serviceRatingText: '点击星星评分',
+    userManuallyOverallRated: false,
+    userManuallyServiceRated: false,
     items: [],
     overallComment: '',
     commentLength: 0,
@@ -40,6 +55,20 @@ Page({
     loaded: false,
     hasSubmitted: false,
     stars: [1, 2, 3, 4, 5]
+  },
+
+  isNegativeTag(tag, item) {
+    if (!tag) return false
+    if (item && item.negativeTags && item.negativeTags.includes(tag)) return true
+    if (NEGATIVE_TAG_PRESETS.includes(tag)) return true
+    return KNOWN_NEGATIVE_TAGS.includes(tag)
+  },
+
+  isPositiveTag(tag, item) {
+    if (!tag) return false
+    if (item && item.positiveTags && item.positiveTags.includes(tag)) return true
+    if (POSITIVE_TAG_PRESETS.includes(tag)) return true
+    return KNOWN_POSITIVE_TAGS.includes(tag)
   },
 
   async onLoad(options) {
@@ -111,8 +140,10 @@ Page({
             dishName: '精选菜品',
             price: '0.00',
             quantity: 1,
-            rating: 5,
-            ratingText: RATING_TEXTS[5],
+            rating: 0,
+            ratingText: RATING_TEXTS[0],
+            userManuallyRated: false,
+            ratingAutoCalculated: false,
             positiveTags: [...POSITIVE_TAG_PRESETS],
             negativeTags: [...NEGATIVE_TAG_PRESETS],
             selectedTags: [],
@@ -152,8 +183,10 @@ Page({
         price: dish.price || '0.00',
         quantity: dish.quantity || 1,
         imageUrl: dish.imageUrl || '',
-        rating: 5,
-        ratingText: RATING_TEXTS[5],
+        rating: 0,
+        ratingText: RATING_TEXTS[0],
+        userManuallyRated: false,
+        ratingAutoCalculated: false,
         positiveTags: [...POSITIVE_TAG_PRESETS],
         negativeTags: [...NEGATIVE_TAG_PRESETS],
         selectedTags: [],
@@ -178,8 +211,10 @@ Page({
         dishName: '精选菜品',
         price: '0.00',
         quantity: 1,
-        rating: 5,
-        ratingText: RATING_TEXTS[5],
+        rating: 0,
+        ratingText: RATING_TEXTS[0],
+        userManuallyRated: false,
+        ratingAutoCalculated: false,
         positiveTags: [...POSITIVE_TAG_PRESETS],
         negativeTags: [...NEGATIVE_TAG_PRESETS],
         selectedTags: [],
@@ -208,12 +243,16 @@ Page({
   /**
    * 点击总体满意度星级
    */
+  /**
+   * 点击总体满意度星级
+   */
   onSelectOverallRating(e) {
     if (this.data.mode === 'viewReview') return
     const rating = Math.max(1, Math.min(5, Number(e.currentTarget.dataset.rating) || 5))
     this.setData({
       overallRating: rating,
-      overallRatingText: RATING_TEXTS[rating] || ''
+      overallRatingText: RATING_TEXTS[rating] || '',
+      userManuallyOverallRated: true
     })
   },
 
@@ -225,8 +264,39 @@ Page({
     const rating = Math.max(1, Math.min(5, Number(e.currentTarget.dataset.rating) || 5))
     this.setData({
       serviceRating: rating,
-      serviceRatingText: RATING_TEXTS[rating] || ''
+      serviceRatingText: RATING_TEXTS[rating] || '',
+      userManuallyServiceRated: true
     })
+  },
+
+  /**
+   * 一键全五星好评快捷通道
+   */
+  onOneClickFiveStars() {
+    if (this.data.mode === 'viewReview') return
+    const items = (this.data.items || []).map((item) => ({
+      ...item,
+      rating: 5,
+      ratingText: RATING_TEXTS[5],
+      userManuallyRated: true,
+      ratingAutoCalculated: false
+    }))
+    this.setData({
+      overallRating: 5,
+      overallRatingText: RATING_TEXTS[5],
+      serviceRating: 5,
+      serviceRatingText: RATING_TEXTS[5],
+      userManuallyOverallRated: true,
+      userManuallyServiceRated: true,
+      items
+    })
+    if (typeof wx.showToast === 'function') {
+      wx.showToast({
+        title: '已填入全五星好评',
+        icon: 'success',
+        duration: 1500
+      })
+    }
   },
 
   /**
@@ -241,12 +311,30 @@ Page({
     if (items[dishIdx]) {
       items[dishIdx].rating = rating
       items[dishIdx].ratingText = RATING_TEXTS[rating] || ''
-      this.setData({ items })
+      items[dishIdx].userManuallyRated = true
+      items[dishIdx].ratingAutoCalculated = false
+
+      let overallUpdates = {}
+      if (!this.data.userManuallyOverallRated) {
+        const ratedDishes = items.filter((it) => it.rating > 0)
+        if (ratedDishes.length > 0) {
+          const sum = ratedDishes.reduce((acc, it) => acc + it.rating, 0)
+          const avg = Math.max(1, Math.min(5, Math.round(sum / ratedDishes.length)))
+          overallUpdates.overallRating = avg
+          overallUpdates.overallRatingText = RATING_TEXTS[avg] || ''
+          if (!this.data.userManuallyServiceRated && this.data.serviceRating === 0) {
+            overallUpdates.serviceRating = avg
+            overallUpdates.serviceRatingText = RATING_TEXTS[avg] || ''
+          }
+        }
+      }
+
+      this.setData({ items, ...overallUpdates })
     }
   },
 
   /**
-   * 切换菜品标签选中状态 (支持多选)
+   * 切换菜品标签选中状态 (支持多选，并与菜品评分智能实时联动)
    */
   onToggleTag(e) {
     if (this.data.mode === 'viewReview') return
@@ -273,9 +361,69 @@ Page({
 
     item.selectedTags = selectedTags
     item.selectedTagsMap = selectedTagsMap
+
+    // 智能标签与星级评分联动响应
+    let negCount = 0
+    let posCount = 0
+    for (const t of selectedTags) {
+      if (this.isNegativeTag(t, item)) {
+        negCount++
+      } else if (this.isPositiveTag(t, item)) {
+        posCount++
+      }
+    }
+
+    if (negCount > 0) {
+      // 存在负向差评标签：评分绝不可为 4~5 星，根据负向标签数量敏锐降星
+      let autoRating = 2
+      if (negCount >= 2) {
+        autoRating = 1 // 2个及以上差评标签 -> 1星 (非常不满意)
+      } else if (posCount >= 1) {
+        autoRating = 3 // 正负参半折中 -> 3星 (一般)
+      } else {
+        autoRating = 2 // 仅单个差评标签 -> 2星 (不满意)
+      }
+      item.rating = autoRating
+      item.ratingText = RATING_TEXTS[autoRating]
+      item.ratingAutoCalculated = true
+    } else if (posCount > 0) {
+      // 仅有正向好评标签：自动提升为 5 星
+      if (!item.userManuallyRated || item.rating === 0 || item.ratingAutoCalculated || item.rating < 4) {
+        item.rating = 5
+        item.ratingText = RATING_TEXTS[5]
+        item.ratingAutoCalculated = true
+      }
+    } else {
+      // 取消了所有标签
+      if (item.ratingAutoCalculated) {
+        item.rating = 0
+        item.ratingText = '待打分'
+        item.ratingAutoCalculated = false
+      }
+    }
+
     items[dishIdx] = item
 
-    this.setData({ items })
+    // 若用户未手动设定总体评分，根据各菜品评分智能联动更新总体评分
+    let overallUpdates = {}
+    if (!this.data.userManuallyOverallRated) {
+      const ratedDishes = items.filter((it) => it.rating > 0)
+      if (ratedDishes.length > 0) {
+        const sum = ratedDishes.reduce((acc, it) => acc + it.rating, 0)
+        const avg = Math.max(1, Math.min(5, Math.round(sum / ratedDishes.length)))
+        overallUpdates.overallRating = avg
+        overallUpdates.overallRatingText = RATING_TEXTS[avg] || ''
+        if (!this.data.userManuallyServiceRated && this.data.serviceRating === 0) {
+          overallUpdates.serviceRating = avg
+          overallUpdates.serviceRatingText = RATING_TEXTS[avg] || ''
+        }
+      } else {
+        overallUpdates.overallRating = 0
+        overallUpdates.overallRatingText = '点击星星或选择标签评分'
+      }
+    }
+
+    this.setData({ items, ...overallUpdates })
   },
 
   /**
@@ -328,13 +476,39 @@ Page({
       }
       return
     }
-    for (const item of this.data.items) {
-      if (!item.rating || item.rating < 1) {
-        if (typeof wx.showToast === 'function') {
-          wx.showToast({ title: `请为“${item.dishName}”打分`, icon: 'none' })
+
+    const items = [...this.data.items]
+    let hasUpdatedItems = false
+
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (!it.rating || it.rating < 1) {
+        // 若勾选了标签但未手动点星，从标签智能推导
+        if (it.selectedTags && it.selectedTags.length > 0) {
+          let negCount = 0
+          let posCount = 0
+          for (const t of it.selectedTags) {
+            if (this.isNegativeTag(t, it)) negCount++
+            else if (this.isPositiveTag(t, it)) posCount++
+          }
+          let inferred = 5
+          if (negCount >= 2) inferred = 1
+          else if (negCount === 1 && posCount >= 1) inferred = 3
+          else if (negCount === 1) inferred = 2
+          it.rating = inferred
+          it.ratingText = RATING_TEXTS[inferred]
+          hasUpdatedItems = true
+        } else {
+          if (typeof wx.showToast === 'function') {
+            wx.showToast({ title: `请为“${it.dishName}”打分`, icon: 'none' })
+          }
+          return
         }
-        return
       }
+    }
+
+    if (hasUpdatedItems) {
+      this.setData({ items })
     }
 
     this.setData({ submitting: true })
@@ -485,6 +659,13 @@ Page({
         overallComment,
         commentLength: overallComment.length,
         items
+      })
+    } else {
+      this.setData({
+        overallRating: 5,
+        overallRatingText: RATING_TEXTS[5],
+        serviceRating: 5,
+        serviceRatingText: RATING_TEXTS[5]
       })
     }
   },

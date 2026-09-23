@@ -66,6 +66,55 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    private static final Set<String> KNOWN_NEGATIVE_TAGS = Set.of(
+            "偏咸", "偏油", "份量偏少", "温度不够/温吞", "肉质发柴", "调味欠佳", "口感柴老",
+            "偏淡", "偏甜", "偏酸", "油腻发闷", "夹生不熟", "过辣难咽", "辣味不足",
+            "菜品放凉", "火候过大", "欠火候", "食材不新鲜", "鱼肉发腥", "难吃", "味道怪"
+    );
+
+    private static final Set<String> KNOWN_POSITIVE_TAGS = Set.of(
+            "鲜嫩多汁", "份量十足", "热气腾腾", "咸淡适中", "麻辣过瘾", "香浓郁",
+            "酸甜适中", "肉质鲜嫩", "酥脆爽口", "清爽不腻", "软糯可口", "劲道有嚼劲",
+            "辣度适中", "份量充足", "温热适口", "食材新鲜"
+    );
+
+    /**
+     * 智能校准评分：若顾客勾选了负向差评标签，评分绝不可出现 4~5 星假好评
+     */
+    private Integer sanitizeRatingWithTags(Integer originalRating, List<DishReviewTagDTO> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return (originalRating != null && originalRating >= 1) ? Math.min(5, originalRating) : 5;
+        }
+        int negCount = 0;
+        int posCount = 0;
+        for (DishReviewTagDTO t : tags) {
+            if (t == null) continue;
+            Integer pol = t.getPolarity();
+            String name = t.getTagName() != null ? t.getTagName().trim() : "";
+            boolean isNeg = (pol != null && pol < 0) || KNOWN_NEGATIVE_TAGS.contains(name);
+            boolean isPos = (pol != null && pol > 0) || KNOWN_POSITIVE_TAGS.contains(name);
+            if (isNeg) {
+                negCount++;
+            } else if (isPos) {
+                posCount++;
+            }
+        }
+        if (negCount > 0) {
+            // 存在负向差评标签时，评分绝不可高于 3 星
+            if (negCount >= 2) {
+                return 1; // 2个及以上差评标签 -> 1星 (非常不满意)
+            } else if (posCount >= 1) {
+                return (originalRating != null && originalRating <= 3 && originalRating >= 1) ? originalRating : 3; // 褒贬折中 -> 3星
+            } else {
+                return (originalRating != null && originalRating <= 2 && originalRating >= 1) ? originalRating : 2; // 单一差评标签 -> 2星
+            }
+        }
+        if (originalRating == null || originalRating < 1) {
+            return posCount > 0 ? 5 : 5;
+        }
+        return Math.min(5, Math.max(1, originalRating));
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CustomerReviewSubmitResponse submitReviews(CustomerReviewSubmitRequest request) {
@@ -124,6 +173,9 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
                 }
             }
 
+            // 防御性校准：根据顾客勾选的标签智能校验评分，杜绝“差评标签配5星高分”数据不一致
+            Integer finalRating = sanitizeRatingWithTags(item.getRating(), item.getTags());
+
             // 同步持久化原始评价记录（状态 PENDING）
             DishReview review = new DishReview();
             review.setSessionId(request.getSessionId());
@@ -132,7 +184,7 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
             review.setTableId(resolvedTableId);
             review.setOpenid(request.getOpenid());
             review.setDishId(item.getDishId());
-            review.setRating(item.getRating());
+            review.setRating(finalRating);
             review.setOverallRating(overallRating);
             review.setServiceRating(serviceRating);
             review.setContent(contentStr);
@@ -191,7 +243,7 @@ public class CustomerReviewServiceImpl implements CustomerReviewService {
             eventPayloads.add(ReviewSubmittedEvent.ReviewItemEventPayload.builder()
                     .reviewId(review.getId())
                     .dishId(item.getDishId())
-                    .rating(item.getRating())
+                    .rating(finalRating)
                     .content(contentStr)
                     .tags(item.getTags())
                     .build());
