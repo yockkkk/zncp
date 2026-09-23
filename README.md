@@ -149,7 +149,7 @@ cd zncp
 ### 2. 初始化 MySQL 数据库
 详细脚本体系与账号指引请参考 [数据库脚本文档](file:///food-recommend-backend/src/main/resources/db/README.md)。
 ```bash
-# 1. 导入最新全量 17 张表结构
+# 1. 导入最新全量 19 张表结构
 mysql -u root -p < food-recommend-backend/src/main/resources/db/schema-mysql.sql
 
 # 2. 导入全量 154 道菜品、配料、提示词、3位服务员、顾客画像及四端一致性业务数据集
