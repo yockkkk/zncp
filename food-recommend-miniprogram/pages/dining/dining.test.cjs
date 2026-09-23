@@ -1154,9 +1154,11 @@ test('onSwitchToStaff releases empty table session, clears customer auth, and ro
     userInfo: { role: 'CUSTOMER', username: '微信顾客' }
   }
 
+  let modalOpts = null
   const wxOverrides = {
-    showModal({ success }) {
-      if (success) success({ confirm: true })
+    showModal(opts) {
+      modalOpts = opts
+      if (opts && opts.success) opts.success({ confirm: true })
     },
     showLoading() {},
     hideLoading() {},
@@ -1192,20 +1194,26 @@ test('onSwitchToStaff releases empty table session, clears customer auth, and ro
   assert.equal(cancelCall.data.sessionId, 'sess_empty_3')
   assert.equal(cancelCall.data.tableId, 3)
 
-  // 2. 验证顾客身份与餐桌缓存被彻底清空
+  // 2. 验证 wx.showModal 字符数符合微信真机硬性规范（<= 4 字符）
+  assert.ok(modalOpts, '必须调用 wx.showModal 弹窗')
+  assert.ok(modalOpts.confirmText && modalOpts.confirmText.length <= 4, '微信规范要求 confirmText 不得超过 4 个字符')
+  assert.ok(modalOpts.cancelText && modalOpts.cancelText.length <= 4, '微信规范要求 cancelText 不得超过 4 个字符')
+
+  // 3. 验证顾客身份与餐桌缓存被彻底清空
   assert.equal(storage.active_dining_session, undefined, 'active_dining_session 应被清除')
   assert.equal(storage.customer_party_size, undefined, 'customer_party_size 应被清除')
   assert.equal(storage.token, undefined, '顾客身份 token 应被清除以避免路由死循环')
   assert.equal(storage.userInfo, undefined, '顾客 userInfo 应被清除')
 
-  // 3. 验证跳转员工登录页
+  // 4. 验证跳转员工登录页
   assert.equal(reLaunchUrl, '/pages/login/login?mode=waiter', '应重定向到员工工作台登录入口')
 
-  // 4. 静态检查：WXML 与 WXSS
+  // 5. 静态检查：WXML 与 WXSS
   const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
   assert.ok(wxml.includes('mandatory-staff-tag'), 'dining.wxml 必须包含员工入口通道')
   assert.ok(wxml.includes('mandatory-staff-escape'), 'dining.wxml 必须包含员工免选桌通道')
-  assert.ok(wxml.includes('onSwitchToStaff'), 'dining.wxml 必须绑定 onSwitchToStaff')
+  assert.ok(wxml.includes('catchtap="onSwitchToStaff"'), 'dining.wxml 必须使用 catchtap 绑定 onSwitchToStaff')
+  assert.ok(wxml.includes('catchtap="goWaiterEntry"'), 'dining.wxml 必须使用 catchtap 绑定 goWaiterEntry')
 
   const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
   assert.ok(wxss.includes('.mandatory-staff-tag'), 'dining.wxss 必须包含 .mandatory-staff-tag 样式')
@@ -1215,6 +1223,24 @@ test('onSwitchToStaff releases empty table session, clears customer auth, and ro
   assert.ok(indexWxss.includes('.abnormal-modal-card'), 'index.wxss 必须包含 .abnormal-modal-card')
   assert.ok(indexWxss.includes('.reason-tag.active'), 'index.wxss 必须包含 .reason-tag.active')
   assert.ok(indexWxss.includes('.btn-confirm-danger'), 'index.wxss 必须包含 .btn-confirm-danger')
+})
+
+test('onSwitchToStaff gracefully executes switch even if wx.showModal triggers fail callback', async () => {
+  let reLaunchUrl = null
+  const wxOverrides = {
+    showModal(opts) {
+      if (opts && opts.fail) opts.fail(new Error('showModal failed'))
+    },
+    showLoading() {},
+    hideLoading() {},
+    getStorageSync() { return null },
+    setStorageSync() {},
+    removeStorageSync() {},
+    reLaunch(opts) { reLaunchUrl = opts && opts.url }
+  }
+  const page = createPageInstance(loadDiningPage({}, wxOverrides), {})
+  await page.onSwitchToStaff()
+  assert.equal(reLaunchUrl, '/pages/login/login?mode=waiter', 'showModal 异常时降级跳转员工登录页')
 })
 
 

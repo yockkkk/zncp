@@ -20,7 +20,7 @@
         <text class="nav-icon">📜</text>
         <text class="nav-text">消费记录</text>
       </view>
-      <view class="nav-action" bindtap="goWaiterEntry">
+      <view class="nav-action" catchtap="goWaiterEntry">
         <text class="nav-icon">👨‍🍳</text>
         <text class="nav-text">店员通道</text>
       </view>
@@ -642,7 +642,7 @@
       <view class="mandatory-bind-header">
         <view class="mandatory-badge-row">
           <text class="mandatory-badge-tag">智能开台 · 点餐前置确认</text>
-          <view class="mandatory-staff-tag" bindtap="onSwitchToStaff">
+          <view class="mandatory-staff-tag" catchtap="onSwitchToStaff">
             <text class="staff-tag-icon">👔</text>员工通道 ➔
           </view>
         </view>
@@ -702,7 +702,7 @@
         <button class="btn-mandatory-confirm" bindtap="confirmTableAndParty">
           确认桌号与人数，开始点餐
         </button>
-        <view class="mandatory-staff-escape" bindtap="onSwitchToStaff">
+        <view class="mandatory-staff-escape" catchtap="onSwitchToStaff">
           <text class="staff-escape-icon">👔</text>
           <text class="staff-escape-text">我是店内员工，前往员工工作台 ➔</text>
         </view>
@@ -716,7 +716,7 @@
       <view class="table-picker-header">
         <view class="picker-badge-row">
           <text class="picker-badge-tag">入座点餐 · 快速选桌</text>
-          <view class="mandatory-staff-tag" bindtap="onSwitchToStaff">
+          <view class="mandatory-staff-tag" catchtap="onSwitchToStaff">
             <text class="staff-tag-icon">👔</text>员工通道 ➔
           </view>
         </view>
@@ -745,7 +745,7 @@
       </scroll-view>
       <view class="table-picker-footer">
         <text class="table-picker-hint">💡 点击桌号后自动绑定，即可浏览全部菜品及使用 AI 智能配餐</text>
-        <view class="mandatory-staff-escape" bindtap="onSwitchToStaff">
+        <view class="mandatory-staff-escape" catchtap="onSwitchToStaff">
           <text class="staff-escape-icon">👔</text>
           <text class="staff-escape-text">我是店内员工，前往员工工作台 ➔</text>
         </view>
