@@ -165,28 +165,31 @@ public class OwnerAnalyticsController {
             }
 
             for (com.example.foodrecommend.dto.WaiterOrderDTO o : allOrders) {
-                boolean isServed = "SERVED".equalsIgnoreCase(o.getStatus()) || "COMPLETED".equalsIgnoreCase(o.getStatus());
-                if (isServed) {
-                    java.math.BigDecimal amt = o.getTotalAmount() != null ? o.getTotalAmount() : java.math.BigDecimal.ZERO;
-                    totalRevenue = totalRevenue.add(amt);
-                    if (o.getWaiterId() != null) {
-                        waiterRevenueMap.put(o.getWaiterId(),
-                                waiterRevenueMap.getOrDefault(o.getWaiterId(), java.math.BigDecimal.ZERO).add(amt));
-                    }
+                if (o == null) continue;
+                String st = o.getStatus() != null ? o.getStatus().trim().toUpperCase() : "";
+                if ("CANCELLED".equals(st)) {
+                    continue;
+                }
+                java.math.BigDecimal amt = o.getTotalAmount() != null ? o.getTotalAmount() : java.math.BigDecimal.ZERO;
 
-                    // 支付对账：只要已完成付款或挂账已补缴（PAID/COMPLETED）即计入实收营业额，就餐中未买单算作在桌待付
-                    String payStatus = o.getPaymentStatus();
-                    DiningSession sess = o.getSessionId() != null ? sessionMap.get(o.getSessionId()) : null;
-                    boolean isPaid = "PAID".equalsIgnoreCase(payStatus)
-                            || (sess != null && ("PAID".equalsIgnoreCase(sess.getStatus()) || "COMPLETED".equalsIgnoreCase(sess.getStatus())));
-                    boolean isAbnormal = !isPaid && ("ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
-                            || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus())));
+                // 支付对账：只要已完成付款或挂账已补缴（PAID/COMPLETED）即计入实收营业额，就餐中未买单算作在桌待付
+                String payStatus = o.getPaymentStatus();
+                DiningSession sess = o.getSessionId() != null ? sessionMap.get(o.getSessionId()) : null;
+                boolean isPaid = "PAID".equalsIgnoreCase(payStatus)
+                        || (sess != null && ("PAID".equalsIgnoreCase(sess.getStatus()) || "COMPLETED".equalsIgnoreCase(sess.getStatus())));
+                boolean isAbnormal = !isPaid && ("ABNORMAL_CLEARED".equalsIgnoreCase(payStatus)
+                        || (sess != null && "ABNORMAL_CLEARED".equalsIgnoreCase(sess.getStatus())));
 
-                    if (isPaid) {
-                        actualPaid = actualPaid.add(amt);
-                    } else if (!isAbnormal) {
-                        unpaidActive = unpaidActive.add(amt);
-                    }
+                totalRevenue = totalRevenue.add(amt);
+                if (o.getWaiterId() != null) {
+                    waiterRevenueMap.put(o.getWaiterId(),
+                            waiterRevenueMap.getOrDefault(o.getWaiterId(), java.math.BigDecimal.ZERO).add(amt));
+                }
+
+                if (isPaid) {
+                    actualPaid = actualPaid.add(amt);
+                } else if (!isAbnormal) {
+                    unpaidActive = unpaidActive.add(amt);
                 }
             }
         } else {

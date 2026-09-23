@@ -398,7 +398,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, onActivated, onDeactivated, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, FullScreen, Download, Refresh } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
@@ -757,26 +757,44 @@ function handleTabChange(tab) {
 
 let pollTimer = null
 
-onMounted(async () => {
-  await fetchStores()
-  await fetchTables()
-  pollTimer = setInterval(() => {
-    if (document.visibilityState !== 'hidden') {
-      if (activeTab.value === 'realtime') {
-        fetchTables(true)
-      } else if (activeTab.value === 'abnormal') {
-        fetchAbnormalData()
+function startPolling() {
+  if (!pollTimer) {
+    pollTimer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        if (activeTab.value === 'realtime') {
+          fetchTables(true)
+        } else if (activeTab.value === 'abnormal') {
+          fetchAbnormalData()
+        }
       }
-    }
-  }, 10000)
-})
+    }, 10000)
+  }
+}
 
-onUnmounted(() => {
+function stopPolling() {
   if (pollTimer) {
     clearInterval(pollTimer)
     pollTimer = null
   }
+}
+
+onMounted(async () => {
+  await fetchStores()
+  await fetchTables()
+  startPolling()
 })
+
+onActivated(async () => {
+  if (activeTab.value === 'realtime') {
+    await fetchTables(true)
+  } else if (activeTab.value === 'abnormal') {
+    await fetchAbnormalData()
+  }
+  startPolling()
+})
+
+onDeactivated(stopPolling)
+onUnmounted(stopPolling)
 </script>
 
 <style scoped>

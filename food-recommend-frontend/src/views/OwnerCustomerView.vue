@@ -419,7 +419,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onActivated } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Search, Refresh, Aim } from '@element-plus/icons-vue'
 import api from '../api'
@@ -565,6 +565,7 @@ function getStatusLabel(status) {
 }
 
 onMounted(fetchCustomers)
+onActivated(fetchCustomers)
 </script>
 
 <style scoped>

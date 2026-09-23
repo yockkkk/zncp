@@ -1,13 +1,26 @@
 <template>
   <div class="dashboard-page">
-    <h2 class="page-title">数据看板</h2>
+    <div class="dashboard-header">
+      <div class="header-left">
+        <h2 class="page-title">数据看板</h2>
+        <span class="sub-desc">实时监控全店营业流水、在桌待付、跑单损耗及员工表现</span>
+      </div>
+      <div class="header-actions">
+        <span v-if="lastRefreshTime" class="refresh-time-text">
+          数据最后更新于: {{ lastRefreshTime }}
+        </span>
+        <el-button type="primary" :icon="Refresh" :loading="loading" @click="fetchData">
+          刷新数据
+        </el-button>
+      </div>
+    </div>
 
     <!-- 概览卡片 -->
     <div class="stat-cards">
       <el-card shadow="never" class="stat-card revenue-card">
         <div class="stat-num orange">¥{{ formatPrice(data.totalRevenue) }}</div>
-        <div class="stat-label">总销售额 (所有已上菜流水)</div>
-        <div class="stat-sub">含正常结账与跑单等异常</div>
+        <div class="stat-label">总销售额 (全部订单流水)</div>
+        <div class="stat-sub">含已结到账、在桌待结与异常损耗</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num green">
@@ -25,7 +38,7 @@
       <el-card shadow="never" class="stat-card">
         <div class="stat-num blue">¥{{ formatPrice(data.unpaidActiveRevenue || 0) }}</div>
         <div class="stat-label">在桌待付 (就餐中待结)</div>
-        <div class="stat-sub">已出餐正在就餐中</div>
+        <div class="stat-sub">已下单正在就餐中</div>
       </el-card>
       <el-card shadow="never" class="stat-card">
         <div class="stat-num">{{ data.totalRecommendations || 0 }}</div>
@@ -145,21 +158,46 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onActivated, onDeactivated, onUnmounted } from 'vue'
+import { Refresh } from '@element-plus/icons-vue'
 import api from '../api'
 
 const loading = ref(false)
 const data = ref({})
+const lastRefreshTime = ref('')
+let pollTimer = null
 
 async function fetchData() {
   loading.value = true
   try {
     const res = await api.get('/owner/analytics/overview')
-    data.value = res.data
+    data.value = res.data || {}
+    const now = new Date()
+    const hh = String(now.getHours()).padStart(2, '0')
+    const mm = String(now.getMinutes()).padStart(2, '0')
+    const ss = String(now.getSeconds()).padStart(2, '0')
+    lastRefreshTime.value = `${hh}:${mm}:${ss}`
   } catch (e) {
     // handled by interceptor
   } finally {
     loading.value = false
+  }
+}
+
+function startPolling() {
+  if (!pollTimer) {
+    pollTimer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') {
+        fetchData()
+      }
+    }, 15000)
+  }
+}
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
   }
 }
 
@@ -168,17 +206,54 @@ function formatPrice(val) {
   return parseFloat(val).toFixed(2)
 }
 
-onMounted(fetchData)
+onMounted(() => {
+  fetchData()
+  startPolling()
+})
+
+onActivated(() => {
+  fetchData()
+  startPolling()
+})
+
+onDeactivated(stopPolling)
+onUnmounted(stopPolling)
 </script>
 
 <style scoped>
 .dashboard-page {
   width: 100%;
 }
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.header-left {
+  display: flex;
+  flex-direction: column;
+}
 .page-title {
   font-size: 20px;
-  margin-bottom: 20px;
+  margin-bottom: 4px;
   font-weight: 600;
+  color: #303133;
+}
+.sub-desc {
+  font-size: 13px;
+  color: #909399;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.refresh-time-text {
+  font-size: 13px;
+  color: #909399;
 }
 .stat-cards {
   display: grid;

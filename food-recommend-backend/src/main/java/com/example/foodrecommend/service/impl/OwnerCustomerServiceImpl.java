@@ -221,8 +221,11 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             BigDecimal total = BigDecimal.ZERO;
             int validOrderCount = 0;
             for (WaiterRecommendationEventDTO o : primaryOrders) {
+                if (o == null) continue;
                 String st = o.getStatus() != null ? o.getStatus().toUpperCase() : "";
-                if (("SERVED".equals(st) || "COMPLETED".equals(st) || "PAID".equals(st)) && o.getTotalAmount() != null) {
+                String paySt = o.getPaymentStatus() != null ? o.getPaymentStatus().toUpperCase() : "";
+                boolean isValidPaidOrServed = "PAID".equals(paySt) || "PAID".equals(st) || "SERVED".equals(st) || "COMPLETED".equals(st);
+                if (isValidPaidOrServed && !"CANCELLED".equals(st) && o.getTotalAmount() != null) {
                     total = total.add(o.getTotalAmount());
                     validOrderCount++;
                 }
