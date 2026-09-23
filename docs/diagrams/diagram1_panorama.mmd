@@ -1,0 +1,55 @@
+%% 架构图 1 · 三端 Copilot 协同与后台 A1-A4 评价驱动自进化学习引擎全景架构
+%% 横向加宽布局：字号放大 → 投影/PPT 中文字更清晰
+flowchart TB
+
+  subgraph CUST["顾客端 (Mini-Program)"]
+    direction LR
+    K["悬浮 AI 管家 (Kiki Avatar)"]
+    AP["两阶段操作确认卡片\n(Action Preview Card)"]
+    EAT["顾客选餐 / 就餐"]
+    REV["餐后多维度菜品评价"]
+    K -->|"自然语言点菜 / 口味咨询"| AP
+    AP -->|"修改反应式购物车"| EAT
+    EAT --> REV
+  end
+
+  subgraph BE["后台评价驱动自进化学习引擎 (Async Agent Pipeline)"]
+    direction LR
+    A1["Agent A1: 语义去噪与分流器\n(Culinary / Service / Ambience)"]
+    A2["Agent A2: 规范化语义聚类器\n(Synonym Dedup & Vector Memory)"]
+    A3["Agent A3: 14 天指数半衰期时序演化器\n(Dynamic Half-life Tag Weight)"]
+    A4["Agent A4: 后厨研发异常诊断与预警器\n(Recipe Advisory Alert)"]
+    A1 --> A2
+    A2 --> A3
+    A3 --> A4
+  end
+
+  subgraph SRV["服务端 (Mini-Program & Web)"]
+    direction LR
+    WC["服务台 AI 副驾 (Waiter Copilot)"]
+    BP["自然语言批处理舞台"]
+    ORD["自然语言催单 / 报单"]
+    MON["餐桌全景实时监控与脉冲高亮"]
+    MIG["未上菜加急催单 / 跨桌迁移"]
+    WC --> BP
+    WC --> ORD
+    BP --> MON
+    ORD --> MIG
+  end
+
+  subgraph OWN["店主端 (Web Management)"]
+    direction LR
+    BI["店主 BI Copilot (零 SQL 语义工具集)"]
+    AD["主厨配方改善建议横幅"]
+    DISH["菜品管理 (动态风味画像演化面板)"]
+    BI -->|"语义分析联动"| DISH
+    AD --> DISH
+  end
+
+  REV -->|"POST /customer/session/review"| A1
+  EAT -->|"已下单后厨"| WC
+  A4 -->|"触发风味异常预警"| AD
+  A4 -->|"更新动态标签画像"| DISH
+
+  classDef hi fill:#E8F4F2,stroke:#028090,stroke-width:2px,color:#0A192F
+  class K,WC,BI hi

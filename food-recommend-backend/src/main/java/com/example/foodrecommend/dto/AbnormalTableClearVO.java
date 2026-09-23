@@ -16,6 +16,11 @@ public class AbnormalTableClearVO {
     private Integer tableStatus;
     private BigDecimal unpaidAmount;
     private String orderSummary;
+    private String repayStatus;
+    private LocalDateTime repayTime;
+    private String repayChannel;
+    private String repayOperator;
+    private BigDecimal repayAmount;
     private String reason;
     private String remark;
     private LocalDateTime createdAt;

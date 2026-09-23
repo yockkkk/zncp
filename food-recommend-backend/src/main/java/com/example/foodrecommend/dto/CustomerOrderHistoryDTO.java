@@ -27,6 +27,12 @@ public class CustomerOrderHistoryDTO implements Serializable {
     /** 点单批次号 (1, 2, ...) */
     private Integer batchNumber;
 
+    /** 关联就餐会话ID（用于补缴与就餐溯源） */
+    private String sessionId;
+
+    /** 餐桌ID */
+    private Long tableId;
+
     /** 就餐桌号 (如 A01) */
     private String tableNumber;
 

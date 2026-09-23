@@ -225,6 +225,7 @@ Page({
       paymentStatus,
       payMethod: order.payMethod || 'WECHAT',
       sessionId: order.sessionId || '',
+      tableId: order.tableId || '',
       items,
       totalDishCount
     }
@@ -270,11 +271,82 @@ Page({
   },
 
   /**
+   * 异常清台挂账订单：顾客自主发起微信支付补缴结账
+   */
+  async onTapRepay(e) {
+    const dataset = (e && e.currentTarget && e.currentTarget.dataset) || {}
+    const orderId = dataset.orderId || ''
+    let sessionId = dataset.sessionId || ''
+    const tableNumber = dataset.tableNumber || '餐桌'
+    const amount = dataset.amount || '0.00'
+
+    if (!sessionId && orderId) {
+      const match = (this.data.orders || []).find((o) => String(o.orderId) === String(orderId))
+      if (match && match.sessionId) {
+        sessionId = match.sessionId
+      }
+    }
+
+    if (!sessionId && !orderId) {
+      wx.showToast({ title: '无法获取订单关联标识', icon: 'none' })
+      return
+    }
+
+    return new Promise((resolve) => {
+      wx.showModal({
+        title: '补缴就餐挂账',
+        content: `餐桌【${tableNumber}】存在未结账单金额 ¥${amount}。是否确认通过微信支付完成补缴结账？`,
+        confirmText: '微信支付',
+        confirmColor: '#07c160',
+        success: async (res) => {
+          if (res.confirm) {
+            if (typeof wx.showLoading === 'function') {
+              wx.showLoading({ title: '正在微信支付...', mask: true })
+            }
+            try {
+              const repayUrl = sessionId
+                ? `/customer/session/${encodeURIComponent(sessionId)}/repay`
+                : `/customer/order/${encodeURIComponent(orderId)}/repay`
+              await api.post(repayUrl, {
+                amount: Number(amount) || null,
+                channel: 'WECHAT_ONLINE',
+                operator: '顾客微信自主补缴',
+                remark: `顾客从历史账单线上补缴订单 #${orderId}`
+              })
+              if (typeof wx.hideLoading === 'function') wx.hideLoading()
+              if (typeof wx.showToast === 'function') {
+                wx.showToast({ title: '补缴成功！感谢您的诚信', icon: 'success', duration: 2500 })
+              }
+              await this.fetchOrders()
+              resolve(true)
+            } catch (err) {
+              if (typeof wx.hideLoading === 'function') wx.hideLoading()
+              if (typeof wx.showToast === 'function') {
+                wx.showToast({ title: (err && err.message) || '补缴支付失败，请重试', icon: 'none', duration: 2500 })
+              }
+              resolve(false)
+            }
+          } else {
+            resolve(false)
+          }
+        },
+        fail: () => resolve(false)
+      })
+    })
+  },
+
+  /**
    * 点击进行中订单【返回点单/结账】
    */
   onTapActiveOrderDining(e) {
     const dataset = (e && e.currentTarget && e.currentTarget.dataset) || {}
     const tableId = dataset.tableId || ''
+    const sessionId = dataset.sessionId || ''
+    const target = (this.data.orders || []).find((o) => String(o.sessionId) === String(sessionId))
+    if (target && target.paymentStatus === 'ABNORMAL_CLEARED') {
+      wx.showToast({ title: '该餐桌已清台，请点击上方按钮完成补缴', icon: 'none', duration: 2500 })
+      return
+    }
     const storeId = this.data.storeId || '1'
     wx.reLaunch({
       url: `/pages/dining/dining?storeId=${encodeURIComponent(storeId)}${tableId ? `&tableId=${encodeURIComponent(tableId)}` : ''}`

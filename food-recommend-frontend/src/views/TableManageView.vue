@@ -138,9 +138,18 @@
             </div>
           </div>
           <div class="summary-card">
-            <div class="summary-label">异常未付损失总额</div>
-            <div class="summary-value amount-val">
+            <div class="summary-label">待追回净损失总额</div>
+            <div class="summary-value amount-val text-danger">
               ￥{{ formatAmount(abnormalSummary.totalUnpaidAmount) }}
+            </div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-label">已补缴追回总额</div>
+            <div class="summary-value amount-val" style="color: #10b981">
+              ￥{{ formatAmount(abnormalSummary.totalRepaidAmount || 0) }}
+              <span v-if="abnormalSummary.repaidCount" class="unit" style="font-size: 13px; color: #6b7280">
+                ({{ abnormalSummary.repaidCount }}笔已回)
+              </span>
             </div>
           </div>
           <div class="summary-card reason-dist-card">
@@ -190,17 +199,27 @@
               <el-tag type="danger" effect="plain">{{ row.reason }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="unpaidAmount" label="未付金额" width="120" align="right">
+          <el-table-column prop="unpaidAmount" label="挂账金额" width="120" align="right">
             <template #default="{ row }">
-              <span :class="Number(row.unpaidAmount) > 0 ? 'text-danger font-bold' : 'text-muted'">
+              <span :class="row.repayStatus === 'REPAID' ? 'text-muted' : 'text-danger font-bold'">
                 ￥{{ formatAmount(row.unpaidAmount) }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="责任就餐人" min-width="150">
+          <el-table-column label="挂账补缴状态" width="130" align="center">
+            <template #default="{ row }">
+              <el-tag v-if="row.repayStatus === 'REPAID'" type="success" effect="dark" size="small">
+                已补缴核销
+              </el-tag>
+              <el-tag v-else type="danger" effect="light" size="small">
+                待补缴挂账
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="责任就餐人" min-width="170">
             <template #default="{ row }">
               <div v-if="row.customerName || row.customerPhone">
-                <div style="font-weight: 600">{{ row.customerName || '未留姓名' }}</div>
+                <div style="font-weight: 600">{{ row.customerName || '就餐顾客' }}</div>
                 <div class="text-muted" style="font-size: 12px">{{ row.customerPhone || '-' }}</div>
               </div>
               <span v-else class="text-muted">未留资</span>
@@ -214,11 +233,12 @@
               <span v-else class="text-muted">无点单菜品</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作角色" width="120" align="center">
+          <el-table-column label="清台/核销操作人" width="140" align="center">
             <template #default="{ row }">
-              <el-tag size="small" type="info">{{
-                row.waiterName || row.operatorRole || '服务员'
-              }}</el-tag>
+              <div style="font-size: 13px">{{ row.waiterName || '服务员' }}</div>
+              <div v-if="row.repayOperator" style="font-size: 11px; color: #10b981">
+                核销: {{ row.repayOperator }}
+              </div>
             </template>
           </el-table-column>
           <el-table-column prop="remark" label="说明备注" min-width="160" show-overflow-tooltip>
@@ -226,9 +246,26 @@
               <span>{{ row.remark || '-' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="清台时间" min-width="170">
+          <el-table-column label="时间记录" min-width="170">
             <template #default="{ row }">
-              {{ formatTime(row.createdAt || row.clearTime) }}
+              <div>清台: {{ formatTime(row.createdAt || row.clearTime) }}</div>
+              <div v-if="row.repayTime" style="color: #10b981; font-size: 12px">
+                补缴: {{ formatTime(row.repayTime) }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120" fixed="right" align="center">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.repayStatus !== 'REPAID' && Number(row.unpaidAmount) > 0"
+                size="small"
+                type="success"
+                plain
+                @click="openRepayDialog(row)"
+              >
+                标记补收
+              </el-button>
+              <span v-else class="text-muted" style="font-size: 12px">已结清</span>
             </template>
           </el-table-column>
         </el-table>
@@ -310,6 +347,53 @@
         <el-button type="primary" :loading="saving" @click="saveTable">确认</el-button>
       </template>
     </el-dialog>
+
+    <!-- 异常清台挂账线下核销对话框 -->
+    <el-dialog
+      v-model="repayDialogVisible"
+      title="标记补收 / 线下挂账核销"
+      width="440px"
+      destroy-on-close
+    >
+      <el-form :model="repayForm" label-width="90px">
+        <el-form-item label="挂账桌号">
+          <span style="font-weight: 700; font-size: 15px">{{ repayForm.tableNumber }}</span>
+          <span class="text-muted" style="margin-left: 10px">(原损失: ¥{{ repayForm.unpaidAmount }})</span>
+        </el-form-item>
+        <el-form-item label="责任就餐人">
+          <span>{{ repayForm.customerName || '未留姓名' }} ({{ repayForm.customerPhone || '-' }})</span>
+        </el-form-item>
+        <el-form-item label="实收金额" required>
+          <el-input-number
+            v-model="repayForm.amount"
+            :precision="2"
+            :step="1"
+            :min="0.01"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="收款方式" required>
+          <el-select v-model="repayForm.channel" style="width: 100%">
+            <el-option label="微信转账/前台微信扫码" value="OFFLINE_WECHAT" />
+            <el-option label="前台现金收款" value="OFFLINE_CASH" />
+            <el-option label="POS机/银行卡刷卡" value="OFFLINE_POS" />
+            <el-option label="其他补缴渠道" value="OFFLINE_OTHER" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="核销备注">
+          <el-input
+            v-model="repayForm.remark"
+            type="textarea"
+            rows="2"
+            placeholder="例如: 顾客离店后返回前台微信扫码补付"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="repayDialogVisible = false">取消</el-button>
+        <el-button type="success" :loading="repayLoading" @click="submitRepay">确认已收齐并核销</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -328,7 +412,8 @@ import {
   initDefaultTables,
   getStores,
   getAbnormalClearLogs,
-  getAbnormalClearSummary
+  getAbnormalClearSummary,
+  repayAbnormalClear
 } from '../api'
 
 const loading = ref(false)
@@ -603,12 +688,62 @@ async function fetchAbnormalData() {
     abnormalSummary.value = summaryRes.data || {
       totalCount: 0,
       totalUnpaidAmount: 0.0,
+      totalRepaidAmount: 0.0,
+      repaidCount: 0,
+      unpaidCount: 0,
       reasonDistribution: {}
     }
   } catch (e) {
     /* handled */
   } finally {
     abnormalLoading.value = false
+  }
+}
+
+// 线下核销挂账弹窗
+const repayDialogVisible = ref(false)
+const repayLoading = ref(false)
+const repayForm = reactive({
+  logId: null,
+  tableNumber: '',
+  customerName: '',
+  customerPhone: '',
+  unpaidAmount: '0.00',
+  amount: 0,
+  channel: 'OFFLINE_WECHAT',
+  remark: ''
+})
+
+function openRepayDialog(row) {
+  repayForm.logId = row.id
+  repayForm.tableNumber = row.tableNumber
+  repayForm.customerName = row.customerName
+  repayForm.customerPhone = row.customerPhone
+  repayForm.unpaidAmount = Number(row.unpaidAmount || 0).toFixed(2)
+  repayForm.amount = Number(row.unpaidAmount || 0)
+  repayForm.channel = 'OFFLINE_WECHAT'
+  repayForm.remark = '前台已收齐跑单补付款'
+  repayDialogVisible.value = true
+}
+
+async function submitRepay() {
+  if (!repayForm.logId) return
+  repayLoading.value = true
+  try {
+    await repayAbnormalClear(repayForm.logId, {
+      amount: repayForm.amount,
+      channel: repayForm.channel,
+      operator: '店长前台核销',
+      remark: repayForm.remark
+    })
+    ElMessage.success(`桌号【${repayForm.tableNumber}】挂账补缴核销成功！`)
+    repayDialogVisible.value = false
+    await fetchAbnormalData()
+    await fetchTables(true)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || '核销失败')
+  } finally {
+    repayLoading.value = false
   }
 }
 

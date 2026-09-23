@@ -58,27 +58,36 @@ public class CopilotStreamController {
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public SseEmitter chatStream(@Valid @RequestBody OwnerCopilotChatRequest request) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        sseExecutor.submit(() -> biAgentOrchestrator.run(request, new BiAgentOrchestrator.StreamListener() {
-            @Override
-            public void onThought(ThoughtStepVO step) {
-                send(emitter, "thought", step);
-            }
+        sseExecutor.submit(() -> {
+            try {
+                biAgentOrchestrator.run(request, new BiAgentOrchestrator.StreamListener() {
+                    @Override
+                    public void onThought(ThoughtStepVO step) {
+                        send(emitter, "thought", step);
+                    }
 
-            @Override
-            public void onMessage(String narrative) {
-                send(emitter, "message", narrative);
-            }
+                    @Override
+                    public void onMessage(String narrative) {
+                        send(emitter, "message", narrative);
+                    }
 
-            @Override
-            public void onComplete(OwnerCopilotChatResponse resp) {
-                complete(emitter, resp);
-            }
+                    @Override
+                    public void onComplete(OwnerCopilotChatResponse resp) {
+                        complete(emitter, resp);
+                    }
 
-            @Override
-            public void onError(String message) {
-                send(emitter, "error", message);
+                    @Override
+                    public void onError(String message) {
+                        send(emitter, "error", message);
+                        emitter.complete();
+                    }
+                });
+            } catch (Throwable t) {
+                log.error("BI Copilot SSE 处理异常", t);
+                send(emitter, "error", t.getMessage() != null ? t.getMessage() : "智能决策助手处理异常");
+                emitter.complete();
             }
-        }));
+        });
         return emitter;
     }
 
@@ -89,27 +98,36 @@ public class CopilotStreamController {
     public SseEmitter commandStream(@Valid @RequestBody WaiterCopilotCommandRequest request,
                                     @AuthenticationPrincipal UserPrincipal principal) {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
-        sseExecutor.submit(() -> waiterAgentOrchestrator.run(request, principal, new WaiterAgentOrchestrator.StreamListener() {
-            @Override
-            public void onThought(ThoughtStepVO step) {
-                send(emitter, "thought", step);
-            }
+        sseExecutor.submit(() -> {
+            try {
+                waiterAgentOrchestrator.run(request, principal, new WaiterAgentOrchestrator.StreamListener() {
+                    @Override
+                    public void onThought(ThoughtStepVO step) {
+                        send(emitter, "thought", step);
+                    }
 
-            @Override
-            public void onMessage(String reply) {
-                send(emitter, "message", reply);
-            }
+                    @Override
+                    public void onMessage(String reply) {
+                        send(emitter, "message", reply);
+                    }
 
-            @Override
-            public void onComplete(WaiterCopilotCommandResponse resp) {
-                complete(emitter, resp);
-            }
+                    @Override
+                    public void onComplete(WaiterCopilotCommandResponse resp) {
+                        complete(emitter, resp);
+                    }
 
-            @Override
-            public void onError(String message) {
-                send(emitter, "error", message);
+                    @Override
+                    public void onError(String message) {
+                        send(emitter, "error", message);
+                        emitter.complete();
+                    }
+                });
+            } catch (Throwable t) {
+                log.error("Waiter Copilot SSE 处理异常", t);
+                send(emitter, "error", t.getMessage() != null ? t.getMessage() : "服务员智能副驾处理异常");
+                emitter.complete();
             }
-        }));
+        });
         return emitter;
     }
 

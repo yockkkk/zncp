@@ -223,6 +223,11 @@ CREATE TABLE abnormal_table_clear_log (
     remark VARCHAR(500),
     unpaid_amount DECIMAL(10,2) DEFAULT 0.00,
     order_summary TEXT,
+    repay_status VARCHAR(20) DEFAULT 'UNPAID',
+    repay_time DATETIME DEFAULT NULL,
+    repay_channel VARCHAR(50) DEFAULT NULL,
+    repay_operator VARCHAR(100) DEFAULT NULL,
+    repay_amount DECIMAL(10,2) DEFAULT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -1230,6 +1230,12 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         CustomerOrderHistoryDTO dto = new CustomerOrderHistoryDTO();
         dto.setOrderId(ev.getId());
 
+        String sid = (ev.getSessionId() != null && !ev.getSessionId().isBlank()) ? ev.getSessionId() : payload.getSessionId();
+        dto.setSessionId(sid != null ? sid : "");
+
+        Long targetTableId = payload.getTableId();
+        dto.setTableId(targetTableId);
+
         // 批次号
         int batch = 1;
         if (payload.getBatchNumber() != null && payload.getBatchNumber() > 0) {
@@ -1283,7 +1289,6 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
         evStatus = evStatus.toUpperCase();
 
         boolean isSessionPaid = false;
-        String sid = ev.getSessionId() != null ? ev.getSessionId() : payload.getSessionId();
         if (sid != null && !sid.isBlank() && diningSessionMapper != null) {
             try {
                 DiningSession session = diningSessionMapper.selectById(sid);

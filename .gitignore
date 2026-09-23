@@ -68,9 +68,11 @@ __pycache__/
 .pytest_cache/
 .codebuddy/memory/
 .codebuddy/
+.workbuddy/
 scripts/.img_cache_300dpi/
 
 # Build archives and local test data (root level)
 /dist_admin.tar.gz
 /菜品导入测试.xlsx
+output/
 

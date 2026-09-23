@@ -24,4 +24,7 @@ public interface TableService {
     AbnormalTableClearVO abnormalClearTable(Long tableId, AbnormalTableClearRequest request);
     List<AbnormalTableClearLog> listAbnormalClearLogs(Long storeId, String startTime, String endTime);
     AbnormalTableClearSummaryDTO getAbnormalClearSummary(Long storeId, String startTime, String endTime);
+    AbnormalTableClearVO repayBySessionId(String sessionId, com.example.foodrecommend.dto.RepayAbnormalClearRequest request);
+    AbnormalTableClearVO repayByOrderId(Long orderId, com.example.foodrecommend.dto.RepayAbnormalClearRequest request);
+    AbnormalTableClearVO repayByLogId(Long logId, com.example.foodrecommend.dto.RepayAbnormalClearRequest request);
 }
