@@ -66,8 +66,11 @@ __pycache__/
 *.pyo
 *.pyd
 .pytest_cache/
-.codebuddy/memory/
-.codebuddy/
+
+# CodeBuddy 扩展：仅声明式资产（agents/skills）随仓库共享，运行态与本地态继续忽略
+.codebuddy/*
+!.codebuddy/agents/
+!.codebuddy/skills/
 .workbuddy/
 scripts/.img_cache_300dpi/
 
