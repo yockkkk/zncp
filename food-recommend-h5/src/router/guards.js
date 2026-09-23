@@ -12,8 +12,10 @@ export function setupRouterGuards(router) {
     const auth = useAuthStore()
 
     if (to.meta.public) {
-      // 已登录时访问登录页：按现有身份直接落地，避免"登录页 → 首页 → 登录页"来回跳
-      if (to.path === '/login' && auth.isLoggedIn) {
+      // 已登录时访问登录页：默认按现有身份直接落地，避免"登录页 → 首页 → 登录页"来回跳。
+      // 但带 force=1 的显式入口（如顾客端顶栏的"店员通道"）必须放行——
+      // 否则顾客想切到员工登录会被永远弹回点餐页，按钮看起来就是坏的。
+      if (to.path === '/login' && auth.isLoggedIn && to.query.force !== '1') {
         return auth.getDefaultPath()
       }
       return true

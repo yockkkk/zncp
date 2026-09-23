@@ -26,26 +26,37 @@ const offset = ref(0)
 const dragging = ref(false)
 const refreshing = ref(false)
 let startY = 0
+let startX = 0
+let axisLocked = '' // 'y' = 继续下拉手势；'x' = 让位给内层横向滚动
 
 function onPointerDown(e) {
   if (props.disabled || refreshing.value) return
   if (!el.value || el.value.scrollTop > 0) return
   startY = e.clientY
+  startX = e.clientX
+  axisLocked = ''
   dragging.value = true
-  // 捕获指针：拖拽中途光标/手指移出容器时，pointermove/up 仍派发到本元素，
-  // 手势不会中断（替代旧的 pointerleave 兜底——那会把"移出"误当成"松开"而误触发刷新）
-  try {
-    if (typeof e.target.setPointerCapture === 'function') {
-      e.target.setPointerCapture(e.pointerId)
-    }
-  } catch (err) {
-    /* 不支持捕获则退化为容器内手势 */
-  }
+  // 注意：这里**不能** setPointerCapture —— 捕获后内层横向滚动容器
+  // （如工作台的餐桌全景监控）的滑动手势会被本组件劫持，导致"看桌左右滑不动"
 }
 
 function onPointerMove(e) {
   if (!dragging.value) return
   const dy = e.clientY - startY
+  const dx = e.clientX - startX
+
+  // 手势轴向仲裁：位移超过 6px 后锁定轴向；横向占优时立刻让位，
+  // 让内层横向 scroll-view 正常滑动，本组件不做任何拦截
+  if (!axisLocked && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+    axisLocked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    if (axisLocked === 'x') {
+      dragging.value = false
+      offset.value = 0
+      return
+    }
+  }
+  if (axisLocked === 'x') return
+
   if (dy <= 0) {
     offset.value = 0
     return

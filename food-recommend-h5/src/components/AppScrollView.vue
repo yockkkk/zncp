@@ -32,6 +32,20 @@ async function scrollToTarget(id) {
 
 watch(() => props.intoView, scrollToTarget)
 
+/**
+ * 桌面演示可用性：纯横向滚动容器（餐桌全景监控、横向 chips）用鼠标滚轮默认滚不动，
+ * 这里把纵向滚轮增量映射为横向滚动。先 preventDefault 再改 scrollLeft，
+ * 避免与浏览器自身的"纵向滚轮转横向"行为叠加导致速度翻倍。
+ */
+function onWheel(e) {
+  if (props.direction !== 'x' || !el.value) return
+  if (el.value.scrollWidth <= el.value.clientWidth) return
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault()
+    el.value.scrollLeft += e.deltaY
+  }
+}
+
 function scrollToTop() {
   if (el.value) el.value.scrollTop = 0
 }
@@ -40,7 +54,12 @@ defineExpose({ scrollToTop, el })
 </script>
 
 <template>
-  <div ref="el" class="scroll-view" :class="props.direction === 'x' ? 'scroll-x' : 'scroll-y'">
+  <div
+    ref="el"
+    class="scroll-view"
+    :class="props.direction === 'x' ? 'scroll-x' : 'scroll-y'"
+    @wheel="onWheel"
+  >
     <slot />
   </div>
 </template>

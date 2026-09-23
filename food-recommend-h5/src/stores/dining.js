@@ -1577,7 +1577,8 @@ export const useDiningStore = defineStore('dining', () => {
   }
 
   function goWaiterEntry() {
-    navigateTo('/pages/login/login?mode=waiter')
+    // force=1：绕过"已登录访问 /login 被弹回默认页"的守卫（顾客已登录也能进员工登录页）
+    navigateTo('/pages/login/login?mode=waiter&force=1')
   }
 
   function callWaiterService() {

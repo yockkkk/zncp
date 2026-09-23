@@ -7,7 +7,7 @@
  *  - 顾客侧浏览器无 `wx.login`，改走后端访客通道签发顾客 JWT（见 stores/auth.ensureCustomerToken）
  *  - 跳转由 vue-router 承担：顾客 → /dining，员工 → /waiter/orders
  */
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { showToast, showModal } from '../platform/overlay'
@@ -29,6 +29,15 @@ function switchLoginType(type) {
     username.value = 'waiter1'
   }
 }
+
+// 对齐小程序 login.js onLoad：支持 ?mode=waiter 直接落到员工登录 Tab
+// （顾客端顶栏"店员通道"与守卫 force=1 配套使用）
+onMounted(() => {
+  const mode = route.query.mode || route.query.type
+  if (mode === 'waiter') {
+    switchLoginType('waiter')
+  }
+})
 
 function ensureAgreed() {
   if (!agreed.value) {
@@ -188,21 +197,23 @@ async function handleWaiterPwdLogin() {
 /**
  * 可用性修正（用户反馈：登录协议勾选不明显）：
  * 原 wxss 把 checkbox 缩放到 0.8 且文字为浅灰 24rpx(12px)，浏览器原生控件
- * 在深色背景下几乎看不见。这里恢复原尺寸并用主题色提升对比度。
- * 若要回到与小程序逐像素一致，删除本段即可。
+ * 在深色背景下几乎看不见。这里放大到 20px 并用主题蓝 accent-color 提升对比，
+ * 协议区整体加浅色描边容器。若要回到与小程序逐像素一致，删除本段即可。
  */
 .page-login .agreement-checkbox {
   transform: none;
-  width: 16px;
-  height: 16px;
+  appearance: auto;
+  width: 20px;
+  height: 20px;
   accent-color: #409eff;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .page-login .agreement-text {
-  color: #cbd5e1;
+  color: #e2e8f0;
   font-size: 13px;
+  line-height: 1.6;
 }
 
 .page-login .agreement-link {
@@ -211,8 +222,8 @@ async function handleWaiterPwdLogin() {
 }
 
 .page-login .agreement-area {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(64, 158, 255, 0.08);
+  border: 1px solid rgba(64, 158, 255, 0.35);
   border-radius: 12px;
   padding: 12px 14px;
 }
