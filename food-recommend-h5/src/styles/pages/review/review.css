@@ -1,0 +1,451 @@
+/* 由 mini-styles/pages/review/review.wxss 自动转换生成，请勿手改。
+   重跑：node scripts/convert-wxss.mjs
+   作用域：.page-review（视图根元素需带上该类） */
+
+/* 页面主容器 */
+.page-review .review-page {
+  min-height: 100%;
+  background-color: #f8fafc;
+  padding: 12px;
+  padding-bottom: 80px;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color: #1e293b;
+
+}
+/* 顶部订单摘要卡片 */
+.page-review .order-summary-card {
+  background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+  color: #ffffff;
+
+}
+.page-review .summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+
+}
+.page-review .header-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-review .table-badge {
+  font-size: 17px;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 0.5px;
+
+}
+.page-review .diners-pill {
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-weight: 600;
+
+}
+.page-review .mode-badge {
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 10px;
+  font-weight: 600;
+
+}
+.page-review .badge-active {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+
+}
+.page-review .badge-readonly {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  border: 0.5px solid rgba(56, 189, 248, 0.4);
+
+}
+.page-review .summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: #94a3b8;
+  border-top: 0.5px solid rgba(255, 255, 255, 0.1);
+  padding-top: 8px;
+
+}
+/* 卡片统一基础样式 */
+.page-review .rating-section-card, .page-review .dishes-section-card, .page-review .comment-section-card {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.12);
+  border: 0.5px solid #e2e8f0;
+
+}
+.page-review .section-title-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 0.5px solid #f1f5f9;
+
+}
+.page-review .section-icon {
+  font-size: 16px;
+
+}
+.page-review .section-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+
+}
+.page-review .section-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin-left: 4px;
+
+}
+/* 总体与服务星级打分行 */
+.page-review .star-rating-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 0.5px dashed #f1f5f9;
+
+}
+.page-review .star-rating-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+
+}
+.page-review .star-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  width: 100px;
+
+}
+.page-review .star-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-review .star-item {
+  font-size: 23px;
+  line-height: 1;
+  padding: 4px;
+  transition: transform 0.1s ease;
+
+}
+.page-review .star-active {
+  color: #f59e0b;
+
+}
+.page-review .star-inactive {
+  color: #cbd5e1;
+
+}
+.page-review .star-disabled {
+  pointer-events: none;
+
+}
+.page-review .star-score-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d97706;
+  width: 70px;
+  text-align: right;
+
+}
+/* 菜品单项卡片 */
+.page-review .dish-eval-card {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  border: 0.5px solid #e2e8f0;
+
+}
+.page-review .dish-eval-card:last-child {
+  margin-bottom: 0;
+
+}
+.page-review .dish-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+
+}
+.page-review .dish-card-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+
+}
+.page-review .dish-card-thumb-placeholder {
+  width: 40px;
+  height: 40px;
+  background: #e2e8f0;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+
+}
+.page-review .dish-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+}
+.page-review .dish-card-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e293b;
+
+}
+.page-review .dish-card-price {
+  font-size: 11px;
+  color: #64748b;
+
+}
+/* 菜品星级 */
+.page-review .dish-star-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 4px 0;
+
+}
+.page-review .dish-star-label {
+  font-size: 13px;
+  color: #475569;
+
+}
+.page-review .dish-star-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-review .dish-star {
+  font-size: 19px;
+  line-height: 1;
+  padding: 2px;
+
+}
+.page-review .dish-star-desc {
+  font-size: 12px;
+  color: #d97706;
+  font-weight: 600;
+  margin-left: 4px;
+
+}
+/* 标签选择区 */
+.page-review .tags-container {
+  margin-top: 6px;
+
+}
+.page-review .tags-group-label {
+  font-size: 12px;
+  color: #64748b;
+  margin-bottom: 6px;
+
+}
+.page-review .tag-chips-wrapper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+}
+.page-review .mt-8 {
+  margin-top: 6px;
+
+}
+.page-review .tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: 15px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+
+}
+.page-review .chip-symbol {
+  font-size: 10px;
+  font-weight: 700;
+
+}
+/* 正向芯片状态 */
+.page-review .chip-positive {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 0.5px solid #bbf7d0;
+
+}
+.page-review .chip-positive-active {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #16a34a;
+  box-shadow: 0 1px 4px rgba(22, 163, 74, 0.3);
+
+}
+/* 负向芯片状态 */
+.page-review .chip-negative {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 0.5px solid #fecaca;
+
+}
+.page-review .chip-negative-active {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+  box-shadow: 0 1px 4px rgba(220, 38, 38, 0.3);
+
+}
+.page-review .chip-disabled {
+  pointer-events: none;
+
+}
+/* 文字评价输入 */
+.page-review .textarea-wrapper {
+  background: #f8fafc;
+  border: 0.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px;
+  position: relative;
+
+}
+.page-review .comment-textarea {
+  width: 100%;
+  height: 90px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1e293b;
+
+}
+.page-review .char-counter {
+  text-align: right;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 4px;
+
+}
+.page-review .counter-warn {
+  color: #ef4444;
+  font-weight: 700;
+
+}
+.page-review .readonly-comment-box {
+  background: #f8fafc;
+  border-radius: 6px;
+  padding: 12px;
+  border-left: 3px solid #38bdf8;
+
+}
+.page-review .readonly-comment-text {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #334155;
+
+}
+/* AI 动态进化说明卡片 */
+.page-review .evolution-hint-card {
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 15px;
+  border: 0.5px solid #bfdbfe;
+
+}
+.page-review .evolution-hint-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+
+}
+.page-review .evolution-icon {
+  font-size: 14px;
+
+}
+.page-review .evolution-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d4ed8;
+
+}
+.page-review .evolution-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #475569;
+
+}
+/* 底部吸底操作栏 */
+.page-review .bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.95);
+  -webkit-backdrop-filter: blur(10px);
+
+  backdrop-filter: blur(10px);
+  padding: 10px 12px 20px;
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.08);
+  box-sizing: border-box;
+
+}
+.page-review .submit-btn {
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border-radius: 22px;
+  font-size: 15px;
+  font-weight: 700;
+  height: 44px;
+  line-height: 44px;
+  border: none;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+
+}
+.page-review .submit-btn::after {
+  border: none;
+
+}
+.page-review .btn-submitting {
+  opacity: 0.7;
+
+}
+.page-review .back-btn {
+  background: #f1f5f9;
+  color: #334155;
+  border-radius: 22px;
+  font-size: 15px;
+  font-weight: 600;
+  height: 44px;
+  line-height: 44px;
+  border: 0.5px solid #cbd5e1;
+
+}
+.page-review .back-btn::after {
+  border: none;
+
+}

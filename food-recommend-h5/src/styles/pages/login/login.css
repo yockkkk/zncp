@@ -1,0 +1,230 @@
+/* 由 mini-styles/pages/login/login.wxss 自动转换生成，请勿手改。
+   重跑：node scripts/convert-wxss.mjs
+   作用域：.page-login（视图根元素需带上该类） */
+
+.page-login .login-container {
+  min-height: 100%;
+  background: linear-gradient(180deg, #12122b 0%, #0d0d1e 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+
+}
+.page-login .logo-area {
+  text-align: center;
+  margin-bottom: 30px;
+
+}
+.page-login .logo-emoji {
+  font-size: 50px;
+  display: block;
+  margin-bottom: 10px;
+  filter: drop-shadow(0 0 10px rgba(64, 158, 255, 0.3));
+  animation: float__login 4s ease-in-out infinite;
+
+}
+@keyframes float__login {
+0% { transform: translateY(0px); 
+}
+50% { transform: translateY(-10px); 
+}
+100% { transform: translateY(0px); 
+}
+
+}
+.page-login .app-title {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  margin-bottom: 4px;
+
+}
+.page-login .app-subtitle {
+  color: #718096;
+  font-size: 13px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+
+}
+.page-login .login-card {
+  width: 100%;
+  max-width: 325px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 20px;
+  box-sizing: border-box;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+
+}
+.page-login .login-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 20px;
+
+}
+.page-login .tab-item {
+  flex: 1;
+  text-align: center;
+  color: #a0aec0;
+  font-size: 15px;
+  padding-bottom: 12px;
+  position: relative;
+  transition: all 0.3s ease;
+
+}
+.page-login .tab-item.active {
+  color: #409eff;
+  font-weight: 600;
+
+}
+.page-login .tab-item.active::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 20%;
+  right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg, #409eff, #00d2ff);
+  border-radius: 1px;
+  box-shadow: 0 0 5px rgba(64, 158, 255, 0.8);
+
+}
+.page-login .form-panel {
+  display: flex;
+  flex-direction: column;
+  animation: fadeIn__login 0.4s ease;
+
+}
+@keyframes fadeIn__login {
+from { opacity: 0; transform: translateY(5px); 
+}
+to { opacity: 1; transform: translateY(0); 
+}
+
+}
+.page-login .wx-tips {
+  display: flex;
+  background: rgba(64, 158, 255, 0.05);
+  border: 1px solid rgba(64, 158, 255, 0.15);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 30px;
+
+}
+.page-login .tips-icon {
+  font-size: 16px;
+  margin-right: 8px;
+  flex-shrink: 0;
+
+}
+.page-login .tips-text {
+  color: #cbd5e0;
+  font-size: 12px;
+  line-height: 1.6;
+
+}
+.page-login .btn-wx-login {
+  background: linear-gradient(135deg, #2ecc71, #27ae60);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 25px;
+  padding: 12px 0;
+  line-height: 1.5;
+  box-shadow: 0 5px 10px rgba(46, 204, 113, 0.3);
+  transition: all 0.3s ease;
+  border: none;
+
+}
+.page-login .btn-wx-login:active {
+  transform: scale(0.98);
+  box-shadow: 0 2px 5px rgba(46, 204, 113, 0.2);
+
+}
+.page-login .input-group {
+  margin-bottom: 16px;
+
+}
+.page-login .input-label {
+  color: #a0aec0;
+  font-size: 12px;
+  margin-bottom: 8px;
+  display: block;
+
+}
+.page-login .login-input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 14px;
+  height: 45px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+
+}
+.page-login .login-input:focus {
+  border-color: rgba(64, 158, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 6px rgba(64, 158, 255, 0.2);
+
+}
+.page-login .btn-pwd-login {
+  background: linear-gradient(135deg, #409eff, #2f80ed);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 25px;
+  padding: 12px 0;
+  line-height: 1.5;
+  margin-top: 10px;
+  box-shadow: 0 5px 10px rgba(64, 158, 255, 0.3);
+  transition: all 0.3s ease;
+  border: none;
+
+}
+.page-login .btn-pwd-login:active {
+  transform: scale(0.98);
+  box-shadow: 0 2px 5px rgba(64, 158, 255, 0.2);
+
+}
+.page-login .agreement-area {
+  margin-top: 30px;
+  width: 100%;
+  max-width: 325px;
+  display: flex;
+  justify-content: center;
+
+}
+.page-login .agreement-label {
+  display: flex;
+  align-items: flex-start;
+  cursor: pointer;
+
+}
+.page-login .agreement-checkbox {
+  transform: scale(0.8);
+  margin-top: 2px;
+  margin-right: 6px;
+
+}
+.page-login .agreement-text {
+  color: #718096;
+  font-size: 12px;
+  line-height: 1.4;
+
+}
+.page-login .agreement-link {
+  color: #409eff;
+  display: inline;
+
+}

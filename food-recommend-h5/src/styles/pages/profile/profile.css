@@ -1,0 +1,196 @@
+/* 由 mini-styles/pages/profile/profile.wxss 自动转换生成，请勿手改。
+   重跑：node scripts/convert-wxss.mjs
+   作用域：.page-profile（视图根元素需带上该类） */
+
+.page-profile .profile-container {
+  min-height: 100%;
+  background: linear-gradient(180deg, #12122b 0%, #0d0d1e 100%);
+  padding: 15px;
+  box-sizing: border-box;
+  color: #ffffff;
+
+}
+.page-profile .glass-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 15px;
+  margin-bottom: 15px;
+  -webkit-backdrop-filter: blur(20px);
+
+  backdrop-filter: blur(20px);
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+
+}
+/* 用户卡片样式 */
+.page-profile .user-card {
+  display: flex;
+  align-items: center;
+
+}
+.page-profile .avatar-area {
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(135deg, rgba(64, 158, 255, 0.2), rgba(0, 210, 255, 0.2));
+  border: 1px solid rgba(64, 158, 255, 0.3);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 15px;
+  box-shadow: 0 0 10px rgba(64, 158, 255, 0.2);
+
+}
+.page-profile .avatar-emoji {
+  font-size: 30px;
+
+}
+.page-profile .user-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+
+}
+.page-profile .name-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+
+}
+.page-profile .real-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-right: 8px;
+
+}
+.page-profile .role-badge {
+  background: linear-gradient(90deg, #409eff, #00d2ff);
+  color: #ffffff;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-weight: 500;
+  box-shadow: 0 0 5px rgba(64, 158, 255, 0.5);
+
+}
+.page-profile .username-label, .page-profile .phone-label {
+  color: #a0aec0;
+  font-size: 12px;
+  margin-top: 3px;
+
+}
+/* 业绩面板样式 */
+.page-profile .section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 12px;
+  letter-spacing: 0.5px;
+  border-left: 3px solid #409eff;
+  padding-left: 8px;
+
+}
+.page-profile .stats-grid {
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 0;
+
+}
+.page-profile .stat-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+}
+.page-profile .border-left {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+
+}
+.page-profile .stat-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #409eff;
+  margin-bottom: 4px;
+  text-shadow: 0 0 5px rgba(64, 158, 255, 0.2);
+
+}
+.page-profile .stat-label {
+  color: #718096;
+  font-size: 11px;
+
+}
+.page-profile .stats-subtip {
+  font-size: 10px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 7px;
+
+}
+/* 修改表单样式 */
+.page-profile .input-group {
+  margin-bottom: 12px;
+
+}
+.page-profile .input-label {
+  color: #a0aec0;
+  font-size: 12px;
+  margin-bottom: 6px;
+  display: block;
+
+}
+.page-profile .profile-input {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 14px;
+  height: 40px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+
+}
+.page-profile .profile-input:focus {
+  border-color: rgba(64, 158, 255, 0.4);
+  background: rgba(255, 255, 255, 0.06);
+
+}
+.page-profile .btn-save {
+  background: linear-gradient(135deg, #409eff, #2f80ed);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 20px;
+  margin-top: 15px;
+  box-shadow: 0 3px 8px rgba(64, 158, 255, 0.25);
+  border: none;
+
+}
+.page-profile .btn-save:active {
+  transform: scale(0.98);
+
+}
+/* 退出登录 */
+.page-profile .logout-area {
+  margin-top: 20px;
+  padding: 0 10px;
+
+}
+.page-profile .btn-logout {
+  background: rgba(229, 62, 62, 0.15);
+  border: 1px solid rgba(229, 62, 62, 0.3);
+  color: #fc8181;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 20px;
+  box-shadow: 0 3px 8px rgba(229, 62, 62, 0.1);
+  border: none;
+
+}
+.page-profile .btn-logout:active {
+  background: rgba(229, 62, 62, 0.25);
+
+}

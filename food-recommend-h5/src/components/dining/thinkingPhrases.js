@@ -1,0 +1,73 @@
+/**
+ * 智能体思考文案池（对应小程序 utils/thinkingPhrases.js，逐行移植为 ESM）。
+ * 纯展示层：请求进行中轮播「正在思考」文案、按思维链步骤切换文案，不承载业务判定。
+ */
+
+const GENERIC_PHRASES = [
+  '正在理解您的问题…',
+  '正在调用知识库…',
+  '正在分析问题…',
+  '正在组织回答…',
+  '正在整理结论…'
+]
+
+const PHRASE_RULES = [
+  {
+    keywords: ['菜', '点菜', '加菜', '购物车', '配料', '食材'],
+    phrases: ['正在查看菜品信息…', '正在检索菜品档案…', '正在核对配料…', '正在分析菜品结构…']
+  },
+  {
+    keywords: ['订单', '出餐', '进度', '后厨', '催'],
+    phrases: ['正在查询订单进度…', '正在核对后厨队列…', '正在确认出餐情况…']
+  },
+  {
+    keywords: ['服务', '倒水', '纸巾', '呼叫'],
+    phrases: ['正在处理您的服务请求…', '正在通知服务员…']
+  },
+  {
+    keywords: ['结账', '买单', '清台', '离店'],
+    phrases: ['正在核对账单…', '正在整理就餐记录…']
+  },
+  {
+    keywords: ['推荐', '吃什么', '建议'],
+    phrases: ['正在分析您的口味偏好…', '正在挑选合适的菜品…', '正在生成推荐…']
+  },
+  {
+    keywords: ['健康', '忌口', '过敏'],
+    phrases: ['正在核对健康备注…', '正在筛选适配菜品…']
+  }
+]
+
+export function pickThinkingPhrases(question) {
+  const text = String(question == null ? '' : question)
+  if (text.length > 0) {
+    for (let i = 0; i < PHRASE_RULES.length; i += 1) {
+      const rule = PHRASE_RULES[i]
+      if (rule.keywords.some((k) => text.indexOf(k) > -1)) {
+        return rule.phrases.slice()
+      }
+    }
+  }
+  return GENERIC_PHRASES.slice()
+}
+
+const TRACE_RULES = [
+  { keywords: ['定位菜品', '查看菜品', '检索菜品', '菜品'], phrase: '正在查看菜品信息…' },
+  { keywords: ['加入购物车', '更新购物车', '购物车'], phrase: '正在更新购物车…' },
+  { keywords: ['提交点单', '提交后厨', '下单', '点单'], phrase: '正在提交后厨工单…' },
+  { keywords: ['服务', '呼叫'], phrase: '正在通知服务员…' },
+  { keywords: ['后厨', '催'], phrase: '正在核对后厨队列…' },
+  { keywords: ['结账', '买单', '清台'], phrase: '正在核对账单…' }
+]
+
+export function phraseForTrace(stepTitleOrIcon) {
+  const text = String(stepTitleOrIcon == null ? '' : stepTitleOrIcon)
+  if (!text) return null
+  for (let i = 0; i < TRACE_RULES.length; i += 1) {
+    const rule = TRACE_RULES[i]
+    if (rule.keywords.some((k) => text.indexOf(k) > -1)) {
+      return rule.phrase
+    }
+  }
+  return null
+}

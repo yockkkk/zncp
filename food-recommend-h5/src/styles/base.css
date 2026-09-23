@@ -1,0 +1,136 @@
+/**
+ * Web 基础样式：补小程序有、浏览器没有（或不同）的默认样式。
+ *
+ * 小程序默认样式（`view`/`button`/`input` 的基础库样式）在 Web 不存在，
+ * 而转换后的 WXSS 只声明了它关心的属性，因此这里补齐差额，
+ * 让"未显式声明样式"的元素在两个平台表现一致。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app {
+  height: 100%;
+}
+
+/* view → div 已是块级；小程序 view 无默认 margin */
+div {
+  margin: 0;
+}
+
+/* text → span：小程序 text 默认 inline，与 span 一致 */
+
+/* 小程序 button 的基础库默认样式在 Web 不存在，且 WXSS 只声明了自身关心的属性，
+   这里做整体重置，避免浏览器默认边框/背景/字体干扰 */
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: normal;
+  text-align: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* 小程序 input/textarea 默认无边框、无背景，且需可继承字体 */
+input,
+textarea {
+  margin: 0;
+  border: 0;
+  outline: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+}
+
+textarea {
+  resize: none;
+}
+
+/* image → img：小程序 image 默认块级且尺寸由 WXSS 决定 */
+img {
+  display: block;
+  max-width: 100%;
+  border: 0;
+}
+
+/* 小程序的 checkbox 是自绘方块，浏览器默认控件观感差异大；
+   本项目 WXSS 已对 checkbox 做了外观覆盖，这里只去掉默认外边距 */
+input[type='checkbox'] {
+  margin: 0;
+}
+
+/* ===== 滚动容器（scroll-view 的 Web 等价物）===== */
+.scroll-view {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.scroll-view.scroll-y {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.scroll-view.scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-wrap: nowrap;
+}
+
+.scroll-view.scroll-x > * {
+  flex-shrink: 0;
+}
+
+/* 观感更贴近小程序：隐藏滚动条但保留滚动能力 */
+.scroll-view {
+  scrollbar-width: none;
+}
+
+.scroll-view::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* ===== 遮罩层：替代小程序 catchtouchmove="noop" 的阻止穿透 ===== */
+.touch-lock {
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+
+/* ===== 页面根（替代小程序的 page 选择器）===== */
+.app-page {
+  min-height: 100%;
+  box-sizing: border-box;
+}

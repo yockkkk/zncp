@@ -1,0 +1,202 @@
+/**
+ * 展示壳：桌面端"手机壳 + 说明面板"，窄屏自动收起面板。
+ *
+ * 关键机制：`.phone-screen` 是固定 375×812 的逻辑画布，其上的 transform 同时做两件事：
+ *   1. 等比缩放到可用空间（`--app-scale` 由 JS 计算）
+ *   2. 为后代建立包含块 —— 于是转换后 WXSS 里原有的 14 处 `position: fixed`
+ *      会自动锚定到手机壳，而不需要改写成 absolute
+ * 画布尺寸固定，才使 `1rpx = 0.5px` 的静态换算（750rpx 设计稿 = 375px）始终成立。
+ */
+
+.stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px;
+  background: radial-gradient(circle at 30% 20%, #1e293b, #0b1120 70%);
+  overflow: hidden;
+}
+
+.screen-slot {
+  position: relative;
+  flex: 0 0 auto;
+  width: calc(375px * var(--app-scale, 1));
+  height: calc(812px * var(--app-scale, 1));
+}
+
+.phone-screen {
+  position: relative;
+  width: 375px;
+  height: 812px;
+  overflow: hidden;
+  border-radius: 34px;
+  background: #0f172a;
+  /* 竖向 flex：让页面根节点被拉伸，从而获得"确定高度"。
+     这一步是必须的 —— 转换后的 WXSS 里大量使用 `min-height: 100%` /
+     `height: calc(100% - Npx)`，而百分比高度只有在父元素高度确定时才会生效。 */
+  display: flex;
+  flex-direction: column;
+  transform: scale(var(--app-scale, 1));
+  transform-origin: top left;
+  /* 用 box-shadow 画机身，随 transform 一起缩放，且不会被自身 overflow 裁剪 */
+  box-shadow:
+    0 0 0 10px #0b0b12,
+    0 0 0 12px #2a2a3f,
+    0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+/* 路由视图根节点（每个视图都带 .app-page）：拉伸占满画布并作为滚动容器 */
+.phone-screen > .app-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.phone-screen > .app-page::-webkit-scrollbar {
+  display: none;
+}
+
+/* 刘海 */
+.phone-notch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 9999;
+  width: 150px;
+  height: 24px;
+  border-radius: 12px;
+  background: #0b0b12;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ===== 说明面板 ===== */
+.demo-panel {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 16px;
+  width: 360px;
+  max-height: calc(100vh - 48px);
+  padding: 20px;
+  overflow-y: auto;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 16px;
+  background: rgba(30, 41, 59, 0.72);
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.6;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.demo-panel__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.demo-panel__section-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+}
+
+.demo-panel__muted {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.demo-panel__roles {
+  display: flex;
+  gap: 8px;
+}
+
+.demo-panel__role-btn {
+  flex: 1;
+  padding: 10px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 10px;
+  color: #e2e8f0;
+  font-size: 13px;
+  text-align: center;
+  transition: all 0.15s;
+}
+
+.demo-panel__role-btn:hover {
+  border-color: #38bdf8;
+  color: #7dd3fc;
+}
+
+.demo-panel__role-btn--active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+
+.demo-panel__steps {
+  margin: 0;
+  padding-left: 20px;
+  color: #cbd5e1;
+}
+
+.demo-panel__steps li {
+  margin-bottom: 4px;
+}
+
+.demo-panel__kv {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.demo-panel__kv-key {
+  flex: 0 0 64px;
+  color: #94a3b8;
+}
+
+.demo-panel__kv-val {
+  overflow-wrap: anywhere;
+  color: #e2e8f0;
+}
+
+.demo-panel__divider {
+  height: 1px;
+  border: 0;
+  margin: 0;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+/* 窄屏（手机真机 / 小窗口）：收起说明面板，手机壳占满。
+   槽位尺寸沿用基础规则（375px/812px × --app-scale）即可，不要在这里改：
+   --app-scale 已由 PhoneFrame 按 min(可用宽/375, 可用高/812) 算出（窄屏下可用宽高
+   就是 100vw/100dvh），若在这里再乘一次 100vw/100dvh 会双重缩放，
+   导致手机屏被裁切/错位（实测 390×844 会左移上移各 8px/16px，375×667 底部被裁 60px）。 */
+@media (max-width: 900px) {
+  .stage {
+    gap: 0;
+    padding: 0;
+  }
+
+  .demo-panel {
+    display: none;
+  }
+
+  .phone-screen {
+    box-shadow: none;
+  }
+
+  .phone-notch {
+    display: none;
+  }
+}
