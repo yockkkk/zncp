@@ -1030,7 +1030,8 @@ let handleVisibilityChange = null
 
 onMounted(() => {
   if (!auth.isStaffLoggedIn) {
-    reLaunch('/pages/login/login')
+    // force=1：避免顾客-only 会话下被守卫把 /login 弹回 /dining，导致永远到不了登录页
+    reLaunch('/pages/login/login?force=1')
     return
   }
   connectRealtime()

@@ -38,6 +38,7 @@ import AppRichText from '../components/AppRichText.vue'
 import PullRefresh from '../components/PullRefresh.vue'
 import { useWaiterStore } from '../stores/waiter'
 import { useAuthStore } from '../stores/auth'
+import { showToast } from '../platform/overlay'
 import { useWaiterSocket } from '../composables/useWaiterSocket'
 import { reLaunch } from '../platform/nav'
 import '../styles/pages/index/index.css'
@@ -83,7 +84,15 @@ const abnormalStatusText = computed(() => {
 
 /* ===== 交互（对应 index.js）===== */
 
-function switchToCustomerDining() {
+async function switchToCustomerDining() {
+  // 员工直登时没有顾客令牌：先签发顾客身份（复用同一持久化 openid）再跳转，
+  // 否则 CUSTOMER 守卫会弹到 /login，再被"已登录访问 /login"弹回工作台，按钮看似无效
+  try {
+    await auth.ensureCustomerToken()
+  } catch (err) {
+    showToast({ title: err.message || '顾客身份签发失败，请稍后重试', icon: 'none' })
+    return
+  }
   reLaunch('/pages/dining/dining')
 }
 

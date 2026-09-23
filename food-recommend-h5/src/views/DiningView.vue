@@ -11,10 +11,26 @@ import { useRoute } from 'vue-router'
 import { useDiningStore } from '../stores/dining'
 import AppScrollView from '../components/AppScrollView.vue'
 import AppRichText from '../components/AppRichText.vue'
+import { showToast } from '../platform/overlay'
 import '../styles/pages/dining/dining.css'
 
 const route = useRoute()
 const d = useDiningStore()
+
+/** Copilot 麦克风：快速点按（<400ms）不产生有效录音，给明确提示避免按钮"像坏的"
+ *  （对齐小程序 toggleVoiceMode dining.js:3412 的兜底意图） */
+let copilotMicDownAt = 0
+function onCopilotMicDown() {
+  copilotMicDownAt = Date.now()
+  d.startCopilotRecord()
+}
+function onCopilotMicUp() {
+  const quickTap = Date.now() - copilotMicDownAt < 400
+  d.stopCopilotRecord()
+  if (quickTap) {
+    showToast({ title: '请按住麦克风说话，松手后自动识别', icon: 'none' })
+  }
+}
 
 /** 对应小程序 onHide/onShow：切后台停轮询并收尾动画，切回前台做状态守卫 */
 function onVisibilityChange() {
@@ -1508,8 +1524,8 @@ onUnmounted(() => {
             <div
               class="copilot-voice-btn"
               :class="{ recording: d.copilotRecording }"
-              @pointerdown.prevent="d.startCopilotRecord()"
-              @pointerup.prevent="d.stopCopilotRecord()"
+              @pointerdown.prevent="onCopilotMicDown"
+              @pointerup.prevent="onCopilotMicUp"
               @pointercancel.prevent="d.cancelCopilotRecord()"
             >
               🎙️
