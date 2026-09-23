@@ -504,8 +504,8 @@
 }
 
 .ai-quick-chip:active {
-  background: rgba(56, 189, 248, 0.25);
-  transform: scale(0.96);
+  background: rgba(56, 189, 248, 0.28);
+  opacity: 0.85;
 }
 
 /* 2. 抽屉式精细偏好定制卡片 (Collapsible Matrix Drawer) */
@@ -929,7 +929,7 @@
 }
 
 .filter-chip-item:active {
-  transform: scale(0.95);
+  opacity: 0.82;
 }
 
 .filter-chip-item.active {

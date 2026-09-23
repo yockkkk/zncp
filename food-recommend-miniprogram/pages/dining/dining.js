@@ -193,8 +193,8 @@ Page({
     // 强制前置开台强校验 (M1)
     isTableAndPartyConfirmed: false,
     tableAndPartyModalVisible: false,
-    selectedTableId: '1',
-    selectedPartySize: '2',
+    selectedTableId: '',
+    selectedPartySize: '',
     dinerCountOptions: [
       { size: '1', label: '1人' },
       { size: '2', label: '2人' },
@@ -213,8 +213,8 @@ Page({
     presetTables: PRESET_TABLES,
 
     // 轻量就餐人数选择器 (R3)
-    partySize: '2',
-    partySizeText: '2人',
+    partySize: '',
+    partySizeText: '',
     partySizeModalVisible: false,
     partySizeOptions: [
       { size: '1', label: '1人' },
@@ -426,13 +426,32 @@ Page({
       const storeId = this.data.storeId || '1'
       const res = await api.get(`/customer/session/active?openid=${encodeURIComponent(openid)}&storeId=${encodeURIComponent(storeId)}`)
       if (res && res.hasActiveSession && res.sessionId) {
+        const hasOrders = Boolean(res.hasActiveOrders) && (Number(res.orderCount) > 0)
+        // 关键逻辑：顾客开台选座后若未选菜下单即退出，判定为空开台会话
+        // 自动释放餐桌占用，清空本地桌台缓存，返回 null，强制重新选桌选人数
+        if (!hasOrders) {
+          try {
+            await api.post('/customer/session/cancel-empty', {
+              sessionId: res.sessionId,
+              tableId: res.tableId,
+              storeId: res.storeId || storeId,
+              openid
+            })
+          } catch (err) {
+            console.warn('自动释放未下单空餐桌会话失败:', err)
+          }
+          this.setData({ activeSession: null })
+          this.clearDiningSessionStorage()
+          return null
+        }
+
         const active = {
           sessionId: res.sessionId,
           tableId: String(res.tableId),
           tableNumber: res.tableNumber || ('#' + res.tableId),
           storeId: String(res.storeId || storeId),
-          partySize: String(res.partySize || 2),
-          hasActiveOrders: Boolean(res.hasActiveOrders),
+          partySize: String(res.partySize || ''),
+          hasActiveOrders: true,
           orderCount: res.orderCount || 0,
           currentDiningStage: res.currentDiningStage,
           currentDiningStageDesc: res.currentDiningStageDesc,
@@ -463,9 +482,9 @@ Page({
     const storeId = String(active.storeId || '1')
     const tableObj = PRESET_TABLES.find(t => String(t.id) === tableId)
     const tableNumber = active.tableNumber || (tableObj ? tableObj.tableNumber : ('#' + tableId))
-    const partySize = String(active.partySize || '2')
+    const partySize = String(active.partySize || '')
     const opt = (this.data.partySizeOptions || []).find(o => o.size === partySize)
-    const partySizeText = opt ? opt.label : (partySize + '人')
+    const partySizeText = opt ? opt.label : (partySize ? (partySize + '人') : '')
 
     this.setData({
       storeId,
@@ -485,7 +504,9 @@ Page({
     })
 
     wx.setStorageSync('active_dining_session', { storeId, tableId, tableNumber })
-    wx.setStorageSync('customer_party_size', partySize)
+    if (partySize) {
+      wx.setStorageSync('customer_party_size', partySize)
+    }
 
     await this.fetchMenuDishes()
     await this.loadSessionStatus(true)
@@ -507,10 +528,10 @@ Page({
       const cachedProfile = customerIdentity.getCustomerProfile() || {}
       const phone = cachedProfile.phone || ''
       const masked = phone.length === 11 ? (phone.slice(0, 3) + '****' + phone.slice(7)) : ''
-      const savedPartySize = wx.getStorageSync('customer_party_size') || '2'
-      const partyOpt = this.data.partySizeOptions.find(o => o.size === savedPartySize)
+      const savedPartySize = wx.getStorageSync('customer_party_size') || ''
+      const partyOpt = savedPartySize ? this.data.partySizeOptions.find(o => o.size === savedPartySize) : null
 
-      const finalCount = cachedProfile.dinerCount || Number(savedPartySize) || 2
+      const finalCount = cachedProfile.dinerCount || (savedPartySize ? Number(savedPartySize) : 1)
       this.setData({
         customerName: cachedProfile.name || '',
         customerPhone: phone,
@@ -520,10 +541,10 @@ Page({
         inputPhone: phone,
         inputCount: finalCount,
         profileModalVisible: false,
-        partySize: savedPartySize,
-        partySizeText: partyOpt ? partyOpt.label : (savedPartySize + '人'),
-        selectedPeople: savedPartySize,
-        selectedPartySize: savedPartySize
+        partySize: savedPartySize || '',
+        partySizeText: partyOpt ? partyOpt.label : (savedPartySize ? (savedPartySize + '人') : ''),
+        selectedPeople: savedPartySize || '',
+        selectedPartySize: ''
       })
 
       let identity = null
@@ -572,6 +593,7 @@ Page({
         // 未带桌码参数且无活跃会话：设置默认 storeId=1 并弹出开台卡片引导重新选桌
         this.setData({
           storeId: '1',
+          selectedPartySize: '',
           isTableAndPartyConfirmed: false,
           tableAndPartyModalVisible: true,
           tablePickerVisible: true
@@ -682,8 +704,8 @@ Page({
     this.setData({
       tableAndPartyModalVisible: true,
       tablePickerVisible: true,
-      selectedTableId: this.data.tableId || this.data.selectedTableId || '1',
-      selectedPartySize: this.data.partySize || this.data.selectedPartySize || '2'
+      selectedTableId: this.data.tableId || this.data.selectedTableId || '',
+      selectedPartySize: this.data.isTableAndPartyConfirmed ? (this.data.partySize || '') : ''
     })
   },
 
@@ -737,7 +759,8 @@ Page({
   },
 
   onSelectModalDiners(e) {
-    const size = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.size) || '2'
+    const size = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.size)
+    if (!size) return
     this.setData({
       selectedPartySize: String(size)
     })
@@ -745,8 +768,18 @@ Page({
 
   async confirmTableAndParty(opts = {}) {
     const storeId = opts.storeId || this.data.storeId || '1'
-    const targetTableId = String(opts.tableId || this.data.selectedTableId || this.data.tableId || '1')
-    const targetPartySize = String(opts.partySize || this.data.selectedPartySize || this.data.partySize || '2')
+    const targetTableId = String(opts.tableId !== undefined ? opts.tableId : (this.data.selectedTableId || this.data.tableId || ''))
+    const targetPartySize = String(opts.partySize !== undefined ? opts.partySize : (this.data.selectedPartySize || (this.data.isTableAndPartyConfirmed ? this.data.partySize : '') || ''))
+
+    if (!targetTableId) {
+      wx.showToast({ title: '请选择就餐桌号', icon: 'none' })
+      return
+    }
+    if (!targetPartySize) {
+      wx.showToast({ title: '请选择就餐人数', icon: 'none' })
+      return
+    }
+
     const currentTableObj = (this.data.presetTables || PRESET_TABLES).find(t => String(t.id) === targetTableId)
     const active = this.data.activeSession
     const isMyActiveTable = !!(active && String(active.tableId) === targetTableId)
@@ -860,18 +893,21 @@ Page({
     const storeId = this.data.storeId || '1'
     const tableId = String(table.id)
     const tableNumber = table.tableNumber || ('#' + tableId)
+    this.setData({ selectedTableId: tableId })
+
+    const partySize = this.data.selectedPartySize || this.data.partySize || '2'
     await this.confirmTableAndParty({
       storeId,
       tableId,
       tableNumber,
-      partySize: this.data.selectedPartySize || this.data.partySize || '2'
+      partySize
     })
   },
 
   openPartySizeModal() {
     this.setData({
       partySizeModalVisible: true,
-      selectedPartySize: this.data.partySize || '2'
+      selectedPartySize: this.data.partySize || ''
     })
   },
 
@@ -999,6 +1035,19 @@ Page({
       try { this.recorder.stop() } catch (e) {}
       this.recorder = null
     }
+
+    // 顾客如果开台选桌/选人数后未下单选菜即退出了，释放该餐桌并清空存储
+    if (this.data.sessionId && !this.data.hasActiveOrders && (!this.data.orders || this.data.orders.length === 0)) {
+      try {
+        api.post('/customer/session/cancel-empty', {
+          sessionId: this.data.sessionId,
+          tableId: this.data.tableId,
+          storeId: this.data.storeId || '1',
+          openid: this.data.openid
+        }).catch(() => {})
+      } catch (e) {}
+      this.clearDiningSessionStorage()
+    }
   },
 
   // ===== 状态实时轮询 =====
@@ -1041,7 +1090,7 @@ Page({
         phone,
         nickName,
         partySize: partySizeNum,
-        peopleCount: this.data.partySize || '2',
+        peopleCount: this.data.partySize ? String(this.data.partySize) : String(partySizeNum),
         privacyAccepted: true,
         consentVersion: 'mvp-2026-06'
       })
@@ -1656,17 +1705,42 @@ Page({
     const chip = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.chip
     if (!chip) return
     let current = (this.data.voiceText || '').trim()
-    if (current.includes(chip)) {
-      wx.showToast({ title: '已添加该偏好', icon: 'none' })
-      return
-    }
-    const updated = current ? `${current}，${chip}` : chip
-    this.setData({ voiceText: updated })
-    try {
-      if (typeof wx.vibrateShort === 'function') {
-        wx.vibrateShort({ type: 'light' })
+    const updated = current ? (current.includes(chip) ? current : `${current}，${chip}`) : chip
+
+    // 智能双向联动选项卡矩阵与避忌
+    const tasteOpts = this.data.TASTE_OPTIONS || []
+    const avoidOpts = this.data.AVOID_OPTIONS || []
+    const patch = { voiceText: updated }
+
+    if (tasteOpts.includes(chip)) {
+      const tastes = [...(this.data.selectedTastes || [])]
+      if (!tastes.includes(chip)) {
+        tastes.push(chip)
+        patch.selectedTastes = tastes
       }
-    } catch (err) {}
+    } else if (chip === '不要香菜' || chip === '不吃香菜') {
+      const avoids = [...(this.data.selectedAvoids || [])]
+      if (!avoids.includes('不吃香菜')) {
+        avoids.push('不吃香菜')
+        patch.selectedAvoids = avoids
+      }
+    } else if (avoidOpts.includes(chip)) {
+      const avoids = [...(this.data.selectedAvoids || [])]
+      if (!avoids.includes(chip)) {
+        avoids.push(chip)
+        patch.selectedAvoids = avoids
+      }
+    } else if (chip === '朋友聚餐') {
+      patch.selectedScene = '朋友聚餐'
+    } else if (chip === '有老人小孩') {
+      patch.selectedScene = '家庭亲子'
+    } else if (chip === '实惠便餐') {
+      patch.selectedScene = '便餐'
+      patch.selectedBudget = '实惠'
+    }
+
+    this.setData(patch)
+    this.syncStructuredTags()
   },
 
   async submitVoiceText() {
@@ -1815,9 +1889,7 @@ Page({
   },
 
   triggerHaptic() {
-    try {
-      if (typeof wx.vibrateShort === 'function') wx.vibrateShort({ type: 'light' })
-    } catch (e) {}
+    // 纯静音柔和交互，不触发物理震动，彻底消除点击标签时的晃动震手感
   },
 
   async syncStructuredTags() {

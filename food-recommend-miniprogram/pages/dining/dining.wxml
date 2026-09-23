@@ -320,7 +320,6 @@
               data-val="{{item}}"
               bindtap="onToggleTaste"
             >
-              <text class="chip-check" wx:if="{{selectedTastes.includes(item)}}">✓</text>
               <text class="chip-name">{{item}}</text>
             </view>
           </view>
@@ -340,7 +339,6 @@
               data-val="{{item}}"
               bindtap="onToggleAvoid"
             >
-              <text class="chip-check" wx:if="{{selectedAvoids.includes(item)}}">🛡️</text>
               <text class="chip-name">{{item}}</text>
             </view>
           </view>
@@ -355,15 +353,9 @@
 
     <!-- 3. 核心决策区：生成专属菜单呼出卡 (Primary Action CTA) -->
     <view class="ai-cta-card" wx:if="{{sessionId && !generating}}">
-      <view class="cta-summary-pill-row">
-        <text class="cta-pill">{{selectedPeople}} 人就餐</text>
-        <text class="cta-pill highlight">场景: {{selectedScene}}</text>
-        <text class="cta-pill">预算: {{customBudget ? ('¥' + customBudget) : selectedBudget}}</text>
-        <text class="cta-pill taste" wx:if="{{selectedTastes.length}}">{{selectedTastes[0]}}{{selectedTastes.length > 1 ? (' +' + (selectedTastes.length - 1)) : ''}}</text>
-      </view>
       <view class="cta-info">
         <text class="cta-title">✨ 配餐矩阵已配置，随时生成菜单</text>
-        <text class="cta-subtitle">AI 将融合本桌 {{selectedPeople}} 人画像、{{selectedScene}} 场景与安全红线深度配菜</text>
+        <text class="cta-subtitle">AI 将融合本桌 {{selectedPeople ? (selectedPeople + ' 人') : ''}}画像、{{selectedScene}} 场景与安全红线深度配菜</text>
       </view>
       <button class="cta-primary-btn" bindtap="triggerRecommend" loading="{{generating}}">
         <text class="cta-btn-icon">⚡</text>

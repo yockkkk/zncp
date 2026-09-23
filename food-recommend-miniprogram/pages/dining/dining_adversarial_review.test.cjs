@@ -710,5 +710,156 @@ test('[REV-ADV-19] bindTable aborts cleanly without API call when tableId is emp
   assert.equal(apiCalled, false, 'bindTable must not make API call when tableId is empty')
 })
 
+// ----------------------------------------------------------------------------
+// Test 20: checkAndRestoreActiveSession releases empty un-ordered session
+// ----------------------------------------------------------------------------
+test('[REV-ADV-20] checkAndRestoreActiveSession releases empty session via cancel-empty and returns null', async () => {
+  let cancelCalled = false
+  let cancelledPayload = null
+  const storage = {
+    active_dining_session: { storeId: '1', tableId: '3', tableNumber: 'A03' }
+  }
+
+  const wxMock = {
+    getStorageSync(k) { return storage[k] || null },
+    setStorageSync(k, v) { storage[k] = v },
+    removeStorageSync(k) { delete storage[k] }
+  }
+
+  const apiMock = {
+    async get(path) {
+      if (path.includes('/customer/session/active')) {
+        return {
+          hasActiveSession: true,
+          sessionId: 'sess_empty_no_orders',
+          tableId: '3',
+          tableNumber: 'A03',
+          storeId: '1',
+          partySize: '2',
+          hasActiveOrders: false,
+          orderCount: 0
+        }
+      }
+      return {}
+    },
+    async post(path, data) {
+      if (path.includes('/customer/session/cancel-empty')) {
+        cancelCalled = true
+        cancelledPayload = data
+        return { released: true }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(apiMock, wxMock), {
+    storeId: '1',
+    openid: 'openid_unorder_cust'
+  })
+
+  const res = await page.checkAndRestoreActiveSession()
+  assert.equal(res, null, 'Unordered empty session must NOT be restored')
+  assert.equal(cancelCalled, true, 'cancel-empty endpoint must be invoked')
+  assert.equal(cancelledPayload.sessionId, 'sess_empty_no_orders')
+  assert.equal(cancelledPayload.tableId, '3')
+  assert.equal(storage.active_dining_session, undefined, 'Stale session storage must be cleared')
+  assert.equal(page.data.activeSession, null)
+})
+
+// ----------------------------------------------------------------------------
+// Test 21: onUnload releases empty table session when exiting before placing order
+// ----------------------------------------------------------------------------
+test('[REV-ADV-21] onUnload releases empty session if customer exits without ordering', async () => {
+  let cancelCalled = false
+  const storage = {
+    active_dining_session: { storeId: '1', tableId: '2', tableNumber: 'A02' }
+  }
+
+  const wxMock = {
+    getStorageSync(k) { return storage[k] || null },
+    setStorageSync(k, v) { storage[k] = v },
+    removeStorageSync(k) { delete storage[k] }
+  }
+
+  const apiMock = {
+    async post(path) {
+      if (path.includes('/customer/session/cancel-empty')) {
+        cancelCalled = true
+        return { released: true }
+      }
+      return {}
+    }
+  }
+
+  const page = createPageInstance(loadDiningPage(apiMock, wxMock), {
+    sessionId: 'sess_pre_exit',
+    tableId: '2',
+    storeId: '1',
+    openid: 'cust_exit_openid',
+    hasActiveOrders: false,
+    orders: []
+  })
+
+  page.onUnload()
+  assert.equal(cancelCalled, true, 'onUnload must fire cancel-empty for unplaced orders')
+  assert.equal(storage.active_dining_session, undefined, 'active_dining_session must be wiped')
+})
+
+// ----------------------------------------------------------------------------
+// Test 22: confirmTableAndParty blocks when selectedPartySize is empty
+// ----------------------------------------------------------------------------
+test('[REV-ADV-22] confirmTableAndParty blocks and toasts when partySize is not selected', async () => {
+  let toastMsg = ''
+  const wxMock = {
+    showToast(opt) { toastMsg = opt.title }
+  }
+
+  const page = createPageInstance(loadDiningPage(null, wxMock), {
+    selectedTableId: '1',
+    selectedPartySize: '',
+    isTableAndPartyConfirmed: false
+  })
+
+  let bindCalled = false
+  page.bindTable = () => { bindCalled = true }
+
+  await page.confirmTableAndParty()
+  assert.equal(toastMsg, '请选择就餐人数', 'Must prompt customer to select party size')
+  assert.equal(bindCalled, false, 'Must not proceed to bind table')
+  assert.equal(page.data.isTableAndPartyConfirmed, false)
+})
+
+// ----------------------------------------------------------------------------
+// Test 23: appendAiQuickChip dual-links quick chips to options matrix
+// ----------------------------------------------------------------------------
+test('[REV-ADV-23] appendAiQuickChip dual-links taste and avoid chips to options matrix', () => {
+  let vibrateCount = 0
+  const wxMock = {
+    vibrateShort() { vibrateCount++ }
+  }
+
+  const page = createPageInstance(loadDiningPage(null, wxMock), {
+    voiceText: '',
+    selectedTastes: [],
+    selectedAvoids: [],
+    TASTE_OPTIONS: ['微辣酸香', '清淡免辣'],
+    AVOID_OPTIONS: ['不吃香菜', '不吃葱蒜']
+  })
+
+  // 1. Append 微辣酸香 -> both voiceText and selectedTastes are updated
+  page.appendAiQuickChip({ currentTarget: { dataset: { chip: '微辣酸香' } } })
+  assert.equal(page.data.voiceText, '微辣酸香')
+  assert.equal(JSON.stringify(page.data.selectedTastes), JSON.stringify(['微辣酸香']), 'selectedTastes must synchronize')
+
+  // 2. Append 不要香菜 -> mapped to 不吃香菜 in selectedAvoids
+  page.appendAiQuickChip({ currentTarget: { dataset: { chip: '不要香菜' } } })
+  assert.equal(page.data.voiceText, '微辣酸香，不要香菜')
+  assert.equal(JSON.stringify(page.data.selectedAvoids), JSON.stringify(['不吃香菜']), 'selectedAvoids must synchronize')
+
+  // 3. No hardware vibration on chip click (zero jitter)
+  assert.equal(vibrateCount, 0, 'Must NOT trigger physical vibrateShort')
+})
+
+
 
 
