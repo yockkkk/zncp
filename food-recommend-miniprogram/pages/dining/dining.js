@@ -296,8 +296,11 @@ Page({
     selectedScene: '便餐',
     selectedBudget: '不限',
     customBudget: '',
+    customBudgetFocus: false,
     selectedTastes: [],
     selectedAvoids: [],
+    selectedTastesMap: {},
+    selectedAvoidsMap: {},
     showOptionsDrawer: false,
     showVoiceDrawer: false,
 
@@ -1717,18 +1720,21 @@ Page({
       if (!tastes.includes(chip)) {
         tastes.push(chip)
         patch.selectedTastes = tastes
+        patch.selectedTastesMap = this._buildMap(tastes)
       }
     } else if (chip === '不要香菜' || chip === '不吃香菜') {
       const avoids = [...(this.data.selectedAvoids || [])]
       if (!avoids.includes('不吃香菜')) {
         avoids.push('不吃香菜')
         patch.selectedAvoids = avoids
+        patch.selectedAvoidsMap = this._buildMap(avoids)
       }
     } else if (avoidOpts.includes(chip)) {
       const avoids = [...(this.data.selectedAvoids || [])]
       if (!avoids.includes(chip)) {
         avoids.push(chip)
         patch.selectedAvoids = avoids
+        patch.selectedAvoidsMap = this._buildMap(avoids)
       }
     } else if (chip === '朋友聚餐') {
       patch.selectedScene = '朋友聚餐'
@@ -1784,7 +1790,9 @@ Page({
       selectedBudget: tags.budgetLevel || this.data.selectedBudget || '不限',
       customBudget: (!isStandardBudget && tags.budgetLevel) ? tags.budgetLevel : '',
       selectedTastes: tags.tastePreferences || this.data.selectedTastes || [],
-      selectedAvoids: avoids.length ? avoids : this.data.selectedAvoids
+      selectedAvoids: avoids.length ? avoids : this.data.selectedAvoids,
+      selectedTastesMap: this._buildMap(tags.tastePreferences || this.data.selectedTastes || []),
+      selectedAvoidsMap: this._buildMap(avoids.length ? avoids : this.data.selectedAvoids)
     })
   },
 
@@ -1829,6 +1837,15 @@ Page({
     this.syncStructuredTags()
   },
 
+  onTapCustomBudgetField() {
+    if (this.data.generating) return
+    this.setData({ customBudgetFocus: true })
+  },
+
+  onCustomBudgetBlur() {
+    this.setData({ customBudgetFocus: false })
+  },
+
   onCustomBudgetInput(e) {
     if (this.data.generating) return
     const val = (e.detail && e.detail.value != null ? e.detail.value : '')
@@ -1847,6 +1864,7 @@ Page({
     if (this.data.generating) return
     this.setData({
       customBudget: '',
+      customBudgetFocus: false,
       selectedBudget: '不限'
     })
     this.triggerHaptic()
@@ -1858,28 +1876,44 @@ Page({
     this.triggerHaptic()
   },
 
+  _buildMap(arr) {
+    const map = {}
+    ;(arr || []).forEach(item => {
+      if (item) map[item] = true
+    })
+    return map
+  },
+
   onToggleTaste(e) {
     if (this.data.generating) return
-    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    const val = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val) ||
+                (e.target && e.target.dataset && e.target.dataset.val)
     if (!val) return
     let list = [...(this.data.selectedTastes || [])]
     const idx = list.indexOf(val)
     if (idx >= 0) list.splice(idx, 1)
     else list.push(val)
-    this.setData({ selectedTastes: list })
+    this.setData({
+      selectedTastes: list,
+      selectedTastesMap: this._buildMap(list)
+    })
     this.triggerHaptic()
     this.syncStructuredTags()
   },
 
   onToggleAvoid(e) {
     if (this.data.generating) return
-    const val = e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val
+    const val = (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.val) ||
+                (e.target && e.target.dataset && e.target.dataset.val)
     if (!val) return
     let list = [...(this.data.selectedAvoids || [])]
     const idx = list.indexOf(val)
     if (idx >= 0) list.splice(idx, 1)
     else list.push(val)
-    this.setData({ selectedAvoids: list })
+    this.setData({
+      selectedAvoids: list,
+      selectedAvoidsMap: this._buildMap(list)
+    })
     this.triggerHaptic()
     this.syncStructuredTags()
   },
@@ -1961,8 +1995,11 @@ Page({
             selectedScene: '便餐',
             selectedBudget: '不限',
             customBudget: '',
+            customBudgetFocus: false,
             selectedTastes: [],
             selectedAvoids: [],
+            selectedTastesMap: {},
+            selectedAvoidsMap: {},
             showOptionsDrawer: false
           })
           wx.showToast({ title: '偏好已清空', icon: 'success' })

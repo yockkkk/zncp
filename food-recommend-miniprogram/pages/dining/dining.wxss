@@ -926,31 +926,40 @@
   font-weight: 600;
   color: #cbd5e1;
   transition: all 0.15s ease;
+  cursor: pointer;
+  user-select: none;
 }
 
 .filter-chip-item:active {
-  opacity: 0.82;
+  opacity: 0.85;
+  transform: scale(0.96);
 }
 
 .filter-chip-item.active {
-  background: rgba(56, 189, 248, 0.18);
+  background: rgba(56, 189, 248, 0.22);
   border-color: #38bdf8;
   color: #38bdf8;
   font-weight: 800;
-  box-shadow: 0 2rpx 10rpx rgba(56, 189, 248, 0.2);
+  box-shadow: 0 2rpx 12rpx rgba(56, 189, 248, 0.35);
 }
 
 .filter-chip-item.avoid-chip.active {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgba(239, 68, 68, 0.22);
   border-color: #f87171;
   color: #fca5a5;
   font-weight: 800;
-  box-shadow: 0 2rpx 10rpx rgba(239, 68, 68, 0.25);
+  box-shadow: 0 2rpx 12rpx rgba(239, 68, 68, 0.35);
+}
+
+.filter-chip-item .chip-name {
+  pointer-events: none;
 }
 
 .chip-check {
   font-size: 18rpx;
   font-weight: 900;
+  margin-left: 2rpx;
+  pointer-events: none;
 }
 
 .chip-name {

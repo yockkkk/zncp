@@ -1243,6 +1243,68 @@ test('onSwitchToStaff gracefully executes switch even if wx.showModal triggers f
   assert.equal(reLaunchUrl, '/pages/login/login?mode=waiter', 'showModal 异常时降级跳转员工登录页')
 })
 
+test('Multi-select preference matrix and custom budget interactions with WXS and state map', async () => {
+  const page = createPageInstance(loadDiningPage({}, {}), {
+    selectedTastes: [],
+    selectedAvoids: [],
+    selectedTastesMap: {},
+    selectedAvoidsMap: {},
+    customBudget: '',
+    customBudgetFocus: false
+  })
+
+  // 1. Custom budget field focus and blur
+  page.onTapCustomBudgetField()
+  assert.equal(page.data.customBudgetFocus, true, 'Tapping custom budget container focuses input')
+  page.onCustomBudgetBlur()
+  assert.equal(page.data.customBudgetFocus, false, 'Blurring custom budget container clears focus')
+
+  // 2. onToggleTaste updates both selectedTastes array and selectedTastesMap
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '清淡免辣' } } })
+  assert.deepEqual(Array.from(page.data.selectedTastes), ['清淡免辣'])
+  assert.equal(page.data.selectedTastesMap['清淡免辣'], true)
+
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '酸甜开胃' } } })
+  assert.deepEqual(Array.from(page.data.selectedTastes), ['清淡免辣', '酸甜开胃'])
+  assert.equal(page.data.selectedTastesMap['清淡免辣'], true)
+  assert.equal(page.data.selectedTastesMap['酸甜开胃'], true)
+
+  // Toggle off
+  await page.onToggleTaste({ currentTarget: { dataset: { val: '清淡免辣' } } })
+  assert.deepEqual(Array.from(page.data.selectedTastes), ['酸甜开胃'])
+  assert.equal(page.data.selectedTastesMap['清淡免辣'], undefined)
+  assert.equal(page.data.selectedTastesMap['酸甜开胃'], true)
+
+  // 3. onToggleAvoid updates both selectedAvoids array and selectedAvoidsMap
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '不吃香菜' } } })
+  assert.deepEqual(Array.from(page.data.selectedAvoids), ['不吃香菜'])
+  assert.equal(page.data.selectedAvoidsMap['不吃香菜'], true)
+
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '海鲜过敏' } } })
+  assert.deepEqual(Array.from(page.data.selectedAvoids), ['不吃香菜', '海鲜过敏'])
+  assert.equal(page.data.selectedAvoidsMap['海鲜过敏'], true)
+
+  // Toggle off
+  await page.onToggleAvoid({ currentTarget: { dataset: { val: '不吃香菜' } } })
+  assert.deepEqual(Array.from(page.data.selectedAvoids), ['海鲜过敏'])
+  assert.equal(page.data.selectedAvoidsMap['不吃香菜'], undefined)
+  assert.equal(page.data.selectedAvoidsMap['海鲜过敏'], true)
+
+  // 4. Static WXML verification: WXS fn.hasItem module and zero .includes( in WXML
+  const wxml = fs.readFileSync(path.join(__dirname, 'dining.wxml'), 'utf8')
+  assert.ok(wxml.includes('<wxs module="fn">'), 'dining.wxml must include WXS fn module')
+  assert.ok(wxml.includes('fn.hasItem(selectedTastes, item)'), 'dining.wxml must use fn.hasItem for tastes')
+  assert.ok(wxml.includes('fn.hasItem(selectedAvoids, item)'), 'dining.wxml must use fn.hasItem for avoids')
+  assert.equal(wxml.includes('.includes('), false, 'dining.wxml must NOT contain unsupported .includes(')
+
+  // 5. Static WXSS verification
+  const wxss = fs.readFileSync(path.join(__dirname, 'dining.wxss'), 'utf8')
+  assert.ok(wxss.includes('.filter-chip-item:active'), 'dining.wxss must have active scale feedback')
+  assert.ok(wxss.includes('.filter-chip-item.active'), 'dining.wxss must have active state styling')
+  assert.ok(wxss.includes('.filter-chip-item.avoid-chip.active'), 'dining.wxss must have avoid active styling')
+})
+
+
 
 
 

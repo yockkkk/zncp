@@ -1,3 +1,13 @@
+<wxs module="fn">
+var hasItem = function(arr, val) {
+  if (!arr || !arr.length) return false;
+  return arr.indexOf(val) !== -1;
+};
+module.exports = {
+  hasItem: hasItem
+};
+</wxs>
+
 <view class="dining-page">
   <!-- 顶部导航与桌台信息条 -->
   <view class="top-nav-bar">
@@ -291,15 +301,17 @@
           <!-- 自定义预算输入框 -->
           <view class="custom-budget-row">
             <text class="custom-budget-hint">或输入具体预算：</text>
-            <view class="custom-budget-field {{customBudget ? 'has-val' : ''}}">
+            <view class="custom-budget-field {{customBudget ? 'has-val' : ''}}" bindtap="onTapCustomBudgetField">
               <text class="budget-currency-prefix">¥</text>
               <input
                 class="custom-budget-input"
                 type="text"
                 value="{{customBudget}}"
+                focus="{{customBudgetFocus}}"
                 placeholder="如: 人均50 或 整桌300"
                 placeholder-class="budget-placeholder"
                 bindinput="onCustomBudgetInput"
+                bindblur="onCustomBudgetBlur"
               />
               <text class="budget-clear-btn" wx:if="{{customBudget}}" catchtap="clearCustomBudget">✕</text>
             </view>
@@ -314,13 +326,14 @@
           </view>
           <view class="multi-chip-row">
             <view
-              class="filter-chip-item {{selectedTastes.includes(item) ? 'active' : ''}}"
+              class="filter-chip-item {{fn.hasItem(selectedTastes, item) || selectedTastesMap[item] ? 'active' : ''}}"
               wx:for="{{TASTE_OPTIONS}}"
               wx:key="*this"
               data-val="{{item}}"
               bindtap="onToggleTaste"
             >
-              <text class="chip-name">{{item}}</text>
+              <text class="chip-name" data-val="{{item}}">{{item}}</text>
+              <text class="chip-check" wx:if="{{fn.hasItem(selectedTastes, item) || selectedTastesMap[item]}}">✓</text>
             </view>
           </view>
         </view>
@@ -333,13 +346,14 @@
           </view>
           <view class="multi-chip-row">
             <view
-              class="filter-chip-item avoid-chip {{selectedAvoids.includes(item) ? 'active' : ''}}"
+              class="filter-chip-item avoid-chip {{fn.hasItem(selectedAvoids, item) || selectedAvoidsMap[item] ? 'active' : ''}}"
               wx:for="{{AVOID_OPTIONS}}"
               wx:key="*this"
               data-val="{{item}}"
               bindtap="onToggleAvoid"
             >
-              <text class="chip-name">{{item}}</text>
+              <text class="chip-name" data-val="{{item}}">{{item}}</text>
+              <text class="chip-check" wx:if="{{fn.hasItem(selectedAvoids, item) || selectedAvoidsMap[item]}}">✓</text>
             </view>
           </view>
         </view>
