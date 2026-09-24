@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  智味AI 应用图标前景：一碗冒着热气的饭 + 笑脸（纯矢量，无二进制资源）。
+
+  108x108 viewport；自适应图标的安全区是中心半径 33 的圆（圆心 54,54）。
+  本图所有图元都落在 x∈[33,75]、y∈[35,67]，最远点 (45,35) 距圆心
+  sqrt(9²+19²)=21 < 33，因此**任何启动器遮罩形状下都不会被切到边缘**。
+  碗内的笑弧用背景色（深绿）画在白碗上，形成"挖空"观感。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 热气：两道短弧 -->
+    <path
+        android:pathData="M45,44 q3,-5 0,-9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M63,44 q3,-5 0,-9"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- 碗身：下半椭圆 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33,50 a21,17 0 0 0 42,0 z" />
+
+    <!-- 碗沿：一条横向圆头短线，做出厚度 -->
+    <path
+        android:pathData="M31,50 L77,50"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- 笑脸：画在白碗上的"挖空"弧（用背景深绿） -->
+    <path
+        android:pathData="M45,55 q9,7 18,0"
+        android:strokeColor="#163E32"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round" />
+</vector>

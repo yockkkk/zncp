@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  智味AI 壳只访问 HTTPS（https://h5.hynu.site/，Let's Encrypt 签发，Android 7.1.1+ 信任），
+  因此显式禁止明文流量 —— 比不写更安全：不写等于"跟随系统默认"，在部分 ROM 上
+  可能被放开。这条配置让"壳绝不明文出网"成为可验证的事实。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

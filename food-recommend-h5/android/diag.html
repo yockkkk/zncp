@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智味AI · 录音自检</title>
+<style>
+  body{margin:0;padding:18px 16px 40px;background:#0b1020;color:#e2e8f0;
+       font:14px/1.7 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  h1{font-size:19px;margin:0 0 4px;color:#f8fafc}
+  .sub{color:#94a3b8;font-size:12px;margin:0 0 18px}
+  .row{display:flex;gap:8px;margin:0 0 16px;flex-wrap:wrap}
+  .row b{flex:1;min-width:200px;font-size:15px;padding:14px 16px;border-radius:12px;
+        background:#1b2440;border:1px solid #2b3660;color:#e2e8f0;font-weight:600}
+  .row b a{color:#7fb3ff}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td{padding:7px 8px;border-bottom:1px solid #1e2a4a;vertical-align:top}
+  td:first-child{color:#94a3b8;width:44%}
+  .ok{color:#4ade80;font-weight:700}
+  .bad{color:#f87171;font-weight:700}
+  .na{color:#94a3b8}
+  .big{font-size:15px}
+  #out{margin-top:16px;white-space:pre-wrap;word-break:break-all;
+       background:#0f172a;border:1px solid #1e2a4a;border-radius:10px;padding:12px;
+       font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#cbd5e1}
+  .cta{margin:18px 0;padding:14px 18px;border-radius:12px;background:#163e32;color:#e2e8f0}
+  .cta a{color:#7fe3d3;font-weight:700}
+  .copy{margin-top:14px;padding:12px 22px;border:0;border-radius:999px;background:#2b9c8e;
+        color:#fff;font-size:15px;font-weight:700}
+</style>
+</head>
+<body>
+<h1>录音自检</h1>
+<p class="sub">逐项判定「录音未成功」卡在哪一层。全部跑完后请截图。</p>
+
+<div class="row" id="entry"></div>
+<table id="tbl"></table>
+<pre id="out"></pre>
+<button class="copy" onclick="copyAll()">复制结果（发到群里）</button>
+
+<script>
+const out = (m) => { document.getElementById('out').textContent += m + '\n' }
+const qs = new URLSearchParams(location.search)
+const ENV = qs.get('env') === 'app' ? 'APP 内（WebView）' : '手机浏览器'
+const ROWS = []
+function row(k, v, cls) {
+  ROWS.push(k + '：' + (typeof v === 'string' ? v : JSON.stringify(v)))
+  const tr = document.createElement('tr')
+  tr.innerHTML = '<td>' + k + '</td><td class="' + (cls || '') + '">' + v + '</td>'
+  document.getElementById('tbl').appendChild(tr)
+}
+const wait = (ms) => new Promise(r => setTimeout(r, ms))
+
+// 入口区：在浏览器里打开时，给出「在 App 里打开」的链接以便对照
+(function () {
+  const el = document.getElementById('entry')
+  if (ENV.indexOf('浏览器') >= 0) {
+    el.innerHTML = '<b>当前环境：手机浏览器（对照组）<br>' +
+      '<a href="zhiwei://diag">👉 点此在「智味AI」App 里打开同一页测试</a></b>'
+  } else {
+    el.innerHTML = '<b>当前环境：智味AI App（WebView）—— 这正是业务页的真实运行环境</b>'
+  }
+})()
+
+async function main() {
+  /* ---------- 1. 原生层信息（仅 App 内可得） ---------- */
+  if (window.ZhiweiDiag && window.ZhiweiDiag.getNativeInfo) {
+    try {
+      const n = JSON.parse(window.ZhiweiDiag.getNativeInfo())
+      row('① 运行时权限 RECORD_AUDIO', n.micGranted ? '✅ 已授予' : '❌ 未授予（去系统设置开）', n.micGranted ? 'ok' : 'bad')
+      row('① WebView 提供方', (n.webViewPackage || '?') + ' ' + (n.webViewVersion || '?'))
+      row('① 壳版本', 'v' + n.versionCode + ' / ' + (n.versionName || ''))
+      row('① Android API', n.sdkInt)
+    } catch (e) { row('① 原生信息', '读取失败：' + e, 'bad') }
+  } else {
+    row('① 原生信息', '—（当前在浏览器里，无壳信息）', 'na')
+  }
+
+  /* ---------- 2. 环境与能力 ---------- */
+  const ua = navigator.userAgent
+  row('② 运行环境', ENV)
+  row('② 安全上下文（录音硬前提）', window.isSecureContext ? '✅ HTTPS' : '❌ 非 HTTPS —— 录音必失败', window.isSecureContext ? 'ok' : 'bad')
+  row('② UA', ua.length > 90 ? ua.slice(0, 90) + '…' : ua)
+
+  const hasMD = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+  const hasMR = typeof MediaRecorder !== 'undefined'
+  const hasAC = !!(window.AudioContext || window.webkitAudioContext)
+  const hasOAC = !!(window.OfflineAudioContext || window.webkitOfflineAudioContext)
+  row('② navigator.mediaDevices', hasMD ? '✅ 存在' : '❌ 不存在（非安全上下文或 WebView 太旧）', hasMD ? 'ok' : 'bad')
+  row('② MediaRecorder', hasMR ? '✅' : '❌', hasMR ? 'ok' : 'bad')
+  row('② AudioContext（转码用）', hasAC ? '✅' : '❌', hasAC ? 'ok' : 'bad')
+  row('② OfflineAudioContext（重采样用）', hasOAC ? '✅' : '❌', hasOAC ? 'ok' : 'bad')
+
+  if (!hasMD || !hasMR || !hasOAC) {
+    row('③ 结论', '❌ 环境不支持录音 —— 这是"录音未成功"的直接原因，与业务代码无关', 'bad')
+    done(); return
+  }
+
+  /* ---------- 3. 实测 getUserMedia ---------- */
+  let stream = null
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    const track = stream.getAudioTracks()[0]
+    const st = track && track.getSettings ? track.getSettings() : {}
+    row('③ 实测 getUserMedia', '✅ 成功（麦克风已打开）', 'ok')
+    row('③ 实际采集参数', '采样率 ' + (st.sampleRate || '?') + ' Hz · 声道 ' + (st.channelCount || '?'))
+  } catch (e) {
+    row('③ 实测 getUserMedia', '❌ ' + (e.name || '?') + '：' + (e.message || ''), 'bad')
+    row('③ 结论', '❌ 麦克风在这一层被拒 —— ' +
+      (e.name === 'NotAllowedError' ? '权限被拒：去 设置→应用→智味AI→权限 允许「录音」' :
+       e.name === 'NotFoundError' ? '设备没有可用麦克风' :
+       e.name === 'NotReadableError' ? '麦克风被其它应用占用（挂断通话/关闭其它录音应用）' :
+       '其它错误，请截图'), 'bad')
+    done(); return
+  }
+
+  /* ---------- 4. 实测 MediaRecorder 录 1 秒 ---------- */
+  try {
+    const chunks = []
+    const mr = new MediaRecorder(stream)
+    mr.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data) }
+    const stopped = new Promise((res) => { mr.onstop = res })
+    mr.start()
+    await wait(1000)
+    mr.stop()
+    await stopped
+    const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' })
+    row('④ 实测 MediaRecorder', '✅ 录 1 秒得 ' + blob.size + ' 字节（' + (mr.mimeType || '?') + '）', 'ok')
+    if (blob.size < 800) {
+      row('④ 结论', '⚠️ 录出的数据异常小 —— 麦克风可能被占用或采集静音', 'bad')
+    } else {
+      row('④ 结论', '✅ 录音与转码层全部正常。若业务页仍失败，问题在上传/后端环节', 'ok')
+    }
+  } catch (e) {
+    row('④ 实测 MediaRecorder', '❌ ' + (e.name || '?') + '：' + (e.message || ''), 'bad')
+  }
+
+  try { stream.getTracks().forEach(t => t.stop()) } catch (e) { /* 忽略 */ }
+  done()
+}
+
+function done() {
+  out('__DONE__ 诊断完成，请截图本页全部内容')
+}
+function copyAll() {
+  const text = '【智味AI 录音自检】\n' + ROWS.join('\n') + '\n' +
+    document.getElementById('out').textContent
+  if (navigator.clipboard) { navigator.clipboard.writeText(text) }
+  else { /* 降级：选中全文 */ }
+  alert('已复制，可直接粘贴发送')
+}
+main()
+</script>
+</body>
+</html>
