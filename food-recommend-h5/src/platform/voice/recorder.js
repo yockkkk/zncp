@@ -134,14 +134,10 @@ class VoiceRecorderManager {
     }, maxDuration + 500)
 
     navigator.mediaDevices
-      .getUserMedia({
-        audio: {
-          channelCount: 1,
-          sampleRate: 16000,
-          echoCancellation: true,
-          noiseSuppression: true
-        }
-      })
+      // 只传 {audio:true}：16kHz/单声道的重采样由 wav.js 在前端完成，
+      // 这里若带上 sampleRate/channelCount 等约束，在部分 Android WebView/机型上会抛
+      // OverconstrainedError 而直接失败（同机另一个已成功的壳项目用的就是裸 audio:true）。
+      .getUserMedia({ audio: true })
       .then((stream) => {
         // 启动途中用户已取消：丢弃流并回报取消
         if (this.pendingCancel) {
@@ -154,13 +150,17 @@ class VoiceRecorderManager {
           if (callbacks.onCancel) callbacks.onCancel()
           return
         }
-        // 启动途中已被 force reset（activeCaller 变了）则丢弃
+        // 启动途中被另一次 start() 抢占（activeCaller 变了 / 已不在 STARTING）：丢弃这条流。
+        // ⚠️ 必须回报，不能只 return —— 否则本次调用的 Promise 永不 settle，
+        // 上层 UI 会永久卡在"启动中"（长按后既不录音也无法再触发）。
+        // 用这个调用**自己的** callbacks（不是 this.callbacks，后者可能已被新调用覆盖）。
         if (this.activeCaller !== caller || this.state !== STATE.STARTING) {
           try {
             stream.getTracks().forEach((track) => track.stop())
           } catch (e) {
             /* ignore */
           }
+          if (callbacks.onCancel) callbacks.onCancel()
           return
         }
 

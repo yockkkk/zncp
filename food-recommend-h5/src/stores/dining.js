@@ -1722,6 +1722,17 @@ export const useDiningStore = defineStore('dining', () => {
   function initRecorder() {
     // Web 下同时需要 getUserMedia + WAV 转码能力，缺一则降级到文字输入
     state.voiceSupported = voiceRecorder.isSupported() && canTranscode()
+    if (!state.voiceSupported) {
+      // 语音条会被 v-if 隐藏（对齐小程序），若不留下线索，真机上只会表现为
+      // "录音功能不见了"。这里把判定依据打出来，便于用 chrome://inspect 远程定位。
+      console.warn('[DiningVoice] 语音不可用，判定依据：', {
+        安全上下文: typeof window !== 'undefined' && window.isSecureContext,
+        有mediaDevices: !!(typeof navigator !== 'undefined' && navigator.mediaDevices),
+        有getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+        有MediaRecorder: typeof MediaRecorder !== 'undefined',
+        可转码: canTranscode()
+      })
+    }
   }
 
   function startRecord() {
@@ -1770,7 +1781,14 @@ export const useDiningStore = defineStore('dining', () => {
           console.warn('[DiningVoice] 录音错误:', err)
           // 对齐小程序（dining.js:1486-1491）：失败仅提示可重试，**不**永久禁用语音——
           // 一次网络抖动/权限问题就把入口撤掉，之后无法再试；文字输入始终可用作兜底
-          showToast({ title: '录音失败，请重试或改用文字输入', icon: 'none' })
+          //
+          // 透出真实原因：recorder 已把失败归类成可读中文（"麦克风权限被拒绝…" /
+          // "无法访问麦克风…" / "录音初始化失败"），若统一盖成一句话，
+          // 真机上的"录音不成功"就再也分不清是权限、硬件还是转码问题。
+          showToast({
+            title: (err && err.message) || '录音失败，请重试或改用文字输入',
+            icon: 'none'
+          })
         }
       }
     )
@@ -3116,7 +3134,10 @@ export const useDiningStore = defineStore('dining', () => {
           state.copilotRecordDuration = 0
           state.copilotRecordCancelling = false
           console.warn('[CopilotVoice] 录音错误:', err)
-          showToast({ title: '录音未成功，请重试', icon: 'none' })
+          // 与「AI 配餐」页（:1773）保持一致：透出 recorder 给出的真实原因
+          // （"麦克风权限被拒绝…" / "无法访问麦克风…" / "录音初始化失败"）。
+          // 统一盖成一句话，真机上的失败就分不清是权限、硬件还是转码，永远修不好。
+          showToast({ title: (err && err.message) || '录音未成功，请重试', icon: 'none' })
         },
         onCancel: () => {
           copilotPendingStop = false

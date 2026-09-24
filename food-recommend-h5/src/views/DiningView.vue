@@ -65,12 +65,22 @@ onUnmounted(() => {
             <span class="nav-table-title" @click="d.showTableAndPartyModal()">
               {{ d.tableNumber || (d.tableId ? '#' + d.tableId : '未选桌') }}
             </span>
-            <div class="customer-pill" @click="d.openPartySizeModal()">
+            <!--
+              顶栏身份入口（修法 A：恢复小程序 ≤1.2.0 的交互）。
+              背景：小程序在 85596f8（2026-09-20）把这里的 bindtap 从 openProfileModal
+              改成了 openPartySizeModal，兜底文案也从 '👤 登记信息' 改成 partySizeText；
+              但「姓名/电话」只有留资弹窗能写入，入口删掉后顶栏就永远只剩"2人"——
+              小程序因为能拿到微信昵称所以不受影响，H5 是访客身份、必须靠这个入口手填。
+              故此处恢复为打开留资弹窗；人数入口仍保留在下方 nav-table-sub 与开台弹窗。
+              ⚠️ 这是对当前小程序的一次**有意偏离**（等于回到它的旧版交互），
+                 若要两端一致，小程序 dining.wxml:11/12 需做同样的两行改动并重新发布。
+            -->
+            <div class="customer-pill" @click="d.openProfileModal()">
               <span class="pill-name">
                 {{
                   d.customerName
                     ? d.customerName + ' ' + (d.customerPhoneMasked || '')
-                    : d.partySizeText || d.partySize + '人'
+                    : '👤 登记信息'
                 }}
               </span>
               <span class="pill-edit">✏️</span>
@@ -1556,5 +1566,27 @@ onUnmounted(() => {
  */
 .page-dining .menu-layout {
   height: calc(812px - 135px);
+}
+
+/**
+ * 长按录音的触摸行为修正（真机上的"录音完全不成功"主因之一）。
+ *
+ * 麦克风元素只绑了 pointerdown/pointerup/pointercancel，而触摸屏上「按住」时
+ * 只要手指有轻微位移，浏览器就会把这次触摸判成滚动手势并派发 pointercancel ——
+ * 本页把 pointercancel 绑到了 stopRecord()，于是「一按就停」，录音永远抓不到有效音频
+ * （松手时 duration < 800ms，还会提示"说话时间太短"）。
+ *
+ * touch-action:none 让该元素上的触摸手势完全交给 JS，浏览器不再抢去做滚动；
+ * user-select/-webkit-touch-callout 顺带避免长按触发文字选择与放大镜。
+ *
+ * ⚠️ 桌面鼠标不触发此路径（无滚动手势竞争），所以只有真机拖动才会复现——
+ * 这也是它一直没在自动化测试里暴露的原因。
+ */
+.page-dining .ai-voice-btn,
+.page-dining .copilot-voice-btn {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 </style>
