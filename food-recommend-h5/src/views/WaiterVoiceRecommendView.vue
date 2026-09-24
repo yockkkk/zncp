@@ -627,12 +627,13 @@ async function startRecording() {
   try {
     await voice.start()
   } catch (err) {
-    if (pressing) {
-      pressing = false
-      pendingStop = false
-      showToast({ title: (err && err.message) || '录音启动失败', icon: 'none' })
-      fallbackToText()
+    pressing = false
+    pendingStop = false
+    if (err && (err.message === '已取消录音' || err.message?.includes('取消'))) {
+      return
     }
+    showToast({ title: (err && err.message) || '录音启动失败', icon: 'none' })
+    fallbackToText()
     return
   }
   if (pendingStop) {
@@ -670,22 +671,29 @@ function onMicPointerUp(e) {
   }
 }
 
-function onMicPointerCancel() {
+function onMicPointerCancel(e) {
+  releasePointer(e)
   pressing = false
   pendingStop = false
-  if (isRecording.value) voice.cancel()
+  // 关键修复：无条件调用 voice.cancel()，严禁守卫 isRecording.value（弹窗夺焦时 isRecording 仍为 false）
+  voice.cancel()
 }
 
 async function stopAndTranscribe() {
   showLoading({ title: '语音识别中...' })
   try {
-    const { wavBlob, duration } = await voice.finish()
-    if (duration < 1000) {
-      showToast({ title: '说话时间太短，请长按录音', icon: 'none' })
+    const res = await voice.finish()
+    const duration = res ? res.duration : 0
+    if (res?.tooShort || duration < 800) {
+      showToast({ title: '说话时间太短，请长按录音（至少0.8秒）', icon: 'none' })
+      return
+    }
+    if (!res.wavBlob) {
+      showToast({ title: '未识别到有效语音内容', icon: 'none' })
       return
     }
     // /waiter/audio/transcribe 返回纯文本字符串
-    const text = await voice.transcribe(wavBlob, {
+    const text = await voice.transcribe(res.wavBlob, {
       path: '/waiter/audio/transcribe',
       name: 'file',
       token: auth.staffToken

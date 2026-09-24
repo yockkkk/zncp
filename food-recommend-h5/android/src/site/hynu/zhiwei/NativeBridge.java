@@ -77,4 +77,44 @@ public class NativeBridge {
             return "{}";
         }
     }
+
+    /**
+     * 检查麦克风权限是否已授予。
+     */
+    @JavascriptInterface
+    public boolean hasAudioPermission() {
+        return mActivity.hasPermission("android.permission.RECORD_AUDIO");
+    }
+
+    /**
+     * 主动申请麦克风权限（在 UI 线程执行）。
+     */
+    @JavascriptInterface
+    public void requestAudioPermission() {
+        try {
+            mActivity.runOnUiThread(new Runnable() {
+                public void run() {
+                    mActivity.ensureAudioPermission();
+                }
+            });
+        } catch (Throwable t) {
+            // 忽略
+        }
+    }
+
+    /**
+     * 打开应用设置页面（在 UI 线程执行）。
+     */
+    @JavascriptInterface
+    public void openAppSettings() {
+        try {
+            mActivity.runOnUiThread(new Runnable() {
+                public void run() {
+                    mActivity.openAppSettings();
+                }
+            });
+        } catch (Throwable t) {
+            // 忽略
+        }
+    }
 }

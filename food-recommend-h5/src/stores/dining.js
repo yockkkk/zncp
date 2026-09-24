@@ -1009,11 +1009,23 @@ export const useDiningStore = defineStore('dining', () => {
     }
   }
 
-  /** onHide：切后台停轮询并把动画收到完整文本 */
+  /** onHide：切后台停轮询并把动画收到完整文本，收敛活跃录音释放麦克风 */
   function handleHide() {
     visible = false
     stopStatusPolling()
     abortCopilotAnimation(true)
+    if (voiceRecorder.isRecording()) {
+      try {
+        voiceRecorder.cancel()
+      } catch {
+        /* ignore */
+      }
+      state.listening = false
+      state.copilotRecording = false
+      state.copilotRecordDuration = 0
+      state.copilotRecordCancelling = false
+      clearCopilotTimer()
+    }
   }
 
   /** onUnload：清理所有定时器 / 轮询 / 录音 */
@@ -1769,11 +1781,20 @@ export const useDiningStore = defineStore('dining', () => {
         onStop: (res) => {
           diningPendingStop = false
           state.listening = false
-          if (!res || (res.duration != null && res.duration < 800)) {
-            showToast({ title: '说话时间太短', icon: 'none' })
+          if (
+            !res ||
+            (res.duration != null && res.duration < 800) ||
+            !res.blob ||
+            res.blob.size === 0
+          ) {
+            showToast({ title: '说话时间太短，请长按录音（至少0.8秒）', icon: 'none' })
             return
           }
           uploadVoiceAudio(res.blob)
+        },
+        onCancel: () => {
+          diningPendingStop = false
+          state.listening = false
         },
         onError: (err) => {
           diningPendingStop = false
@@ -1797,6 +1818,12 @@ export const useDiningStore = defineStore('dining', () => {
   function stopRecord() {
     diningPendingStop = true
     voiceRecorder.stop()
+  }
+
+  function cancelRecord() {
+    diningPendingStop = false
+    state.listening = false
+    voiceRecorder.cancel()
   }
 
   async function uploadVoiceAudio(blob) {
@@ -3187,8 +3214,8 @@ export const useDiningStore = defineStore('dining', () => {
     state.copilotRecording = false
     state.copilotRecordDuration = 0
 
-    if (res && res.duration != null && res.duration < 800) {
-      showToast({ title: '说话时间太短', icon: 'none' })
+    if (!res || (res.duration != null && res.duration < 800) || !res.blob || res.blob.size === 0) {
+      showToast({ title: '说话时间太短，请长按录音（至少0.8秒）', icon: 'none' })
       return
     }
     const blob = res && res.blob
@@ -3279,6 +3306,7 @@ export const useDiningStore = defineStore('dining', () => {
     initRecorder,
     startRecord,
     stopRecord,
+    cancelRecord,
     onVoiceInput,
     clearVoice,
     appendAiQuickChip,

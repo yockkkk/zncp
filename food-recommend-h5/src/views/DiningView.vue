@@ -17,19 +17,53 @@ import '../styles/pages/dining/dining.css'
 const route = useRoute()
 const d = useDiningStore()
 
+/** AI 配餐麦克风指针事件包装：支持指针捕获与取消 */
+function onAiVoicePointerDown(e) {
+  try {
+    e.currentTarget?.setPointerCapture?.(e.pointerId)
+  } catch (_) {}
+  d.startRecord()
+}
+
+function onAiVoicePointerUp(e) {
+  try {
+    e.currentTarget?.releasePointerCapture?.(e.pointerId)
+  } catch (_) {}
+  d.stopRecord()
+}
+
+function onAiVoicePointerCancel(e) {
+  try {
+    e.currentTarget?.releasePointerCapture?.(e.pointerId)
+  } catch (_) {}
+  d.cancelRecord()
+}
+
 /** Copilot 麦克风：快速点按（<400ms）不产生有效录音，给明确提示避免按钮"像坏的"
  *  （对齐小程序 toggleVoiceMode dining.js:3412 的兜底意图） */
 let copilotMicDownAt = 0
-function onCopilotMicDown() {
+function onCopilotMicDown(e) {
+  try {
+    e.currentTarget?.setPointerCapture?.(e.pointerId)
+  } catch (_) {}
   copilotMicDownAt = Date.now()
   d.startCopilotRecord()
 }
-function onCopilotMicUp() {
+function onCopilotMicUp(e) {
+  try {
+    e.currentTarget?.releasePointerCapture?.(e.pointerId)
+  } catch (_) {}
   const quickTap = Date.now() - copilotMicDownAt < 400
   d.stopCopilotRecord()
   if (quickTap) {
     showToast({ title: '请按住麦克风说话，松手后自动识别', icon: 'none' })
   }
+}
+function onCopilotMicCancel(e) {
+  try {
+    e.currentTarget?.releasePointerCapture?.(e.pointerId)
+  } catch (_) {}
+  d.cancelCopilotRecord()
 }
 
 /** 对应小程序 onHide/onShow：切后台停轮询并收尾动画，切回前台做状态守卫 */
@@ -234,9 +268,9 @@ onUnmounted(() => {
               class="ai-voice-btn"
               :class="{ 'is-listening': d.listening }"
               :disabled="d.submitting || !d.sessionId"
-              @pointerdown.prevent="d.startRecord()"
-              @pointerup.prevent="d.stopRecord()"
-              @pointercancel.prevent="d.stopRecord()"
+              @pointerdown.prevent="onAiVoicePointerDown($event)"
+              @pointerup.prevent="onAiVoicePointerUp($event)"
+              @pointercancel.prevent="onAiVoicePointerCancel($event)"
             >
               <span class="ai-mic-icon">{{ d.listening ? '🔴' : '🎙️' }}</span>
               <span class="ai-voice-label">
@@ -1534,9 +1568,9 @@ onUnmounted(() => {
             <div
               class="copilot-voice-btn"
               :class="{ recording: d.copilotRecording }"
-              @pointerdown.prevent="onCopilotMicDown"
-              @pointerup.prevent="onCopilotMicUp"
-              @pointercancel.prevent="d.cancelCopilotRecord()"
+              @pointerdown.prevent="onCopilotMicDown($event)"
+              @pointerup.prevent="onCopilotMicUp($event)"
+              @pointercancel.prevent="onCopilotMicCancel($event)"
             >
               🎙️
             </div>

@@ -66,10 +66,6 @@ public class MainActivity extends Activity {
     /** 打开相机拍场景照时的临时输出 URI。 */
     private Uri mCaptureOutputUri;
 
-    /** 记住"是否已申请过某权限"，用于区分「从未申请」与「已被永久拒绝」。 */
-    private static final String PREF_NAME = "zhiwei_shell";
-    private static final String PREF_ASKED_AUDIO = "asked_record_audio";
-
     /* ===== 实例状态 ===== */
 
     private WebView mWebView;
@@ -130,13 +126,23 @@ public class MainActivity extends Activity {
 
         setContentView(mWebView);
 
-        // 4) 载入 H5
-        //
-        // ⚠️ 这里**刻意不预申请麦克风权限**（老壳项目是在 onCreate 里申请的）。
-        // 原因：一进应用就弹权限框，用户很容易顺手点掉（尤其是演示时），
-        // 而一旦被拒，「长按录音」就会一直失败且不再弹窗，表现为"录音完全不成功"。
-        // 改为等 H5 真正要录音时（onPermissionRequest）再申请，用户点"允许"的语境最清楚。
+        // 4) 麦克风权限前置预检与主动申请：消灭首次长按录音时系统弹窗夺焦导致 pointercancel 中断手势
+        ensureAudioPermission();
+
+        // 5) 载入 H5
         loadH5();
+    }
+
+    /**
+     * 前置麦克风权限预检与主动申请。
+     * 在 onCreate 时触发，消除用户首次长按录音时系统弹窗夺焦导致 pointercancel 中断手势。
+     */
+    public void ensureAudioPermission() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            if (!hasPermission("android.permission.RECORD_AUDIO")) {
+                requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, RC_AUDIO);
+            }
+        }
     }
 
     /**
@@ -148,7 +154,6 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode != RC_AUDIO) return;
 
-        markAudioAsked();
         boolean granted = grantResults != null && grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
 
@@ -167,38 +172,12 @@ public class MainActivity extends Activity {
         }
 
         if (!granted) {
-            // 区分「本次拒绝（下次还会弹）」与「已永久拒绝（不再弹）」——
-            // 后者只能引导用户去系统设置里手动开，否则他会反复长按都没反应。
-            boolean permanentlyDenied = Build.VERSION.SDK_INT >= 23
-                    && !shouldShowRequestPermissionRationale("android.permission.RECORD_AUDIO");
-            if (permanentlyDenied) {
-                toast("麦克风权限已被拒绝，请在系统设置中允许「录音」后重试");
-                openAppSettings();
-            } else {
-                toast("需要麦克风权限才能语音点餐，可改用文字输入");
-            }
+            toast("需要麦克风权限才能语音点餐，可改用文字输入");
         }
     }
 
-    /** 是否已申请过一次麦克风权限（用于区分「从未申请」和「已永久拒绝」）。 */
-    private boolean hasAskedAudio() {
-        try {
-            return getSharedPreferences(PREF_NAME, MODE_PRIVATE).getBoolean(PREF_ASKED_AUDIO, false);
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private void markAudioAsked() {
-        try {
-            getSharedPreferences(PREF_NAME, MODE_PRIVATE).edit().putBoolean(PREF_ASKED_AUDIO, true).apply();
-        } catch (Throwable t) {
-            // 记不住也不影响主流程
-        }
-    }
-
-    /** 跳到本应用的系统设置页（权限被永久拒绝时的唯一出路）。 */
-    private void openAppSettings() {
+    /** 跳到本应用的系统设置页（NativeBridge 或必要时调用）。 */
+    public void openAppSettings() {
         try {
             Intent i = new Intent("android.settings.APPLICATION_DETAILS_SETTINGS");
             i.setData(Uri.parse("package:" + getPackageName()));
@@ -700,11 +679,10 @@ public class MainActivity extends Activity {
          * **不在这里 grant，Promise 直接 reject**，页面会提示"录音不可用，请改用文字输入"。
          * 用户看到的就是"录音完全不成功"。
          *
-         * 三种情形：
+         * 两种情形：
          *   a) 运行时权限已给 → 立刻 grant；
          *   b) 还没给 → **挂起这个请求**并申请运行时权限，等 onRequestPermissionsResult 回来再兑现
-         *      （这样用户点"允许"后第一次长按就能录上）；
-         *   c) 已被永久拒绝（不再弹窗）→ 直接 deny + 引导去系统设置，避免用户反复长按没反应。
+         *      （这样用户点"允许"后第一次长按就能录上）。
          *
          * 回调可能在非主线程触发，且 request 需要尽快应答，故统一回主线程处理。
          */
@@ -735,16 +713,6 @@ public class MainActivity extends Activity {
                         }
                         if (Build.VERSION.SDK_INT < 23) {
                             // 安装即授予，走到这里说明真的没有麦克风
-                            request.deny();
-                            return;
-                        }
-
-                        // 已经申请过、且系统不再允许弹窗 → 永久拒绝，只能去设置里开
-                        boolean permanentlyDenied = activity.hasAskedAudio()
-                                && !activity.shouldShowRequestPermissionRationale("android.permission.RECORD_AUDIO");
-                        if (permanentlyDenied) {
-                            activity.toast("麦克风权限已被拒绝，请在系统设置里允许「录音」");
-                            activity.openAppSettings();
                             request.deny();
                             return;
                         }

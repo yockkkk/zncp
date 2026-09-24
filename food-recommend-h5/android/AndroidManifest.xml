@@ -32,6 +32,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 语音点餐：H5 用 getUserMedia 录音 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 系统音频设置：WebRTC 音频流/AEC/降噪路由配置 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 新单/清台提醒的振动（由 NativeBridge.vibrate 触发） -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 拍照写原图：API ≤28 上往 MediaStore 插入占位行需要它；29+ 分区存储后不再需要，
@@ -71,6 +73,22 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 录音与环境诊断自检页：支持手机浏览器通过 zhiwei://diag Scheme 一键唤起 -->
+        <activity
+            android:name=".DiagActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zhiwei" android:host="diag" />
             </intent-filter>
         </activity>
     </application>

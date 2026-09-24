@@ -46,6 +46,8 @@ class VoiceRecorderManager {
     this.chunks = []
     this.maxDurationTimer = null
     this.safetyHealTimer = null
+    this.sessionToken = 0
+    this.startingTimer = null
   }
 
   /** 浏览器能力检测：决定是否降级到文字输入 */
@@ -76,6 +78,10 @@ class VoiceRecorderManager {
       clearTimeout(this.safetyHealTimer)
       this.safetyHealTimer = null
     }
+    if (this.startingTimer) {
+      clearTimeout(this.startingTimer)
+      this.startingTimer = null
+    }
   }
 
   _releaseStream() {
@@ -87,7 +93,12 @@ class VoiceRecorderManager {
       }
       this.stream = null
     }
-    this.mediaRecorder = null
+    if (this.mediaRecorder) {
+      this.mediaRecorder.ondataavailable = null
+      this.mediaRecorder.onerror = null
+      this.mediaRecorder.onstop = null
+      this.mediaRecorder = null
+    }
     this.chunks = []
   }
 
@@ -116,9 +127,22 @@ class VoiceRecorderManager {
 
     // 强防重入：若当前非空闲，先安全复位（对齐小程序实现）
     if (this.state !== STATE.IDLE) {
+      const prevCallbacks = this.callbacks
       this.cancel()
+      this._releaseStream()
+      this._resetIdle()
+      if (prevCallbacks && prevCallbacks.onCancel) {
+        setTimeout(() => {
+          try {
+            prevCallbacks.onCancel()
+          } catch (e) {
+            /* ignore */
+          }
+        }, 0)
+      }
     }
 
+    const currentToken = ++this.sessionToken
     this.activeCaller = caller
     this.callbacks = callbacks
     this.pendingStop = false
@@ -133,12 +157,39 @@ class VoiceRecorderManager {
       this.stop()
     }, maxDuration + 500)
 
+    // 15s STARTING 阶段超时兜底自愈：避免系统权限弹窗夺焦或硬件占用卡死在 STARTING
+    this.startingTimer = setTimeout(() => {
+      if (this.state === STATE.STARTING && currentToken === this.sessionToken) {
+        const cb = this.callbacks
+        this._releaseStream()
+        this._resetIdle()
+        if (cb && cb.onError) {
+          cb.onError(new Error('麦克风启动超时，请重试'))
+        }
+      }
+    }, 15000)
+
     navigator.mediaDevices
       // 只传 {audio:true}：16kHz/单声道的重采样由 wav.js 在前端完成，
       // 这里若带上 sampleRate/channelCount 等约束，在部分 Android WebView/机型上会抛
       // OverconstrainedError 而直接失败（同机另一个已成功的壳项目用的就是裸 audio:true）。
       .getUserMedia({ audio: true })
       .then((stream) => {
+        if (this.startingTimer) {
+          clearTimeout(this.startingTimer)
+          this.startingTimer = null
+        }
+
+        // 版本过期校验：若本调用已被新的 start() 覆盖，丢弃流并直接返回
+        if (currentToken !== this.sessionToken) {
+          try {
+            stream.getTracks().forEach((track) => track.stop())
+          } catch (e) {
+            /* ignore */
+          }
+          return
+        }
+
         // 启动途中用户已取消：丢弃流并回报取消
         if (this.pendingCancel) {
           try {
@@ -182,6 +233,9 @@ class VoiceRecorderManager {
         }
 
         this.mediaRecorder.onerror = (event) => {
+          if (currentToken !== this.sessionToken) {
+            return
+          }
           const err = (event && event.error) || new Error('录音异常')
           this._releaseStream()
           const cb = this.callbacks
@@ -190,6 +244,9 @@ class VoiceRecorderManager {
         }
 
         this.mediaRecorder.onstop = () => {
+          if (currentToken !== this.sessionToken) {
+            return
+          }
           const wasCancelled = this.pendingCancel
           const recordCaller = this.activeCaller
           const cb = this.callbacks
@@ -232,6 +289,15 @@ class VoiceRecorderManager {
         }
       })
       .catch((err) => {
+        if (this.startingTimer) {
+          clearTimeout(this.startingTimer)
+          this.startingTimer = null
+        }
+        // 版本过期校验：若已被新调用抢占，直接丢弃不再回调
+        if (currentToken !== this.sessionToken) {
+          return
+        }
+
         const cb = this.callbacks
         this._resetIdle()
         if (cb && cb.onError) {

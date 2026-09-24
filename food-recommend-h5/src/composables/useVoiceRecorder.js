@@ -48,6 +48,7 @@ export function useVoiceRecorder(options = {}) {
   let stopResolve = null
   let stopReject = null
   let phase = 'idle' // 'idle' | 'starting' | 'recording'
+  let currentSessionId = 0
 
   function settleStartError(error) {
     if (startReject) {
@@ -77,6 +78,7 @@ export function useVoiceRecorder(options = {}) {
       return Promise.reject(new Error('录音已在进行中'))
     }
 
+    const sessionId = ++currentSessionId
     phase = 'starting'
 
     return new Promise((resolve, reject) => {
@@ -88,6 +90,7 @@ export function useVoiceRecorder(options = {}) {
         { duration: maxDuration },
         {
           onStart: () => {
+            if (sessionId !== currentSessionId) return
             phase = 'recording'
             isRecording.value = true
             if (startResolve) {
@@ -97,28 +100,51 @@ export function useVoiceRecorder(options = {}) {
             }
           },
           onStop: ({ blob, duration }) => {
+            if (sessionId !== currentSessionId) return
             phase = 'idle'
             isRecording.value = false
+            // 守卫：超短音频或空数据，跳过转码避免 decodeAudioData 抛出 EncodingError 导致误降级
+            if (!blob || blob.size === 0 || (duration != null && duration < 800)) {
+              if (stopResolve) {
+                stopResolve({
+                  wavBlob: null,
+                  duration: duration || 0,
+                  rawBlob: blob,
+                  tooShort: true
+                })
+                stopResolve = null
+                stopReject = null
+              }
+              return
+            }
             // 转码放到这里（而不是页面里），保证两个页面行为一致
             blobToWav16kMono(blob, 16000)
               .then((wavBlob) => {
+                if (sessionId !== currentSessionId) return
                 if (stopResolve) {
-                  stopResolve({ wavBlob, duration, rawBlob: blob })
+                  stopResolve({ wavBlob, duration, rawBlob: blob, tooShort: false })
                   stopResolve = null
                   stopReject = null
                 }
               })
               .catch((error) => {
+                if (sessionId !== currentSessionId) return
                 console.warn('[useVoiceRecorder] WAV 转码失败:', error)
                 settleStopError(new Error('音频转码失败，请改用文字输入'))
               })
           },
           onCancel: () => {
+            if (sessionId !== currentSessionId) return
+            const wasStarting = phase === 'starting'
             phase = 'idle'
             isRecording.value = false
+            if (wasStarting) {
+              settleStartError(new Error('已取消录音'))
+            }
             settleStopError(new Error('已取消录音'))
           },
           onError: (error) => {
+            if (sessionId !== currentSessionId) return
             // 可能是启动阶段失败（onStart 未触发），也可能是录音中异常
             const wasStarting = phase === 'starting'
             phase = 'idle'
@@ -136,7 +162,7 @@ export function useVoiceRecorder(options = {}) {
 
   /**
    * 结束录音并等待 WAV 就绪。
-   * @returns {Promise<{wavBlob: Blob, duration: number, rawBlob: Blob}>}
+   * @returns {Promise<{wavBlob: Blob, duration: number, rawBlob: Blob, tooShort?: boolean}>}
    */
   function finish() {
     if (phase === 'idle') {
@@ -152,8 +178,14 @@ export function useVoiceRecorder(options = {}) {
   /** 取消录音，不产出音频 */
   function cancel() {
     if (phase === 'idle') return
+    currentSessionId++
+    const wasStarting = phase === 'starting'
     phase = 'idle'
     isRecording.value = false
+    if (wasStarting) {
+      settleStartError(new Error('已取消录音'))
+    }
+    settleStopError(new Error('已取消录音'))
     voiceRecorder.cancel()
   }
 
@@ -193,15 +225,24 @@ export function useVoiceRecorder(options = {}) {
 
   /** 一步到位：结束录音 → 转码 → 上传转写。失败时抛错，由页面决定是否降级到文字输入。 */
   async function finishAndTranscribe(params) {
-    const { wavBlob } = await finish()
-    return transcribe(wavBlob, params)
+    const res = await finish()
+    if (res && res.tooShort) {
+      return res
+    }
+    return transcribe(res.wavBlob, params)
   }
 
   /** 组件卸载时必须收敛录音，避免麦克风持续占用 */
   onUnmounted(() => {
     if (phase !== 'idle') {
+      currentSessionId++
+      const wasStarting = phase === 'starting'
       phase = 'idle'
       isRecording.value = false
+      if (wasStarting) {
+        settleStartError(new Error('已取消录音'))
+      }
+      settleStopError(new Error('已取消录音'))
       voiceRecorder.cancel()
     }
   })

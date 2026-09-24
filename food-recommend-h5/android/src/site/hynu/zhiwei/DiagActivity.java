@@ -44,6 +44,8 @@ public class DiagActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        WebView.setWebContentsDebuggingEnabled(true);
+
         mWebView = new WebView(this);
         mWebView.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -97,6 +99,15 @@ public class DiagActivity extends Activity {
 
         setContentView(mWebView);
         mWebView.loadUrl(DIAG_URL);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (mWebView != null) {
+            mWebView.loadUrl(DIAG_URL);
+        }
     }
 
     @Override
