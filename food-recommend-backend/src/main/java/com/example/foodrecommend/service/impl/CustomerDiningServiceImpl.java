@@ -324,7 +324,7 @@ public class CustomerDiningServiceImpl implements CustomerDiningService {
     @Override
     public CustomerVoiceTextResponse updateStructuredTags(com.example.foodrecommend.dto.CustomerTagUpdateRequest request) {
         loadActiveSession(request.getSessionId());
-        assertRateLimitAllowed(request.getOpenid());
+        // 偏好矩阵标签直接入库合并，不消耗 AI 视觉/文本推理配额，防止点选标签过快耗尽日限流
         if (request.getTags() == null) {
             throw new BusinessException("偏好标签不能为空");
         }

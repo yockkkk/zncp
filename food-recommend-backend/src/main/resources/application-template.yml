@@ -108,7 +108,7 @@ privacy:
 customer:
   rate-limit:
     enabled: ${CUSTOMER_RATE_LIMIT_ENABLED:true}
-    daily-ai-limit: ${CUSTOMER_DAILY_AI_LIMIT:30}
+    daily-ai-limit: ${CUSTOMER_DAILY_AI_LIMIT:100}
 
 # 服务员实时通知 outbox 轮询。多实例部署时每个实例从共享数据库拉取事件并广播给本机 WebSocket 客户端。
 waiter:

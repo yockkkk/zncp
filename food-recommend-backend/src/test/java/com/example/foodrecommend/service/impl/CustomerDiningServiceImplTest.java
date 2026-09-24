@@ -346,6 +346,32 @@ class CustomerDiningServiceImplTest {
     }
 
     @Test
+    void updateStructuredTags_doesNotConsumeRateLimit_andSucceedsWhenDailyLimitExceeded() {
+        DiningSession session = new DiningSession();
+        session.setId("sess_rate_limit_exempt");
+        session.setStatus("ACTIVE");
+        session.setAccumulatedTagsJson("{}");
+
+        when(diningSessionMapper.selectById("sess_rate_limit_exempt")).thenReturn(session);
+        // 模拟 AI 日限流额度已耗尽（使用 lenient，因为业务代码已不再调用限流器）
+        lenient().when(customerRateLimitService.tryConsume("openid-exempt")).thenReturn(false);
+
+        com.example.foodrecommend.dto.CustomerTagUpdateRequest request = new com.example.foodrecommend.dto.CustomerTagUpdateRequest();
+        request.setSessionId("sess_rate_limit_exempt");
+        request.setOpenid("openid-exempt");
+        TagInputDTO tags = new TagInputDTO();
+        tags.setPeopleCount("2");
+        request.setTags(tags);
+
+        CustomerVoiceTextResponse response = service.updateStructuredTags(request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getAccumulatedTags().getPeopleCount()).isEqualTo("2");
+        // 验证确实从未向 AI 限流器请求令牌，零额度消耗
+        verify(customerRateLimitService, never()).tryConsume("openid-exempt");
+    }
+
+    @Test
     void collectVoiceText_rejectsBeforeParsingWhenCustomerDailyLimitExceeded() {
         DiningSession session = new DiningSession();
         session.setId("sess_1");
