@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,7 @@ public class Milestone4OwnerManagementTest {
     private DishMapper dishMapper;
     private PrivacyCryptoService privacyCryptoService;
     private CustomerReviewService customerReviewService;
+    private DiningSessionMapper diningSessionMapper;
     private ObjectMapper objectMapper;
 
     private OwnerCustomerServiceImpl ownerCustomerService;
@@ -50,6 +52,7 @@ public class Milestone4OwnerManagementTest {
         dishMapper = mock(DishMapper.class);
         privacyCryptoService = mock(PrivacyCryptoService.class);
         customerReviewService = mock(CustomerReviewService.class);
+        diningSessionMapper = mock(DiningSessionMapper.class);
         objectMapper = new ObjectMapper();
 
         when(privacyCryptoService.decryptNullable(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -59,6 +62,7 @@ public class Milestone4OwnerManagementTest {
                 dishAnomalyLogMapper, dishMapper, privacyCryptoService,
                 customerReviewService, objectMapper
         );
+        org.springframework.test.util.ReflectionTestUtils.setField(ownerCustomerService, "diningSessionMapper", diningSessionMapper);
     }
 
     @Nested
@@ -190,6 +194,46 @@ public class Milestone4OwnerManagementTest {
             assertThat(trace.getItems().get(0).getDishName()).isEqualTo("红烧排骨");
             assertThat(trace.getHasReviewed()).isTrue();
             assertThat(trace.getOverallRating()).isEqualTo(5);
+        }
+
+        @Test
+        @DisplayName("2.2 traceOrders retains PAID payment status even if dining session was subsequently CANCELLED")
+        void testTraceOrdersRetainsPaidStatusEvenIfSessionCancelled() throws Exception {
+            WaiterRecommendationEventDTO payload = new WaiterRecommendationEventDTO();
+            payload.setOrderId(2002L);
+            payload.setSessionId("sess_paid_then_cancelled");
+            payload.setStoreId(1L);
+            payload.setTableId(5L);
+            payload.setTableNumber("A05");
+            payload.setOpenid("wx_openid_test");
+            payload.setStatus("SERVED");
+            payload.setPaymentStatus("PAID");
+            payload.setPaidTime("2026-09-23 17:52:39");
+            payload.setTotalAmount(new BigDecimal("98.00"));
+            payload.setItems(Collections.emptyList());
+
+            WaiterNotificationEvent ev = new WaiterNotificationEvent();
+            ev.setId(2002L);
+            ev.setSessionId("sess_paid_then_cancelled");
+            ev.setStoreId(1L);
+            ev.setStatus("SERVED");
+            ev.setPayloadJson(objectMapper.writeValueAsString(payload));
+            ev.setCreateTime(LocalDateTime.now());
+
+            when(eventMapper.selectList(any())).thenReturn(List.of(ev));
+
+            DiningSession cancelledSession = new DiningSession();
+            cancelledSession.setId("sess_paid_then_cancelled");
+            cancelledSession.setStatus("CANCELLED");
+            cancelledSession.setTableId(5L);
+            when(diningSessionMapper.selectById("sess_paid_then_cancelled")).thenReturn(cancelledSession);
+
+            List<OwnerOrderTraceVO> traces = ownerCustomerService.traceOrders(2002L, null, null, null, null, 1L);
+
+            assertThat(traces).hasSize(1);
+            OwnerOrderTraceVO vo = traces.get(0);
+            assertThat(vo.getPaymentStatus()).isEqualTo("PAID");
+            assertThat(vo.getSessionStatus()).isEqualTo("CANCELLED");
         }
     }
 

@@ -38,17 +38,18 @@
             </template>
           </el-table-column>
           <el-table-column prop="storeName" label="所属门店" min-width="150" />
-          <el-table-column prop="status" label="桌位状态" width="120" align="center">
+          <el-table-column prop="status" label="桌位状态" min-width="140" align="center">
             <template #default="{ row }">
-              <el-tag v-if="row.status === 0" type="success" effect="dark" size="small"
-                >空闲</el-tag
+              <el-tag v-if="row.status === 0" type="success" effect="dark" size="small">空闲</el-tag>
+              <el-tag
+                v-else-if="row.status === 1"
+                :type="row.activeOrdersCount > 0 ? 'primary' : 'warning'"
+                effect="dark"
+                size="small"
               >
-              <el-tag v-else-if="row.status === 1" type="primary" effect="dark" size="small"
-                >就餐中</el-tag
-              >
-              <el-tag v-else-if="row.status === 2" type="warning" effect="dark" size="small"
-                >待清理</el-tag
-              >
+                {{ row.statusText || (row.activeOrdersCount > 0 ? `就餐中 (${row.activeOrdersCount}单)` : '选菜中 (0单)') }}
+              </el-tag>
+              <el-tag v-else-if="row.status === 2" type="warning" effect="dark" size="small">待清理</el-tag>
               <el-tag v-else type="info" size="small">未知</el-tag>
             </template>
           </el-table-column>

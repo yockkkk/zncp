@@ -27,6 +27,9 @@ public class OwnerOrderTraceVO implements Serializable {
     @Schema(description = "就餐会话ID (6大溯源核心)", example = "dining_sess_001")
     private String sessionId;
 
+    @Schema(description = "就餐会话生命周期状态: ACTIVE/PAID/COMPLETED/CANCELLED", example = "COMPLETED")
+    private String sessionStatus;
+
     @Schema(description = "门店ID", example = "1")
     private Long storeId;
 

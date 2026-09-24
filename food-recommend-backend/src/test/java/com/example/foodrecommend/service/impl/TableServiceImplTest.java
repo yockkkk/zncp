@@ -161,6 +161,41 @@ class TableServiceImplTest {
     }
 
     @Test
+    void enforceTableActiveConsistency_healsExpiredEmptySessionAfter15Minutes() {
+        StoreTable occupiedTable = new StoreTable();
+        occupiedTable.setId(2L);
+        occupiedTable.setStoreId(1L);
+        occupiedTable.setTableNumber("A02");
+        occupiedTable.setStatus(1);
+        occupiedTable.setCurrentSessionId("sess_abandoned_002");
+
+        DiningSession abandonedSession = new DiningSession();
+        abandonedSession.setId("sess_abandoned_002");
+        abandonedSession.setStatus("ACTIVE");
+        abandonedSession.setCreateTime(java.time.LocalDateTime.now().minusMinutes(20));
+
+        when(storeTableMapper.selectList(any())).thenReturn(List.of(occupiedTable));
+        when(diningSessionMapper.selectById("sess_abandoned_002")).thenReturn(abandonedSession);
+
+        List<TableDTO> result = tableService.listTables(1L);
+
+        assertThat(result).hasSize(1);
+        TableDTO table = result.get(0);
+        assertThat(table.getTableNumber()).isEqualTo("A02");
+        assertThat(table.getStatus()).isEqualTo(0);
+        assertThat(table.getCurrentSessionId()).isNull();
+        assertThat(table.getStatusText()).isEqualTo("空闲");
+
+        verify(diningSessionMapper).updateById(abandonedSession);
+        assertThat(abandonedSession.getStatus()).isEqualTo("CANCELLED");
+
+        ArgumentCaptor<StoreTable> tableCaptor = ArgumentCaptor.forClass(StoreTable.class);
+        verify(storeTableMapper).updateById(tableCaptor.capture());
+        assertThat(tableCaptor.getValue().getStatus()).isEqualTo(0);
+        assertThat(tableCaptor.getValue().getCurrentSessionId()).isNull();
+    }
+
+    @Test
     void enforceTableActiveConsistency_computesActiveOrdersCountAndStatusText() {
         StoreTable diningTable = new StoreTable();
         diningTable.setId(2L);

@@ -377,21 +377,14 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             }
 
             // 异常清台关联复盘
+            // 异常清台关联复盘：严格关联当前会话ID，严防同桌历史异动挂账错误关联到后续正常点单
             AbnormalTableClearLog clearLog = null;
-            if (abnormalTableClearLogMapper != null) {
+            if (abnormalTableClearLogMapper != null && !effectiveSessionId.isBlank()) {
                 try {
-                    if (!effectiveSessionId.isBlank()) {
-                        clearLog = abnormalTableClearLogMapper.selectOne(new LambdaQueryWrapper<AbnormalTableClearLog>()
-                                .eq(AbnormalTableClearLog::getSessionId, effectiveSessionId)
-                                .orderByDesc(AbnormalTableClearLog::getId)
-                                .last("LIMIT 1"));
-                    }
-                    if (clearLog == null && payload != null && payload.getTableId() != null) {
-                        clearLog = abnormalTableClearLogMapper.selectOne(new LambdaQueryWrapper<AbnormalTableClearLog>()
-                                .eq(AbnormalTableClearLog::getTableId, payload.getTableId())
-                                .orderByDesc(AbnormalTableClearLog::getId)
-                                .last("LIMIT 1"));
-                    }
+                    clearLog = abnormalTableClearLogMapper.selectOne(new LambdaQueryWrapper<AbnormalTableClearLog>()
+                            .eq(AbnormalTableClearLog::getSessionId, effectiveSessionId)
+                            .orderByDesc(AbnormalTableClearLog::getId)
+                            .last("LIMIT 1"));
                 } catch (Exception ignored) {}
             }
 
@@ -399,7 +392,22 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
             boolean hasAbnormalClear = false;
             OwnerOrderTraceVO.AbnormalClearDetailVO abnormalClearInfo = null;
 
-            if (clearLog != null) {
+            // 1. 核心判定：优先识别该笔订单自身是否已完成付款（PAID）
+            // 严防因桌台重置或结账后清台把会话设为 CANCELLED 而把已支付成功的订单错误倒挂为 UNPAID
+            boolean orderIsPaid = false;
+            if (payload != null && "PAID".equalsIgnoreCase(payload.getPaymentStatus())) {
+                orderIsPaid = true;
+            } else if (payload != null && payload.getPaidTime() != null && !payload.getPaidTime().isBlank()) {
+                orderIsPaid = true;
+            } else if ("PAID".equalsIgnoreCase(currentStatus)) {
+                orderIsPaid = true;
+            } else if (session != null && ("PAID".equalsIgnoreCase(session.getStatus()) || "COMPLETED".equalsIgnoreCase(session.getStatus()))) {
+                orderIsPaid = true;
+            }
+
+            if (orderIsPaid) {
+                paymentStatus = "PAID";
+            } else if (clearLog != null) {
                 hasAbnormalClear = true;
                 paymentStatus = "ABNORMAL_CLEARED";
                 abnormalClearInfo = OwnerOrderTraceVO.AbnormalClearDetailVO.builder()
@@ -410,18 +418,15 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                         .waiterName(clearLog.getWaiterName() != null ? clearLog.getWaiterName() : "服务员")
                         .clearTime(clearLog.getCreatedAt() != null ? clearLog.getCreatedAt().format(FMT) : "")
                         .build();
-            } else if (session != null) {
-                if ("PAID".equalsIgnoreCase(session.getStatus()) || "COMPLETED".equalsIgnoreCase(session.getStatus())) {
-                    paymentStatus = "PAID";
-                } else if ("ABNORMAL_CLEARED".equalsIgnoreCase(session.getStatus())) {
-                    paymentStatus = "ABNORMAL_CLEARED";
-                } else {
-                    paymentStatus = "UNPAID";
-                }
+            } else if (session != null && "ABNORMAL_CLEARED".equalsIgnoreCase(session.getStatus())) {
+                hasAbnormalClear = true;
+                paymentStatus = "ABNORMAL_CLEARED";
+            } else if ("CANCELLED".equalsIgnoreCase(currentStatus)) {
+                paymentStatus = "CANCELLED";
             } else if (payload != null && payload.getPaymentStatus() != null && !payload.getPaymentStatus().isBlank()) {
                 paymentStatus = payload.getPaymentStatus();
-            } else if ("PAID".equalsIgnoreCase(currentStatus)) {
-                paymentStatus = "PAID";
+            } else {
+                paymentStatus = "UNPAID";
             }
 
             Integer effectivePartySize = 1;
@@ -459,6 +464,7 @@ public class OwnerCustomerServiceImpl implements OwnerCustomerService {
                     .orderId(ev.getId())
                     .batchNumber(traceBatchNumber)
                     .sessionId(effectiveSessionId)
+                    .sessionStatus(session != null ? session.getStatus() : null)
                     .storeId(traceStoreId)
                     .tableId(payload != null ? payload.getTableId() : null)
                     .tableNumber(payload != null ? payload.getTableNumber() : "未定桌")

@@ -4,6 +4,11 @@ const config = require('../config')
 // /api/customer/** 已要求 authenticated（SEC-1），请求须携带该令牌。
 const CUSTOMER_TOKEN_KEY = 'customerToken'
 
+function getApiUrl(path) {
+  const base = typeof config.getBaseUrl === 'function' ? config.getBaseUrl() : config.BASE_URL
+  return (base || '').replace(/\/+$/, '') + path
+}
+
 function getCachedIdentity() {
   const openid = wx.getStorageSync('customerOpenid')
   if (!openid) return null
@@ -20,11 +25,26 @@ function getCustomerToken() {
 }
 
 function createGuestOpenid() {
-  return `guest_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+  try {
+    const existing = wx.getStorageSync('persistent_guest_id')
+    if (existing && existing.indexOf('guest_') === 0) {
+      return existing
+    }
+  } catch (e) {}
+  const newId = `guest_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+  try {
+    wx.setStorageSync('persistent_guest_id', newId)
+  } catch (e) {}
+  return newId
 }
 
 function saveIdentity(identity) {
   wx.setStorageSync('customerOpenid', identity.openid)
+  if (identity.openid && identity.openid.indexOf('guest_') === 0) {
+    try {
+      wx.setStorageSync('persistent_guest_id', identity.openid)
+    } catch (e) {}
+  }
   if (identity.unionid) {
     wx.setStorageSync('customerUnionid', identity.unionid)
   }
@@ -46,7 +66,7 @@ function createGuestIdentity() {
 function exchangeCode(code) {
   return new Promise((resolve, reject) => {
     wx.request({
-      url: config.BASE_URL + '/api/customer/auth/wx-login',
+      url: getApiUrl('/api/customer/auth/wx-login'),
       method: 'POST',
       data: { code },
       header: {
@@ -83,7 +103,7 @@ function fetchGuestToken(openid) {
       return
     }
     wx.request({
-      url: config.BASE_URL + '/api/customer/auth/guest-login',
+      url: getApiUrl('/api/customer/auth/guest-login'),
       method: 'POST',
       data: { openid: openid || '' },
       header: {

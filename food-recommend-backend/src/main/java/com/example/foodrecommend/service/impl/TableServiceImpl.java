@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -211,7 +212,7 @@ public class TableServiceImpl implements TableService {
                     List<WaiterOrderDTO> orders = waiterNotificationService.listOrdersBySessionId(table.getCurrentSessionId());
                     if (orders != null) {
                         for (WaiterOrderDTO o : orders) {
-                            if ("PENDING".equalsIgnoreCase(o.getStatus()) || "CONFIRMED".equalsIgnoreCase(o.getStatus())) {
+                            if ("PENDING".equalsIgnoreCase(o.getStatus()) || "CONFIRMED".equalsIgnoreCase(o.getStatus()) || "SERVED".equalsIgnoreCase(o.getStatus())) {
                                 waiterNotificationService.updateOrderStatus(o.getId(), "CANCELLED", null);
                             }
                         }
@@ -808,9 +809,18 @@ public class TableServiceImpl implements TableService {
         return summary;
     }
 
+    private boolean isSessionExpired(DiningSession session) {
+        if (session == null || session.getCreateTime() == null) {
+            return false;
+        }
+        Duration duration = Duration.between(session.getCreateTime(), LocalDateTime.now());
+        return duration.toMinutes() >= 15;
+    }
+
     /**
      * 强一致性校验与动态纠正：杜绝“餐桌显示空闲，下方却有未完结活动单或活跃会话”的数据倒挂，
      * 以及“餐桌显示就餐中，但既无活跃会话又无活动订单”的幽灵就餐倒挂。
+     * 同时支持对超过 15 分钟无任何点单的空开台会话进行自动过期回收，杜绝桌台被遗弃孤儿会话长期死锁。
      */
     private void enforceTableActiveConsistency(List<TableDTO> dtos, List<StoreTable> tables, Long storeId) {
         if (dtos == null || dtos.isEmpty()) {
@@ -904,18 +914,25 @@ public class TableServiceImpl implements TableService {
                                         .eq(DiningSession::getStatus, "ACTIVE")
                                         .last("LIMIT 1"));
                         if (activeSession != null) {
-                            log.warn("动态消除活跃会话倒挂: tableId={}, sessionId={}, 强制空闲->就餐中(1)",
-                                    dto.getId(), activeSession.getId());
-                            dto.setStatus(1);
-                            dto.setCurrentSessionId(activeSession.getId());
-                            StoreTable st = tableMap.get(dto.getId());
-                            if (st != null) {
-                                st.setStatus(1);
-                                st.setCurrentSessionId(activeSession.getId());
-                                try {
-                                    storeTableMapper.updateById(st);
-                                } catch (Exception e) {
-                                    log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                            if (isSessionExpired(activeSession)) {
+                                log.info("清理空闲桌台关联的历史超时空会话: tableId={}, sessionId={}, createTime={}",
+                                        dto.getId(), activeSession.getId(), activeSession.getCreateTime());
+                                activeSession.setStatus("CANCELLED");
+                                diningSessionMapper.updateById(activeSession);
+                            } else {
+                                log.warn("动态消除活跃会话倒挂: tableId={}, sessionId={}, 强制空闲->就餐中(1)",
+                                        dto.getId(), activeSession.getId());
+                                dto.setStatus(1);
+                                dto.setCurrentSessionId(activeSession.getId());
+                                StoreTable st = tableMap.get(dto.getId());
+                                if (st != null) {
+                                    st.setStatus(1);
+                                    st.setCurrentSessionId(activeSession.getId());
+                                    try {
+                                        storeTableMapper.updateById(st);
+                                    } catch (Exception e) {
+                                        log.warn("同步修复桌台状态至数据库异常: {}", e.getMessage());
+                                    }
                                 }
                             }
                         }
@@ -935,7 +952,14 @@ public class TableServiceImpl implements TableService {
                         try {
                             DiningSession session = diningSessionMapper.selectById(currentSid);
                             if (session != null && "ACTIVE".equalsIgnoreCase(session.getStatus())) {
-                                hasActiveSession = true;
+                                if (!hasActiveOrder && isSessionExpired(session)) {
+                                    log.info("空开台无订单会话超时自动关闭: tableNumber={}, sessionId={}, createTime={}",
+                                            tableNum, session.getId(), session.getCreateTime());
+                                    session.setStatus("CANCELLED");
+                                    diningSessionMapper.updateById(session);
+                                } else {
+                                    hasActiveSession = true;
+                                }
                             }
                         } catch (Exception e) {
                             log.warn("查询桌台当前会话异常: {}", e.getMessage());
@@ -950,15 +974,22 @@ public class TableServiceImpl implements TableService {
                                             .eq(DiningSession::getStatus, "ACTIVE")
                                             .last("LIMIT 1"));
                             if (otherActive != null) {
-                                hasActiveSession = true;
-                                dto.setCurrentSessionId(otherActive.getId());
-                                StoreTable st = tableMap.get(dto.getId());
-                                if (st != null) {
-                                    st.setCurrentSessionId(otherActive.getId());
-                                    try {
-                                        storeTableMapper.updateById(st);
-                                    } catch (Exception e) {
-                                        log.warn("同步修复桌台会话ID异常: {}", e.getMessage());
+                                if (!hasActiveOrder && isSessionExpired(otherActive)) {
+                                    log.info("其他关联空开台会话超时自动关闭: tableId={}, sessionId={}",
+                                            dto.getId(), otherActive.getId());
+                                    otherActive.setStatus("CANCELLED");
+                                    diningSessionMapper.updateById(otherActive);
+                                } else {
+                                    hasActiveSession = true;
+                                    dto.setCurrentSessionId(otherActive.getId());
+                                    StoreTable st = tableMap.get(dto.getId());
+                                    if (st != null) {
+                                        st.setCurrentSessionId(otherActive.getId());
+                                        try {
+                                            storeTableMapper.updateById(st);
+                                        } catch (Exception e) {
+                                            log.warn("同步修复桌台会话ID异常: {}", e.getMessage());
+                                        }
                                     }
                                 }
                             }

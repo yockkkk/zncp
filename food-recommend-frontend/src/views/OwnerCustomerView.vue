@@ -146,6 +146,24 @@
                 </el-tag>
                 <span class="party-badge">就餐人数: {{ order.partySize || 1 }}人</span>
                 <span class="order-id">单号 #{{ order.orderId }}</span>
+                <el-tag
+                  v-if="order.sessionStatus === 'COMPLETED' || order.sessionStatus === 'PAID' || order.sessionStatus === 'CANCELLED'"
+                  type="info"
+                  effect="plain"
+                  size="small"
+                  style="margin-left: 6px"
+                >
+                  历史就餐会话
+                </el-tag>
+                <el-tag
+                  v-else-if="order.sessionStatus === 'ACTIVE'"
+                  type="primary"
+                  effect="plain"
+                  size="small"
+                  style="margin-left: 6px"
+                >
+                  当前在桌会话
+                </el-tag>
               </div>
               <div class="order-tags-right">
                 <el-tag
@@ -163,6 +181,14 @@
                   size="small"
                 >
                   🟢 已支付
+                </el-tag>
+                <el-tag
+                  v-else-if="order.paymentStatus === 'CANCELLED' || order.status === 'CANCELLED'"
+                  type="info"
+                  effect="light"
+                  size="small"
+                >
+                  ⚪ 已取消
                 </el-tag>
                 <el-tag v-else type="warning" effect="light" size="small"> 🟡 待付款 </el-tag>
                 <el-tag :type="getStatusType(order.status)" size="small" style="margin-left: 6px">
