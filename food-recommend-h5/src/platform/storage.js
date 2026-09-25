@@ -15,6 +15,7 @@ function fullKey(key) {
 
 /** 通用 JSON 读写（用于页面级键，如 reviewed_order_{id}） */
 export function getJSON(key, fallback = null) {
+  if (typeof localStorage === 'undefined') return fallback
   const raw = localStorage.getItem(fullKey(key))
   if (raw === null) return fallback
   try {
@@ -26,6 +27,7 @@ export function getJSON(key, fallback = null) {
 }
 
 export function setJSON(key, value) {
+  if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(fullKey(key), JSON.stringify(value))
   } catch (e) {
@@ -34,11 +36,13 @@ export function setJSON(key, value) {
 }
 
 export function getString(key, fallback = '') {
+  if (typeof localStorage === 'undefined') return fallback
   const raw = localStorage.getItem(fullKey(key))
   return raw === null ? fallback : raw
 }
 
 export function setString(key, value) {
+  if (typeof localStorage === 'undefined') return
   try {
     localStorage.setItem(fullKey(key), String(value == null ? '' : value))
   } catch (e) {
@@ -47,6 +51,7 @@ export function setString(key, value) {
 }
 
 export function remove(key) {
+  if (typeof localStorage === 'undefined') return
   localStorage.removeItem(fullKey(key))
 }
 
@@ -71,7 +76,14 @@ export const setStaffUser = (v) => setJSON('user', v)
 export const getCustomerToken = () => getString('customerToken')
 export const setCustomerToken = (v) => setString('customerToken', v)
 export const getCustomerOpenid = () => getString('customerOpenid')
-export const setCustomerOpenid = (v) => setString('customerOpenid', v)
+export const setCustomerOpenid = (v) => {
+  setString('customerOpenid', v)
+  if (v && typeof v === 'string' && v.startsWith('guest_')) {
+    try {
+      setString('persistent_guest_id', v)
+    } catch (_e) {}
+  }
+}
 export const getCustomerUnionid = () => getString('customerUnionid')
 export const setCustomerUnionid = (v) => setString('customerUnionid', v)
 export const getCustomerUser = () => getJSON('customerUser')

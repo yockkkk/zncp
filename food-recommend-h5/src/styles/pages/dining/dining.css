@@ -886,10 +886,11 @@
   transition: all 0.2s ease;
 
 }
-.page-dining .custom-budget-field.has-val {
+.page-dining .custom-budget-field.has-val,
+.page-dining .custom-budget-field.is-focused {
   border-color: #38bdf8;
   background: rgba(56, 189, 248, 0.08);
-
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.25);
 }
 .page-dining .budget-currency-prefix {
   font-size: 12px;

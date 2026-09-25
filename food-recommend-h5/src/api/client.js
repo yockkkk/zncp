@@ -79,7 +79,11 @@ api.interceptors.response.use(
     if (res.data && res.data.code === 200) {
       return res.data.data
     }
-    return Promise.reject(new Error((res.data && res.data.message) || '请求失败'))
+    const err = new Error((res.data && res.data.message) || '请求失败')
+    if (res.data && res.data.code) {
+      err.code = res.data.code
+    }
+    return Promise.reject(err)
   },
   (error) => {
     const status = error.response && error.response.status
@@ -123,7 +127,14 @@ api.interceptors.response.use(
       (error.response && error.response.data && error.response.data.message) ||
       error.message ||
       '网络错误'
-    return Promise.reject(new Error(message))
+    const err = new Error(message)
+    if (error.response && error.response.status) {
+      err.code = error.response.status
+    }
+    if (error.response && error.response.data && error.response.data.code) {
+      err.code = error.response.data.code
+    }
+    return Promise.reject(err)
   }
 )
 

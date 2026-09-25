@@ -21,7 +21,20 @@ import '../styles/pages/review/review.css'
 const POSITIVE_TAG_PRESETS = ['鲜嫩多汁', '份量十足', '热气腾腾', '咸淡适中', '麻辣过瘾']
 const NEGATIVE_TAG_PRESETS = ['偏咸', '偏油', '份量偏少', '温度不够/温吞', '肉质发柴']
 
+const KNOWN_NEGATIVE_TAGS = [
+  '偏咸', '偏油', '份量偏少', '温度不够/温吞', '肉质发柴', '调味欠佳', '口感柴老',
+  '偏淡', '偏甜', '偏酸', '油腻发闷', '夹生不熟', '过辣难咽', '辣味不足',
+  '菜品放凉', '火候过大', '欠火候', '食材不新鲜', '鱼肉发腥', '难吃', '味道怪'
+]
+
+const KNOWN_POSITIVE_TAGS = [
+  '鲜嫩多汁', '份量十足', '热气腾腾', '咸淡适中', '麻辣过瘾', '香气浓郁',
+  '酸甜适中', '肉质鲜嫩', '酥脆爽口', '清爽不腻', '软糯可口', '劲道有嚼劲',
+  '辣度适中', '份量充足', '温热适口', '食材新鲜'
+]
+
 const RATING_TEXTS = {
+  0: '待打分',
   1: '非常不满意',
   2: '不满意',
   3: '一般',
@@ -42,8 +55,10 @@ const sessionId = ref('')
 const openid = ref(auth.customerOpenid || '')
 const createTime = ref('')
 const totalAmount = ref('0.00')
-const overallRating = ref(5)
-const serviceRating = ref(5)
+const overallRating = ref(0)
+const serviceRating = ref(0)
+const userManuallyOverallRated = ref(false)
+const userManuallyServiceRated = ref(false)
 const items = ref([])
 const overallComment = ref('')
 const maxCommentLength = 200
@@ -56,10 +71,30 @@ const stars = [1, 2, 3, 4, 5]
 /** 提交成功后的延时返回定时器，onUnmounted 清理 */
 let timer = null
 
-const overallRatingText = computed(() => RATING_TEXTS[overallRating.value] || '')
-const serviceRatingText = computed(() => RATING_TEXTS[serviceRating.value] || '')
+const overallRatingText = computed(() => {
+  if (overallRating.value === 0) return '点击星星或选择标签评分'
+  return RATING_TEXTS[overallRating.value] || ''
+})
+const serviceRatingText = computed(() => {
+  if (serviceRating.value === 0) return '点击星星评分'
+  return RATING_TEXTS[serviceRating.value] || ''
+})
 const commentLength = computed(() => overallComment.value.length)
 const navTitle = computed(() => (mode.value === 'viewReview' ? '我的就餐评价' : '就餐评价'))
+
+function isNegativeTag(tag, item) {
+  if (!tag) return false
+  if (item && item.negativeTags && item.negativeTags.includes(tag)) return true
+  if (NEGATIVE_TAG_PRESETS.includes(tag)) return true
+  return KNOWN_NEGATIVE_TAGS.includes(tag)
+}
+
+function isPositiveTag(tag, item) {
+  if (!tag) return false
+  if (item && item.positiveTags && item.positiveTags.includes(tag)) return true
+  if (POSITIVE_TAG_PRESETS.includes(tag)) return true
+  return KNOWN_POSITIVE_TAGS.includes(tag)
+}
 
 /** 构造一条默认菜品评价项（对齐 review.js 的兜底/映射结构） */
 function buildItem(dish) {
@@ -70,8 +105,10 @@ function buildItem(dish) {
     price: dish.price || '0.00',
     quantity: dish.quantity || 1,
     imageUrl: dish.imageUrl || '',
-    rating: 5,
-    ratingText: RATING_TEXTS[5],
+    rating: 0,
+    ratingText: RATING_TEXTS[0],
+    userManuallyRated: false,
+    ratingAutoCalculated: false,
     positiveTags: [...POSITIVE_TAG_PRESETS],
     negativeTags: [...NEGATIVE_TAG_PRESETS],
     selectedTags: [],
@@ -161,6 +198,7 @@ function onSelectOverallRating(e) {
   if (mode.value === 'viewReview') return
   const rating = Math.max(1, Math.min(5, Number(e.currentTarget.dataset.rating) || 5))
   overallRating.value = rating
+  userManuallyOverallRated.value = true
 }
 
 /** 点击服务满意度星级 */
@@ -168,6 +206,27 @@ function onSelectServiceRating(e) {
   if (mode.value === 'viewReview') return
   const rating = Math.max(1, Math.min(5, Number(e.currentTarget.dataset.rating) || 5))
   serviceRating.value = rating
+  userManuallyServiceRated.value = true
+}
+
+/** 一键全五星好评快捷通道 */
+function onOneClickFiveStars() {
+  if (mode.value === 'viewReview') return
+  items.value.forEach((item) => {
+    item.rating = 5
+    item.ratingText = RATING_TEXTS[5]
+    item.userManuallyRated = true
+    item.ratingAutoCalculated = false
+  })
+  overallRating.value = 5
+  serviceRating.value = 5
+  userManuallyOverallRated.value = true
+  userManuallyServiceRated.value = true
+  showToast({
+    title: '已填入全五星好评',
+    icon: 'success',
+    duration: 1500
+  })
 }
 
 /** 点击单个菜品满意度星级 */
@@ -180,10 +239,24 @@ function onSelectDishRating(e) {
   if (item) {
     item.rating = rating
     item.ratingText = RATING_TEXTS[rating] || ''
+    item.userManuallyRated = true
+    item.ratingAutoCalculated = false
+
+    if (!userManuallyOverallRated.value) {
+      const ratedDishes = items.value.filter((it) => it.rating > 0)
+      if (ratedDishes.length > 0) {
+        const sum = ratedDishes.reduce((acc, it) => acc + it.rating, 0)
+        const avg = Math.max(1, Math.min(5, Math.round(sum / ratedDishes.length)))
+        overallRating.value = avg
+        if (!userManuallyServiceRated.value && serviceRating.value === 0) {
+          serviceRating.value = avg
+        }
+      }
+    }
   }
 }
 
-/** 切换菜品标签选中状态 (支持多选) */
+/** 切换菜品标签选中状态 (支持多选，并与菜品评分智能实时联动) */
 function onToggleTag(e) {
   if (mode.value === 'viewReview') return
   const dataset = (e && e.currentTarget && e.currentTarget.dataset) || {}
@@ -208,6 +281,61 @@ function onToggleTag(e) {
 
   item.selectedTags = selectedTags
   item.selectedTagsMap = selectedTagsMap
+
+  // 智能标签与星级评分联动响应
+  let negCount = 0
+  let posCount = 0
+  for (const t of selectedTags) {
+    if (isNegativeTag(t, item)) {
+      negCount++
+    } else if (isPositiveTag(t, item)) {
+      posCount++
+    }
+  }
+
+  if (negCount > 0) {
+    // 存在负向差评标签：评分绝不可为 4~5 星，根据负向标签数量敏锐降星
+    let autoRating = 2
+    if (negCount >= 2) {
+      autoRating = 1 // 2个及以上差评标签 -> 1星 (非常不满意)
+    } else if (posCount >= 1) {
+      autoRating = 3 // 正负参半折中 -> 3星 (一般)
+    } else {
+      autoRating = 2 // 仅单个差评标签 -> 2星 (不满意)
+    }
+    item.rating = autoRating
+    item.ratingText = RATING_TEXTS[autoRating]
+    item.ratingAutoCalculated = true
+  } else if (posCount > 0) {
+    // 仅有正向好评标签：自动提升为 5 星
+    if (!item.userManuallyRated || item.rating === 0 || item.ratingAutoCalculated || item.rating < 4) {
+      item.rating = 5
+      item.ratingText = RATING_TEXTS[5]
+      item.ratingAutoCalculated = true
+    }
+  } else {
+    // 取消了所有标签
+    if (item.ratingAutoCalculated) {
+      item.rating = 0
+      item.ratingText = '待打分'
+      item.ratingAutoCalculated = false
+    }
+  }
+
+  // 若用户未手动设定总体评分，根据各菜品评分智能联动更新总体评分
+  if (!userManuallyOverallRated.value) {
+    const ratedDishes = items.value.filter((it) => it.rating > 0)
+    if (ratedDishes.length > 0) {
+      const sum = ratedDishes.reduce((acc, it) => acc + it.rating, 0)
+      const avg = Math.max(1, Math.min(5, Math.round(sum / ratedDishes.length)))
+      overallRating.value = avg
+      if (!userManuallyServiceRated.value && serviceRating.value === 0) {
+        serviceRating.value = avg
+      }
+    } else {
+      overallRating.value = 0
+    }
+  }
 }
 
 /** 整体文字建议输入 */
@@ -236,7 +364,28 @@ function formatDishContent(item) {
 async function onSubmitReview() {
   if (mode.value === 'viewReview' || submitting.value || hasSubmitted.value) return
 
-  // 1. 前置合法性校验
+  // 1. 前置合法性校验与从标签推导打分
+  for (const item of items.value) {
+    if (!item.rating || item.rating < 1) {
+      if (item.selectedTags && item.selectedTags.length > 0) {
+        let negCount = 0
+        let posCount = 0
+        for (const t of item.selectedTags) {
+          if (isNegativeTag(t, item)) negCount++
+          else if (isPositiveTag(t, item)) posCount++
+        }
+        let inferred = 5
+        if (negCount >= 2) inferred = 1
+        else if (negCount === 1 && posCount >= 1) inferred = 3
+        else if (negCount === 1) inferred = 2
+        item.rating = inferred
+        item.ratingText = RATING_TEXTS[inferred]
+      } else {
+        showToast({ title: `请为“${item.dishName}”打分`, icon: 'none' })
+        return
+      }
+    }
+  }
   if (!overallRating.value || overallRating.value < 1) {
     showToast({ title: '请为总体体验打分', icon: 'none' })
     return
@@ -244,12 +393,6 @@ async function onSubmitReview() {
   if (!serviceRating.value || serviceRating.value < 1) {
     showToast({ title: '请为服务态度打分', icon: 'none' })
     return
-  }
-  for (const item of items.value) {
-    if (!item.rating || item.rating < 1) {
-      showToast({ title: `请为“${item.dishName}”打分`, icon: 'none' })
-      return
-    }
   }
 
   submitting.value = true
@@ -359,6 +502,8 @@ async function loadExistingReview(id) {
   if (detail) {
     overallRating.value = Math.max(1, Math.min(5, Number(detail.overallRating || 5)))
     serviceRating.value = Math.max(1, Math.min(5, Number(detail.serviceRating || 5)))
+    userManuallyOverallRated.value = true
+    userManuallyServiceRated.value = true
     overallComment.value =
       detail.overallComment ||
       (detail.reviews &&
@@ -464,8 +609,13 @@ onUnmounted(() => {
       <!-- 总体与服务评分区域 -->
       <div class="rating-section-card">
         <div class="section-title-box">
-          <span class="section-icon">🌟</span>
-          <span class="section-title">总体就餐满意度</span>
+          <div class="section-title-left">
+            <span class="section-icon">🌟</span>
+            <span class="section-title">总体就餐满意度</span>
+          </div>
+          <div v-if="mode !== 'viewReview'" class="btn-quick-praise" @click="onOneClickFiveStars">
+            <span class="quick-praise-icon">✨</span>一键全五星
+          </div>
         </div>
 
         <!-- 总体星级打分 (1-5星) -->
@@ -477,16 +627,21 @@ onUnmounted(() => {
               :key="star"
               class="star-item"
               :class="[
-                star <= overallRating ? 'star-active' : 'star-inactive',
+                overallRating > 0 && star <= overallRating ? 'star-active' : 'star-inactive',
                 mode === 'viewReview' ? 'star-disabled' : ''
               ]"
               :data-rating="star"
               @click="onSelectOverallRating"
             >
-              {{ star <= overallRating ? '★' : '☆' }}
+              {{ overallRating > 0 && star <= overallRating ? '★' : '☆' }}
             </div>
           </div>
-          <div class="star-score-text">{{ overallRatingText }}</div>
+          <div
+            class="star-score-text"
+            :class="overallRating === 0 ? 'score-unrated' : 'score-' + overallRating"
+          >
+            {{ overallRatingText }}
+          </div>
         </div>
 
         <!-- 服务星级打分 (1-5星) -->
@@ -498,16 +653,21 @@ onUnmounted(() => {
               :key="star"
               class="star-item"
               :class="[
-                star <= serviceRating ? 'star-active' : 'star-inactive',
+                serviceRating > 0 && star <= serviceRating ? 'star-active' : 'star-inactive',
                 mode === 'viewReview' ? 'star-disabled' : ''
               ]"
               :data-rating="star"
               @click="onSelectServiceRating"
             >
-              {{ star <= serviceRating ? '★' : '☆' }}
+              {{ serviceRating > 0 && star <= serviceRating ? '★' : '☆' }}
             </div>
           </div>
-          <div class="star-score-text">{{ serviceRatingText }}</div>
+          <div
+            class="star-score-text"
+            :class="serviceRating === 0 ? 'score-unrated' : 'score-' + serviceRating"
+          >
+            {{ serviceRatingText }}
+          </div>
         </div>
       </div>
 
@@ -539,17 +699,22 @@ onUnmounted(() => {
                 :key="starVal"
                 class="dish-star"
                 :class="[
-                  starVal <= item.rating ? 'star-active' : 'star-inactive',
+                  item.rating > 0 && starVal <= item.rating ? 'star-active' : 'star-inactive',
                   mode === 'viewReview' ? 'star-disabled' : ''
                 ]"
                 :data-dish-idx="dishIdx"
                 :data-rating="starVal"
                 @click="onSelectDishRating"
               >
-                {{ starVal <= item.rating ? '★' : '☆' }}
+                {{ item.rating > 0 && starVal <= item.rating ? '★' : '☆' }}
               </div>
             </div>
-            <span class="dish-star-desc">{{ item.ratingText }}</span>
+            <span
+              class="dish-star-desc"
+              :class="item.rating === 0 ? 'score-unrated' : 'score-' + item.rating"
+            >
+              {{ item.ratingText }}
+            </span>
           </div>
 
           <!-- 口味/分量/温度标签选择区 -->

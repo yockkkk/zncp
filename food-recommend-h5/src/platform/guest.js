@@ -11,12 +11,24 @@
  * `/customer/session/active?openid=` 的会话恢复会失效。因此这里生成的 openid 会落 localStorage。
  */
 
+import { getString, setString } from './storage.js'
+
 /** 与后端 `GUEST_OPENID_PATTERN` 完全一致 */
 export const GUEST_OPENID_RE = /^guest_[A-Za-z0-9_]{1,57}$/
 
-/** 生成访客 openid，格式与小程序 customerIdentity.createGuestOpenid 一致 */
+/** 生成访客 openid，格式与小程序 customerIdentity.createGuestOpenid 一致并持久化 */
 export function createGuestOpenid() {
-  return `guest_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+  try {
+    const existing = getString('persistent_guest_id')
+    if (existing && existing.indexOf('guest_') === 0) {
+      return existing
+    }
+  } catch (_e) {}
+  const newId = `guest_${Date.now()}_${Math.floor(Math.random() * 10000)}`
+  try {
+    setString('persistent_guest_id', newId)
+  } catch (_e) {}
+  return newId
 }
 
 export function isValidGuestOpenid(openid) {

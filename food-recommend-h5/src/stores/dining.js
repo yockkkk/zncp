@@ -296,6 +296,14 @@ function formatActionTrace(traceList) {
   })
 }
 
+function buildMap(arr) {
+  const map = {}
+  ;(arr || []).forEach((item) => {
+    if (item) map[item] = true
+  })
+  return map
+}
+
 export const useDiningStore = defineStore('dining', () => {
   const auth = useAuthStore()
 
@@ -314,8 +322,8 @@ export const useDiningStore = defineStore('dining', () => {
     // 强制前置开台强校验 (M1)
     isTableAndPartyConfirmed: false,
     tableAndPartyModalVisible: false,
-    selectedTableId: '1',
-    selectedPartySize: '2',
+    selectedTableId: '',
+    selectedPartySize: '',
     dinerCountOptions: [
       { size: '1', label: '1人' },
       { size: '2', label: '2人' },
@@ -334,8 +342,8 @@ export const useDiningStore = defineStore('dining', () => {
     presetTables: PRESET_TABLES,
 
     // 轻量就餐人数选择器 (R3)
-    partySize: '2',
-    partySizeText: '2人',
+    partySize: '',
+    partySizeText: '',
     partySizeModalVisible: false,
     partySizeOptions: [
       { size: '1', label: '1人' },
@@ -430,12 +438,15 @@ export const useDiningStore = defineStore('dining', () => {
       '痛风低嘌呤'
     ],
 
-    selectedPeople: '2',
+    selectedPeople: '',
     selectedScene: '便餐',
     selectedBudget: '不限',
     customBudget: '',
+    customBudgetFocus: false,
     selectedTastes: [],
     selectedAvoids: [],
+    selectedTastesMap: {},
+    selectedAvoidsMap: {},
     showOptionsDrawer: false,
     showVoiceDrawer: false,
 
@@ -756,13 +767,32 @@ export const useDiningStore = defineStore('dining', () => {
       const storeId = state.storeId || '1'
       const res = await customerApi.getActiveSession(openid, storeId)
       if (res && res.hasActiveSession && res.sessionId) {
+        const hasOrders = Boolean(res.hasActiveOrders) && Number(res.orderCount) > 0
+        // 关键逻辑：顾客开台选座后若未选菜下单即退出，判定为空开台会话
+        // 自动释放餐桌占用，清空本地桌台缓存，返回 null，强制重新选桌选人数
+        if (!hasOrders) {
+          try {
+            await customerApi.cancelEmptySession({
+              sessionId: res.sessionId,
+              tableId: res.tableId,
+              storeId: res.storeId || storeId,
+              openid
+            })
+          } catch (err) {
+            console.warn('自动释放未下单空餐桌会话失败:', err)
+          }
+          state.activeSession = null
+          clearDiningSessionStorage()
+          return null
+        }
+
         const active = {
           sessionId: res.sessionId,
           tableId: String(res.tableId),
           tableNumber: res.tableNumber || '#' + res.tableId,
           storeId: String(res.storeId || storeId),
-          partySize: String(res.partySize || 2),
-          hasActiveOrders: Boolean(res.hasActiveOrders),
+          partySize: String(res.partySize || ''),
+          hasActiveOrders: true,
           orderCount: res.orderCount || 0,
           currentDiningStage: res.currentDiningStage,
           currentDiningStageDesc: res.currentDiningStageDesc,
@@ -793,9 +823,9 @@ export const useDiningStore = defineStore('dining', () => {
     const storeId = String(active.storeId || '1')
     const tableObj = PRESET_TABLES.find((t) => String(t.id) === tableId)
     const tableNumber = active.tableNumber || (tableObj ? tableObj.tableNumber : '#' + tableId)
-    const partySize = String(active.partySize || '2')
+    const partySize = String(active.partySize || '')
     const opt = (state.partySizeOptions || []).find((o) => o.size === partySize)
-    const partySizeText = opt ? opt.label : partySize + '人'
+    const partySizeText = opt ? opt.label : (partySize ? partySize + '人' : '')
 
     Object.assign(state, {
       storeId,
@@ -815,7 +845,9 @@ export const useDiningStore = defineStore('dining', () => {
     })
 
     setJSON('active_dining_session', { storeId, tableId, tableNumber })
-    setString('customer_party_size', partySize)
+    if (partySize) {
+      setString('customer_party_size', partySize)
+    }
 
     await fetchMenuDishes()
     await loadSessionStatus(true)
@@ -853,9 +885,9 @@ export const useDiningStore = defineStore('dining', () => {
     loadPromise = (async () => {
       const cachedProfile = getCustomerProfile() || {}
       const phone = cachedProfile.phone || ''
-      const savedPartySize = getString('customer_party_size', '2') || '2'
-      const partyOpt = state.partySizeOptions.find((o) => o.size === savedPartySize)
-      const finalCount = cachedProfile.dinerCount || Number(savedPartySize) || 2
+      const savedPartySize = getString('customer_party_size', '') || ''
+      const partyOpt = savedPartySize ? state.partySizeOptions.find((o) => o.size === savedPartySize) : null
+      const finalCount = cachedProfile.dinerCount || (savedPartySize ? Number(savedPartySize) : 1)
 
       Object.assign(state, {
         customerName: cachedProfile.name || '',
@@ -866,10 +898,10 @@ export const useDiningStore = defineStore('dining', () => {
         inputPhone: phone,
         inputCount: finalCount,
         profileModalVisible: false,
-        partySize: savedPartySize,
-        partySizeText: partyOpt ? partyOpt.label : savedPartySize + '人',
-        selectedPeople: savedPartySize,
-        selectedPartySize: savedPartySize
+        partySize: savedPartySize || '',
+        partySizeText: partyOpt ? partyOpt.label : (savedPartySize ? savedPartySize + '人' : ''),
+        selectedPeople: savedPartySize || '',
+        selectedPartySize: ''
       })
 
       let identity = null
@@ -920,6 +952,7 @@ export const useDiningStore = defineStore('dining', () => {
         clearDiningSessionStorage()
         Object.assign(state, {
           storeId: '1',
+          selectedPartySize: '',
           isTableAndPartyConfirmed: false,
           tableAndPartyModalVisible: true,
           tablePickerVisible: true
@@ -1028,7 +1061,7 @@ export const useDiningStore = defineStore('dining', () => {
     }
   }
 
-  /** onUnload：清理所有定时器 / 轮询 / 录音 */
+  /** onUnload：清理所有定时器 / 轮询 / 录音并在未下单时自动释放空餐桌 */
   function cleanup() {
     visible = false
     destroyed = true
@@ -1041,6 +1074,19 @@ export const useDiningStore = defineStore('dining', () => {
       } catch {
         /* ignore */
       }
+    }
+
+    // 顾客如果开台选桌/选人数后未下单选菜即退出了，释放该餐桌并清空存储
+    if (state.sessionId && !state.hasActiveOrders && (!state.orders || state.orders.length === 0)) {
+      try {
+        customerApi.cancelEmptySession({
+          sessionId: state.sessionId,
+          tableId: state.tableId,
+          storeId: state.storeId || '1',
+          openid: state.openid
+        }).catch(() => {})
+      } catch (_e) {}
+      clearDiningSessionStorage()
     }
   }
 
@@ -1256,8 +1302,8 @@ export const useDiningStore = defineStore('dining', () => {
     Object.assign(state, {
       tableAndPartyModalVisible: true,
       tablePickerVisible: true,
-      selectedTableId: state.tableId || state.selectedTableId || '1',
-      selectedPartySize: state.partySize || state.selectedPartySize || '2'
+      selectedTableId: state.tableId || state.selectedTableId || '',
+      selectedPartySize: state.isTableAndPartyConfirmed ? (state.partySize || '') : ''
     })
   }
 
@@ -1304,15 +1350,30 @@ export const useDiningStore = defineStore('dining', () => {
   }
 
   function onSelectModalDiners(size) {
-    state.selectedPartySize = String(size || '2')
+    if (!size) return
+    state.selectedPartySize = String(size)
   }
 
   async function confirmTableAndParty(opts = {}) {
     const storeId = opts.storeId || state.storeId || '1'
-    const targetTableId = String(opts.tableId || state.selectedTableId || state.tableId || '1')
-    const targetPartySize = String(
-      opts.partySize || state.selectedPartySize || state.partySize || '2'
+    const targetTableId = String(
+      opts.tableId !== undefined ? opts.tableId : state.selectedTableId || state.tableId || ''
     )
+    const targetPartySize = String(
+      opts.partySize !== undefined
+        ? opts.partySize
+        : state.selectedPartySize || (state.isTableAndPartyConfirmed ? state.partySize : '') || ''
+    )
+
+    if (!targetTableId) {
+      showToast({ title: '请选择就餐桌号', icon: 'none' })
+      return
+    }
+    if (!targetPartySize) {
+      showToast({ title: '请选择就餐人数', icon: 'none' })
+      return
+    }
+
     const currentTableObj = (state.presetTables || PRESET_TABLES).find(
       (t) => String(t.id) === targetTableId
     )
@@ -1434,17 +1495,19 @@ export const useDiningStore = defineStore('dining', () => {
     const storeId = state.storeId || '1'
     const tableId = String(table.id)
     const tableNumber = table.tableNumber || '#' + tableId
+    state.selectedTableId = tableId
+    const partySize = state.selectedPartySize || state.partySize || '2'
     await confirmTableAndParty({
       storeId,
       tableId,
       tableNumber,
-      partySize: state.selectedPartySize || state.partySize || '2'
+      partySize
     })
   }
 
   function openPartySizeModal() {
     state.partySizeModalVisible = true
-    state.selectedPartySize = state.partySize || '2'
+    state.selectedPartySize = state.partySize || ''
   }
 
   function closePartySizeModal() {
@@ -1550,6 +1613,18 @@ export const useDiningStore = defineStore('dining', () => {
         confirmText: '退出就餐'
       })
       if (clearRes.confirm) {
+        if (state.sessionId && !state.hasActiveOrders) {
+          try {
+            await customerApi.cancelEmptySession({
+              sessionId: state.sessionId,
+              tableId: state.tableId,
+              storeId: state.storeId || '1',
+              openid: state.openid
+            })
+          } catch (e) {
+            console.warn('退出时自动释放未下单空餐桌失败:', e)
+          }
+        }
         resetCheckedOutSessionState()
         showToast({ title: '已退出当前餐桌', icon: 'success' })
       }
@@ -1588,9 +1663,54 @@ export const useDiningStore = defineStore('dining', () => {
     navigateTo('/pages/order-history/order-history')
   }
 
-  function goWaiterEntry() {
-    // force=1：绕过"已登录访问 /login 被弹回默认页"的守卫（顾客已登录也能进员工登录页）
-    navigateTo('/pages/login/login?mode=waiter&force=1')
+  async function goWaiterEntry() {
+    const executeSwitch = async () => {
+      showLoading({ title: '正在切换...' })
+      try {
+        const sid = state.sessionId
+        const tid = state.tableId || state.selectedTableId
+        const storeId = state.storeId || '1'
+        const orders = state.orders || []
+        const hasActiveOrders = state.hasActiveOrders
+
+        // 若存在开台会话且未发生点单，调用后端自动释放空餐桌
+        if (sid && (!orders.length || !hasActiveOrders)) {
+          try {
+            await customerApi.cancelEmptySession({
+              sessionId: sid,
+              tableId: tid ? Number(tid) : null,
+              storeId: Number(storeId),
+              openid: state.openid || ''
+            })
+          } catch (releaseErr) {
+            console.warn('自动释放空开台餐桌异常:', releaseErr)
+          }
+        }
+
+        clearDiningSessionStorage()
+        remove('customer_openid')
+        remove('active_dining_session')
+        remove('customer_party_size')
+      } finally {
+        hideLoading()
+        navigateTo('/pages/login/login?mode=waiter&force=1')
+      }
+    }
+
+    showModal({
+      title: '店内员工通道',
+      content: '即将切换到员工工作台。若当前桌位未下单，系统将自动释放餐桌。是否前往？',
+      confirmText: '前往员工',
+      cancelText: '继续就餐',
+      confirmColor: '#10b981'
+    }).then(async (modalRes) => {
+      if (modalRes.confirm) {
+        await executeSwitch()
+      }
+    }).catch(async (modalErr) => {
+      console.warn('showModal 异常，降级执行直接跳转:', modalErr)
+      await executeSwitch()
+    })
   }
 
   function callWaiterService() {
@@ -1867,12 +1987,44 @@ export const useDiningStore = defineStore('dining', () => {
     if (state.generating) return
     if (!chip) return
     const current = (state.voiceText || '').trim()
-    if (current.includes(chip)) {
-      showToast({ title: '已添加该偏好', icon: 'none' })
-      return
+    const updated = current ? (current.includes(chip) ? current : `${current}，${chip}`) : chip
+    state.voiceText = updated
+
+    // 智能双向联动选项卡矩阵与避忌
+    const tasteOpts = state.TASTE_OPTIONS || []
+    const avoidOpts = state.AVOID_OPTIONS || []
+
+    if (tasteOpts.includes(chip)) {
+      const tastes = [...(state.selectedTastes || [])]
+      if (!tastes.includes(chip)) {
+        tastes.push(chip)
+        state.selectedTastes = tastes
+        state.selectedTastesMap = buildMap(tastes)
+      }
+    } else if (chip === '不要香菜' || chip === '不吃香菜') {
+      const avoids = [...(state.selectedAvoids || [])]
+      if (!avoids.includes('不吃香菜')) {
+        avoids.push('不吃香菜')
+        state.selectedAvoids = avoids
+        state.selectedAvoidsMap = buildMap(avoids)
+      }
+    } else if (avoidOpts.includes(chip)) {
+      const avoids = [...(state.selectedAvoids || [])]
+      if (!avoids.includes(chip)) {
+        avoids.push(chip)
+        state.selectedAvoids = avoids
+        state.selectedAvoidsMap = buildMap(avoids)
+      }
+    } else if (chip === '朋友聚餐') {
+      state.selectedScene = '朋友聚餐'
+    } else if (chip === '有老人小孩') {
+      state.selectedScene = '家庭亲子'
+    } else if (chip === '实惠便餐') {
+      state.selectedScene = '便餐'
+      state.selectedBudget = '实惠'
     }
-    state.voiceText = current ? `${current}，${chip}` : chip
-    vibrateShort()
+
+    syncStructuredTags()
   }
 
   async function submitVoiceText() {
@@ -1906,6 +2058,8 @@ export const useDiningStore = defineStore('dining', () => {
       ...(tags.diseases || [])
     ]
     const isStandardBudget = ['实惠', '中等', '高端', '不限'].includes(tags.budgetLevel)
+    const tastes = tags.tastePreferences || state.selectedTastes || []
+    const avoidsList = avoids.length ? avoids : state.selectedAvoids
     Object.assign(state, {
       accumulatedTags: tags,
       recommendationReady: !!(res && res.recommendationReady),
@@ -1915,8 +2069,10 @@ export const useDiningStore = defineStore('dining', () => {
       selectedScene: tags.diningScene || state.selectedScene || '便餐',
       selectedBudget: tags.budgetLevel || state.selectedBudget || '不限',
       customBudget: !isStandardBudget && tags.budgetLevel ? tags.budgetLevel : '',
-      selectedTastes: tags.tastePreferences || state.selectedTastes || [],
-      selectedAvoids: avoids.length ? avoids : state.selectedAvoids
+      selectedTastes: tastes,
+      selectedAvoids: avoidsList,
+      selectedTastesMap: buildMap(tastes),
+      selectedAvoidsMap: buildMap(avoidsList)
     })
   }
 
@@ -1956,6 +2112,15 @@ export const useDiningStore = defineStore('dining', () => {
     syncStructuredTags()
   }
 
+  function onTapCustomBudgetField() {
+    if (state.generating) return
+    state.customBudgetFocus = true
+  }
+
+  function onCustomBudgetBlur() {
+    state.customBudgetFocus = false
+  }
+
   function onCustomBudgetInput(value) {
     if (state.generating) return
     const val = value != null ? value : ''
@@ -1972,8 +2137,8 @@ export const useDiningStore = defineStore('dining', () => {
   function clearCustomBudget() {
     if (state.generating) return
     state.customBudget = ''
+    state.customBudgetFocus = false
     state.selectedBudget = '不限'
-    vibrateShort()
     syncStructuredTags()
   }
 
@@ -1990,7 +2155,7 @@ export const useDiningStore = defineStore('dining', () => {
     if (idx >= 0) list.splice(idx, 1)
     else list.push(val)
     state.selectedTastes = list
-    vibrateShort()
+    state.selectedTastesMap = buildMap(list)
     syncStructuredTags()
   }
 
@@ -2002,7 +2167,7 @@ export const useDiningStore = defineStore('dining', () => {
     if (idx >= 0) list.splice(idx, 1)
     else list.push(val)
     state.selectedAvoids = list
-    vibrateShort()
+    state.selectedAvoidsMap = buildMap(list)
     syncStructuredTags()
   }
 
@@ -2074,12 +2239,15 @@ export const useDiningStore = defineStore('dining', () => {
           recommendationReady: false,
           voiceText: '',
           result: null,
-          selectedPeople: '1',
+          selectedPeople: '',
           selectedScene: '便餐',
           selectedBudget: '不限',
           customBudget: '',
+          customBudgetFocus: false,
           selectedTastes: [],
           selectedAvoids: [],
+          selectedTastesMap: {},
+          selectedAvoidsMap: {},
           showOptionsDrawer: false
         })
         showToast({ title: '偏好已清空', icon: 'success' })
@@ -2108,6 +2276,15 @@ export const useDiningStore = defineStore('dining', () => {
       state.recommendationReady = true
       showToast({ title: 'AI 菜单已生成！', icon: 'success' })
     } catch (err) {
+      if (err && err.code === 429) {
+        showModal({
+          title: '推荐提示',
+          content: (err.message || '今日智能点餐次数已达上限') + '。请稍后再试，或联系服务员协助。',
+          showCancel: false,
+          confirmText: '知道了'
+        })
+        return
+      }
       showModal({
         title: '推荐提示',
         content: (err.message || '生成失败') + '。您可以直接重新生成，或清空偏好后重新录入。',
@@ -3315,6 +3492,8 @@ export const useDiningStore = defineStore('dining', () => {
     onSelectPeople,
     onSelectScene,
     onSelectBudget,
+    onTapCustomBudgetField,
+    onCustomBudgetBlur,
     onCustomBudgetInput,
     clearCustomBudget,
     toggleOptionsDrawer,

@@ -15,6 +15,9 @@ export const getStoreTables = (storeId) => api.get('/customer/tables', { params:
 
 export const bindTable = (payload) => api.post('/customer/session/bind', payload)
 
+export const cancelEmptySession = (payload) =>
+  api.post('/customer/session/cancel-empty', payload)
+
 export const getSessionStatus = (sessionId, openid) =>
   api.get('/customer/session/status', { params: { sessionId, openid } })
 

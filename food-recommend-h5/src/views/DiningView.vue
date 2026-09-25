@@ -440,13 +440,18 @@ onUnmounted(() => {
               </div>
               <div class="custom-budget-row">
                 <span class="custom-budget-hint">或输入具体预算：</span>
-                <div class="custom-budget-field" :class="{ 'has-val': d.customBudget }">
+                <div
+                  class="custom-budget-field"
+                  :class="{ 'has-val': d.customBudget, 'is-focused': d.customBudgetFocus }"
+                >
                   <span class="budget-currency-prefix">¥</span>
                   <input
                     class="custom-budget-input"
                     type="text"
                     placeholder="如: 人均50 或 整桌300"
                     :value="d.customBudget"
+                    @focus="d.onTapCustomBudgetField"
+                    @blur="d.onCustomBudgetBlur"
                     @input="d.onCustomBudgetInput($event.target.value)"
                   />
                   <span
@@ -471,10 +476,22 @@ onUnmounted(() => {
                   v-for="taste in d.TASTE_OPTIONS"
                   :key="taste"
                   class="filter-chip-item"
-                  :class="{ active: d.selectedTastes.includes(taste) }"
+                  :class="{
+                    active:
+                      (d.selectedTastesMap && d.selectedTastesMap[taste]) ||
+                      d.selectedTastes.includes(taste)
+                  }"
                   @click="d.onToggleTaste(taste)"
                 >
-                  <span v-if="d.selectedTastes.includes(taste)" class="chip-check">✓</span>
+                  <span
+                    v-if="
+                      (d.selectedTastesMap && d.selectedTastesMap[taste]) ||
+                      d.selectedTastes.includes(taste)
+                    "
+                    class="chip-check"
+                  >
+                    ✓
+                  </span>
                   <span class="chip-name">{{ taste }}</span>
                 </div>
               </div>
@@ -491,10 +508,22 @@ onUnmounted(() => {
                   v-for="avoid in d.AVOID_OPTIONS"
                   :key="avoid"
                   class="filter-chip-item avoid-chip"
-                  :class="{ active: d.selectedAvoids.includes(avoid) }"
+                  :class="{
+                    active:
+                      (d.selectedAvoidsMap && d.selectedAvoidsMap[avoid]) ||
+                      d.selectedAvoids.includes(avoid)
+                  }"
                   @click="d.onToggleAvoid(avoid)"
                 >
-                  <span v-if="d.selectedAvoids.includes(avoid)" class="chip-check">🛡️</span>
+                  <span
+                    v-if="
+                      (d.selectedAvoidsMap && d.selectedAvoidsMap[avoid]) ||
+                      d.selectedAvoids.includes(avoid)
+                    "
+                    class="chip-check"
+                  >
+                    🛡️
+                  </span>
                   <span class="chip-name">{{ avoid }}</span>
                 </div>
               </div>
