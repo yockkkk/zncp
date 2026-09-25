@@ -2031,6 +2031,16 @@ Page({
       })
       wx.showToast({ title: 'AI 菜单已生成！', icon: 'success' })
     } catch (err) {
+      if (err && err.code === 429) {
+        // 次数限流：重新生成与清空偏好都无法解除，不可引导用户做无效操作
+        wx.showModal({
+          title: '推荐提示',
+          content: (err.message || '今日智能点餐次数已达上限') + '。请稍后再试，或联系服务员协助。',
+          showCancel: false,
+          confirmText: '知道了'
+        })
+        return
+      }
       wx.showModal({
         title: '推荐提示',
         content: (err.message || '生成失败') + '。您可以直接重新生成，或清空偏好后重新录入。',

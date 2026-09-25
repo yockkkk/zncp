@@ -67,6 +67,17 @@ services:
     ports:
       - "80:80"
 
+  # 顾客端 + 服务员端小程序的 H5 原样复刻（比赛展示用）。
+  # 与 frontend 一样只在使用 --profile with-h5 时启动。
+  # 注意：容器内 Nginx 同域反代 /api 与 /ws，故 H5 构建时接口基址为相对路径 /api。
+  h5:
+    build: ./food-recommend-h5
+    profiles: ["with-h5"]
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+
 volumes:
   mysql_data:
   qdrant_data:

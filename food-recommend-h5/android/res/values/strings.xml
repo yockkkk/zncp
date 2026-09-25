@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 中文标签不写死在 AndroidManifest.xml 里，只在这里放一份。
+     改应用名 = 改这一行；唯一引用点是 android:label="@string/app_name"。 -->
+<resources>
+    <string name="app_name">智味AI</string>
+</resources>

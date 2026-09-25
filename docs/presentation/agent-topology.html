@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>4 层 13-Agent 具身协同拓扑架构 · 动态演示</title>
+<!--
+  ============================================================================
+  智味AI · 4 层 13-Agent 具身协同拓扑架构 —— 动态演示页
+  ----------------------------------------------------------------------------
+  用途：① PPT 现场点击逐步讲解  ② 自动播放 + 录屏/导出视频
+  画布：固定 1920×1080（16:9），整体等比缩放，任何窗口尺寸都不会出现滚动条，
+        因此录屏或截图即为 1080p 标准帧。
+
+  操作方式
+    →/空格/单击页面   下一步
+    ←                 上一步
+    A                 自动播放（恒定时长，录屏用，无鼠标入镜）
+    R                 回到开头（停在标题页）
+    H                 显示/隐藏底部操作条（录屏前按一下即可隐藏）
+    F                 全屏
+  也可用 URL 参数直接进入录屏状态：
+    ?auto=1&hud=0     载入后自动播放、隐藏操作条（导出 MP4 用）
+    ?ch=7             直接跳到第 7 章（调试/补录某一章用）
+    ?scale=1          不做等比缩放，按 1:1 输出（配合 1920×1080 视口录屏）
+
+  注意：第 7 章「数据流闭环」要跑约 9 秒，期间点击是被有意忽略的
+        （防止动画叠在一起），此时进度会显示「播放中」。
+
+  —— 配套产物（同目录）————————————————————————————————
+    agent-topology.html   本文件：交互式演示页（双击即可打开，无外部依赖）
+    agent-topology.mp4    自动生成的成片：1920×1080 / 25fps / 约 28 秒
+    frames/*.png          9 张逐章静帧，供 PPT 用「逐张出现」做原生动画
+
+  ⚠ 内容保真说明：本页 13 个智能体的编号、名称、职责描述，以及层级划分、
+    底部说明、右侧回流闭环文案，均逐字转写自 source 图
+    微信图片_2026-09-24_095636_119.png，未增删任何业务表述。
+    卡片高亮样式同样按原图转写：
+      实底高亮 = B1 / B2 / B3 / Agent 3 / A3 / A4
+      描边高亮 = A1 / A2
+      常规     = Agent 0 / Agent 1 / Agent 2 / Agent 4 / Agent 5
+  ============================================================================
+-->
+<style>
+  /* ===== 设计令牌（配色取自原图，白底学术风） ===== */
+  :root {
+    --ink:        #111827;   /* 主标题 */
+    --ink-2:      #1f2937;   /* 层级/卡片标题 */
+    --ink-3:      #6b7280;   /* 描述正文 */
+    --line:       #dfe4e9;   /* 层级外框 */
+    --line-card:  #d7dde3;   /* 常规卡片描边 */
+    --accent:     #2b9c8e;   /* 主强调色（青绿） */
+    --accent-bg:  #eaf5f3;   /* 实底高亮背景 */
+    --accent-2:   #1f8578;   /* 强调色加深（文字用） */
+    --arrow:      #a9b6c2;   /* 层间箭头 */
+    --stage-w:    1920px;
+    --stage-h:    1080px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #eef1f4;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
+                 "Segoe UI", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== 缩放容器：把 1920×1080 舞台等比放进任意窗口 ===== */
+  .viewport {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .scaler {
+    transform-origin: center center;
+    /* --s 由 JS 计算 */
+  }
+
+  .stage {
+    position: relative;
+    width: var(--stage-w);
+    height: var(--stage-h);
+    background: #ffffff;
+    overflow: hidden;
+    /* 右侧留出 96px 回流闭环走线区：层级框右缘止于 1824，走线在 1852，
+       竖排文案在其右侧——三者互不压叠（对齐原图的层次关系） */
+    padding: 26px 96px 18px 34px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== 标题 ===== */
+  .head { flex: 0 0 auto; }
+  .head h1 {
+    margin: 0 0 10px;
+    font-size: 41px;
+    line-height: 1.1;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: var(--ink);
+  }
+  .head::after {
+    content: "";
+    display: block;
+    height: 2px;
+    background: #cfd6dd;
+  }
+
+  /* ===== 层级区 ===== */
+  .tiers {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 0;
+    padding: 12px 0 6px;
+  }
+
+  .tier {
+    position: relative;
+    flex: 0 0 auto;
+    border: 1.6px solid var(--line);
+    border-radius: 11px;
+    padding: 16px 20px 18px;
+    background: #fff;
+    opacity: 0;
+    transform: scale(0.985);
+    transition: opacity 560ms ease, transform 620ms cubic-bezier(.2,.7,.2,1),
+                box-shadow 320ms ease, border-color 320ms ease;
+  }
+  .tier.on { opacity: 1; transform: none; }
+  /* 数据流经过时的聚焦辉光 */
+  .tier.flow {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(43, 156, 142, 0.16), 0 6px 22px rgba(43, 156, 142, 0.12);
+  }
+
+  .tier-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin: 0 0 13px 2px;
+  }
+  .tier-name { font-size: 25px; font-weight: 800; color: var(--ink-2); letter-spacing: 0.2px; }
+  .tier-sub  { font-size: 21px; font-weight: 700; color: var(--ink-2); }
+  .tier-cnt  {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink-3);
+    transition: color 300ms ease, text-shadow 300ms ease;
+  }
+  .tier-cnt.lit {
+    color: var(--accent-2);
+    text-shadow: 0 0 14px rgba(43, 156, 142, 0.35);
+  }
+
+  .cards { display: flex; align-items: stretch; gap: 20px; }
+  /* Tier3 / Tier4 只有两张卡：按原图居中、收窄 */
+  .cards.narrow { justify-content: center; }
+  .cards.narrow .card { flex: 0 0 508px; }
+
+  .card {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 1.6px solid var(--line-card);
+    border-radius: 9px;
+    background: #fff;
+    padding: 11px 16px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    opacity: 0;
+    transform: translateY(15px);
+    transition: opacity 520ms ease, transform 560ms cubic-bezier(.2,.7,.2,1),
+                box-shadow 300ms ease, border-color 300ms ease, background-color 300ms ease;
+    transition-delay: var(--d, 0ms);
+  }
+  .card.on { opacity: 1; transform: none; }
+
+  /* 原图的两级高亮 */
+  .card.hl       { background: var(--accent-bg); border-color: var(--accent); }
+  .card.hl-line  { border-color: var(--accent); }
+
+  /* 数据流扫过时的脉冲 */
+  .card.pulse {
+    border-color: var(--accent);
+    background: var(--accent-bg);
+    box-shadow: 0 0 0 3px rgba(43, 156, 142, 0.18), 0 4px 16px rgba(43, 156, 142, 0.18);
+  }
+
+  .cid   { font-size: 15px; font-weight: 800; color: var(--ink-2); letter-spacing: 0.2px; }
+  .cname { font-size: 20px; font-weight: 800; color: var(--ink-2); line-height: 1.25; }
+  .cdesc { font-size: 13.5px; font-weight: 500; color: var(--ink-3); line-height: 1.45; }
+
+  /* Tier2 卡片之间的横向管线箭头 */
+  .chain-arrow {
+    flex: 0 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--arrow);
+    opacity: 0;
+    transition: opacity 400ms ease, color 300ms ease;
+  }
+  .chain-arrow.on { opacity: 1; }
+  .chain-arrow svg { display: block; }
+
+  /* 层间向下箭头 */
+  .arrow-down {
+    flex: 0 0 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--arrow);
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity 460ms ease, transform 520ms cubic-bezier(.2,.7,.2,1);
+  }
+  .arrow-down.on { opacity: 1; transform: none; }
+
+  /* ===== 底部说明 ===== */
+  .foot {
+    flex: 0 0 auto;
+    padding: 12px 2px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-3);
+    letter-spacing: 0.1px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 520ms ease, transform 560ms cubic-bezier(.2,.7,.2,1);
+  }
+  .foot.on { opacity: 1; transform: none; }
+
+  /* ===== 右侧「标签与权重回流」闭环 ===== */
+  .loop-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .loop-path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2.2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    /* 用 dash 动画「画线」：长度由 JS 写入 --len，无需内联 dash 样式 */
+    stroke-dasharray: var(--len, 2000);
+    stroke-dashoffset: var(--len, 2000);
+    transition: stroke-dashoffset 1700ms cubic-bezier(.35,.75,.25,1);
+  }
+  .loop-path.on { stroke-dashoffset: 0; }
+  /* 直达某一章（补录/截图）时不需要播放画线动画，瞬时呈现 */
+  .loop-path.noanim { transition: none; }
+
+  .loop-label {
+    position: absolute;
+    right: 18px;
+    width: 22px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--accent-2);
+    letter-spacing: 1.2px;
+    line-height: 1.05;
+    writing-mode: vertical-rl;
+    /* 竖排下 text-align 沿「纵向」对齐，故这里等价于把文案在回流区间内居中 */
+    text-align: center;
+    opacity: 0;
+    transition: opacity 700ms ease, transform 800ms cubic-bezier(.2,.7,.2,1);
+    transform: translateX(6px);
+    z-index: 4;
+  }
+  .loop-label.on { opacity: 1; transform: none; }
+
+  /* ===== 数据流粒子 ===== */
+  .orb {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 15px;
+    height: 15px;
+    margin: -7.5px 0 0 -7.5px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 32%, #7fe3d3, var(--accent) 62%, #157a6d);
+    box-shadow: 0 0 12px 3px rgba(43, 156, 142, 0.55);
+    opacity: 0;
+    z-index: 6;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .orb.on { opacity: 1; }
+  /* 拖尾 */
+  .orb::after {
+    content: "";
+    position: absolute;
+    inset: -7px;
+    border-radius: 50%;
+    border: 1.6px solid rgba(43, 156, 142, 0.34);
+  }
+
+  /* ===== 底部操作条（录屏前按 H 隐藏） ===== */
+  .hud {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 99;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: rgba(17, 24, 39, 0.9);
+    color: #f3f4f6;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    backdrop-filter: blur(8px);
+    user-select: none;
+    transition: opacity 240ms ease, transform 240ms ease;
+  }
+  .hud.hide { opacity: 0; transform: translateX(-50%) translateY(14px); pointer-events: none; }
+  .hud button {
+    font: inherit;
+    font-weight: 700;
+    color: #f3f4f6;
+    background: rgba(255, 255, 255, 0.12);
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 13px;
+    cursor: pointer;
+    transition: background 160ms ease;
+  }
+  .hud button:hover { background: rgba(255, 255, 255, 0.24); }
+  .hud button.primary { background: var(--accent); }
+  .hud button.primary:hover { background: #34b0a1; }
+  .hud .sep { width: 1px; height: 18px; background: rgba(255,255,255,0.2); margin: 0 4px; }
+  .hud .progress { font-variant-numeric: tabular-nums; letter-spacing: 0.4px; }
+
+  /* 复位瞬间禁用过渡，避免「倒放」观感 */
+  .stage.resetting .tier,
+  .stage.resetting .card,
+  .stage.resetting .arrow-down,
+  .stage.resetting .chain-arrow,
+  .stage.resetting .foot,
+  .stage.resetting .loop-label,
+  .stage.resetting .loop-path,
+  .stage.resetting .tier-cnt {
+    transition-delay: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+
+  /* 终章：13 个智能体整体收敛脉冲 */
+  @keyframes finalePulse {
+    0%   { box-shadow: 0 0 0 0 rgba(43, 156, 142, 0.42); }
+    70%  { box-shadow: 0 0 0 11px rgba(43, 156, 142, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(43, 156, 142, 0); }
+  }
+  .card.finale { animation: finalePulse 900ms ease-out both; animation-delay: var(--fd, 0ms); }
+</style>
+</head>
+<body>
+
+<div class="viewport">
+  <div class="scaler" id="scaler">
+    <div class="stage" id="stage">
+
+      <!-- ============ 标题 ============ -->
+      <header class="head" data-ch="1">
+        <h1>4 层 13-Agent 具身协同拓扑架构</h1>
+      </header>
+
+      <!-- ============ 层级主体 ============ -->
+      <main class="tiers">
+
+        <!-- ---- Tier 1 ---- -->
+        <section class="tier" data-ch="2" data-tier="t1">
+          <div class="tier-head">
+            <span class="tier-name">Tier 1 · 交互层</span>
+            <span class="tier-sub">一线伴随式 Copilot 群</span>
+            <span class="tier-cnt">(4 Agents)</span>
+          </div>
+          <div class="cards">
+            <div class="card hl" style="--d:0ms">
+              <div class="cid">Agent B1</div>
+              <div class="cname">顾客专属管家</div>
+              <div class="cdesc">购物车突变 · 两阶段防误触</div>
+            </div>
+            <div class="card hl" style="--d:150ms">
+              <div class="cid">Agent B2</div>
+              <div class="cname">服务员作业助手</div>
+              <div class="cdesc">跨桌迁移 · 跑单清台 · 催单</div>
+            </div>
+            <div class="card hl" style="--d:300ms">
+              <div class="cid">Agent B3</div>
+              <div class="cname">店主决策大脑</div>
+              <div class="cdesc">自然语言 BI · 生成式图表</div>
+            </div>
+            <div class="card" style="--d:450ms">
+              <div class="cid">Agent 0</div>
+              <div class="cname">语音理解智能体</div>
+              <div class="cdesc">口语 → TagInputDTO 结构化</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="arrow-down" data-ch="2">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+        </div>
+
+        <!-- ---- Tier 2 ---- -->
+        <section class="tier" data-ch="3" data-tier="t2">
+          <div class="tier-head">
+            <span class="tier-name">Tier 2 · 配餐层</span>
+            <span class="tier-sub">多模态感知与实时配餐管线</span>
+            <span class="tier-cnt">(5 Agents)</span>
+          </div>
+          <div class="cards">
+            <div class="card" data-node="n1" style="--d:0ms">
+              <div class="cid">Agent 1</div>
+              <div class="cname">视觉场景感知</div>
+              <div class="cdesc">包厢氛围与聚餐类型</div>
+            </div>
+            <div class="chain-arrow" data-ch="3" style="--d:120ms">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card" data-node="n2" style="--d:130ms">
+              <div class="cid">Agent 2</div>
+              <div class="cname">画像动态合成</div>
+              <div class="cdesc">多人口味融合 · 熟客记忆</div>
+            </div>
+            <div class="chain-arrow" data-ch="3" style="--d:260ms">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card hl" data-node="n3" style="--d:270ms">
+              <div class="cid">Agent 3</div>
+              <div class="cname">向量召回与安全</div>
+              <div class="cdesc">1024 维 · O(1) 硬隔离</div>
+            </div>
+            <div class="chain-arrow" data-ch="3" style="--d:400ms">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card" data-node="n4" style="--d:410ms">
+              <div class="cid">Agent 4</div>
+              <div class="cname">收益权衡智能重排</div>
+              <div class="cdesc">毛利加权隐形提权</div>
+            </div>
+            <div class="chain-arrow" data-ch="3" style="--d:540ms">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card" data-node="n5" style="--d:550ms">
+              <div class="cid">Agent 5</div>
+              <div class="cname">场景化话术生成</div>
+              <div class="cdesc">开场白与单菜卖点</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="arrow-down" data-ch="4">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+        </div>
+
+        <!-- ---- Tier 3 ---- -->
+        <section class="tier" data-ch="4" data-tier="t3">
+          <div class="tier-head">
+            <span class="tier-name">Tier 3 · 演化层</span>
+            <span class="tier-sub">评价降噪与本体抽取</span>
+            <span class="tier-cnt">(2 Agents)</span>
+          </div>
+          <div class="cards narrow">
+            <div class="card hl-line" data-node="a1" style="--d:0ms">
+              <div class="cid">Agent A1 · 评论语义降噪过滤</div>
+              <div class="cdesc">剥离水军刷屏与情绪抱怨，提纯菜品烹饪反馈</div>
+            </div>
+            <div class="chain-arrow" data-ch="4" style="--d:170ms">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card hl-line" data-node="a2" style="--d:180ms">
+              <div class="cid">Agent A2 · 规范本体抽取对齐</div>
+              <div class="cdesc">口语评语 → 6 维本体标签 + 置信度归一化</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="arrow-down" data-ch="5">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>
+        </div>
+
+        <!-- ---- Tier 4 ---- -->
+        <section class="tier" data-ch="5" data-tier="t4">
+          <div class="tier-head">
+            <span class="tier-name">Tier 4 · 演化 / 风控层</span>
+            <span class="tier-sub">时序演化与异常审计</span>
+            <span class="tier-cnt">(2 Agents)</span>
+          </div>
+          <div class="cards narrow">
+            <div class="card hl" data-node="a3" style="--d:0ms">
+              <div class="cid">Agent A3 · 动态画像时序演化</div>
+              <div class="cdesc">14 天指数半衰期衰减 · 三级冷启动门禁</div>
+            </div>
+            <div class="chain-arrow" data-ch="5" style="--d:170ms">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+            </div>
+            <div class="card hl" data-node="a4" style="--d:180ms">
+              <div class="cid">Agent A4 · 菜品质量异常审计</div>
+              <div class="cdesc">负向激增扫描 → 主厨配方改良建议</div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- ============ 底部说明 ============ -->
+      <footer class="foot" data-ch="6">
+        评价数据全域回流驱动自进化闭环 · 各层以结构化 DTO 契约通信 · 金额/库存/清台等高敏操作统一走两阶段 Action Card 确认
+      </footer>
+
+      <!-- ============ 右侧回流闭环（SVG 画线 + 竖排文案） ============ -->
+      <svg class="loop-svg" id="loopSvg" viewBox="0 0 1920 1080" preserveAspectRatio="none">
+        <path class="loop-path" id="loopPath" d="" />
+        <path id="loopHead" d="" fill="var(--accent)" opacity="0" />
+      </svg>
+      <div class="loop-label" data-ch="8">标签与权重回流赋能 · Qdrant 1024 维动态向量同步</div>
+
+      <!-- ============ 数据流粒子 ============ -->
+      <div class="orb" id="orb"></div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============ 操作条 ============ -->
+<div class="hud" id="hud">
+  <button id="btnPrev">← 上一步</button>
+  <button id="btnNext" class="primary">下一步 →</button>
+  <button id="btnAuto">▶ 自动播放</button>
+  <div class="sep"></div>
+  <span class="progress" id="progress">0 / 9</span>
+  <div class="sep"></div>
+  <button id="btnReset">重播</button>
+  <button id="btnHud">隐藏 (H)</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STAGE_W = 1920;
+  var STAGE_H = 1080;
+
+  var stage   = document.getElementById('stage');
+  var scaler  = document.getElementById('scaler');
+  var orb     = document.getElementById('orb');
+  var hud     = document.getElementById('hud');
+  var progress= document.getElementById('progress');
+  var loopPath= document.getElementById('loopPath');
+  var loopHead= document.getElementById('loopHead');
+
+  var params  = new URLSearchParams(location.search);
+  var HUD_OFF = params.get('hud') === '0';
+  var AUTO_ON = params.get('auto') === '1';
+  var FORCE_SCALE = params.get('scale') === '1';
+
+  /* ================= 章节时间轴 =================
+     每个元素用 data-ch 标注它属于哪一章；激活某章即给该章所有元素加 .on。
+     CHAPTER_MS 是「该章动画播完之后的额外停留时长」——第 7/8/9 章的动画
+     本身就有数秒（数据流行进、画线、收敛脉冲），故停留取小值。
+     总时长约 26 秒，见 window.__anim.totalMs。 */
+  var CHAPTER_MS = {
+    1: 1500,   // 标题
+    2: 1700,   // Tier 1
+    3: 1800,   // Tier 2
+    4: 1150,   // Tier 3（含指向它的层间箭头）
+    5: 1150,   // Tier 4
+    6: 900,    // 底部说明
+    7: 700,    // 数据流：Tier1 → Tier2 管线 → Tier3 → Tier4（动画约 8.8s）
+    8: 900,    // 右侧回流闭环画线（动画约 1.8s）
+    9: 1200    // 终章：13 个智能体收敛脉冲（动画约 2.6s）
+  };
+  var LAST_CH = 9;
+  var LEAD_IN = 1000;
+  var TAIL = 1500;   // 终章之后的收尾留白，便于录屏/剪辑
+  /* 各章「内部动画」的大致时长（仅第 7/8/9 章有长动画），
+     用于估算整片时长供录制脚本使用；不参与播放调度。 */
+  var ANIM_MS = { 7: 9200, 8: 1900, 9: 2700 };
+
+  var current = 0;      // 已激活到第几章
+  var autoTimer = null;
+  var autoPlaying = false;
+  var busy = false;     // 数据流等长动画进行中
+
+  /* ================= 等比缩放 ================= */
+  function fit() {
+    if (FORCE_SCALE) {
+      /* 录屏模式：viewport 已是 1920×1080，1:1 输出，不留边 */
+      scaler.style.transform = 'scale(1)';
+      return;
+    }
+    var s = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+    scaler.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  /* ================= 章节控制 ================= */
+  function setChapter(n) {
+    current = n;
+    var els = stage.querySelectorAll('[data-ch]');
+    var i;
+    for (i = 0; i < els.length; i++) {
+      var ch = parseInt(els[i].getAttribute('data-ch'), 10);
+      els[i].classList.toggle('on', ch <= n);
+    }
+    /* 卡片不单独标注章节，直接继承所属层级——避免「章节数」出现两处真相 */
+    var cards = stage.querySelectorAll('.card');
+    for (i = 0; i < cards.length; i++) {
+      var tier = cards[i].closest('[data-tier]');
+      var tch = tier ? parseInt(tier.getAttribute('data-ch'), 10) : LAST_CH;
+      cards[i].classList.toggle('on', tch <= n);
+    }
+    progress.textContent = n + ' / ' + LAST_CH;
+  }
+
+  function resetAll() {
+    stopAuto();
+    busy = false;
+    orb.classList.remove('on');
+    orb.style.transform = 'translate(0,0)';
+    stage.classList.add('resetting');
+    var onEls = stage.querySelectorAll('.on');
+    for (var i = 0; i < onEls.length; i++) onEls[i].classList.remove('on');
+    var fxEls = stage.querySelectorAll('.pulse, .flow, .lit, .finale');
+    for (var j = 0; j < fxEls.length; j++) {
+      fxEls[j].classList.remove('pulse', 'flow', 'lit', 'finale');
+    }
+    loopHead.setAttribute('opacity', '0');
+    loopPath.classList.remove('noanim');
+    var lab = stage.querySelector('.loop-label');
+    lab.style.top = '';
+    lab.style.height = '';
+    current = 0;
+    progress.textContent = '0 / ' + LAST_CH;
+
+    /* 强制回流后再恢复过渡，确保复位是「瞬时」的 */
+    void stage.offsetWidth;
+    requestAnimationFrame(function () {
+      stage.classList.remove('resetting');
+    });
+  }
+
+  /** 「回到开头」：手动演示时停在标题页（纯空白开场会让人以为页面没加载）。
+      resetAll 本身只负责清成空场——自动播放需要从空场开始，才能包含标题的浮现。 */
+  function rewind() {
+    resetAll();
+    setChapter(1);
+  }
+
+  /* ================= 几何工具 ================= */
+  function scaleFactor() {
+    var r = stage.getBoundingClientRect();
+    return r.width / STAGE_W;
+  }
+  /** 元素中心点在舞台坐标系（1920×1080）中的位置 */
+  function centerOf(el) {
+    var r = el.getBoundingClientRect();
+    var s = stage.getBoundingClientRect();
+    var k = STAGE_W / s.width;
+    return {
+      x: (r.left - s.left + r.width / 2) * k,
+      y: (r.top - s.top + r.height / 2) * k
+    };
+  }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function moveOrb(x, y, ms) {
+    orb.style.transition = 'transform ' + ms + 'ms cubic-bezier(.42,.02,.32,1)';
+    orb.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    return wait(ms);
+  }
+  function flash(el, ms) {
+    if (!el) return wait(0);
+    el.classList.add('pulse');
+    setTimeout(function () { el.classList.remove('pulse'); }, ms || 520);
+    return wait(ms ? ms * 0.55 : 280);
+  }
+  function glowTier(tier) {
+    if (!tier) return;
+    tier.classList.add('flow');
+    setTimeout(function () { tier.classList.remove('flow'); }, 1500);
+  }
+
+  /* ================= 第 7 章：数据流闭环 =================
+     路径：Agent B1(顾客入口) → 下潜 Tier2 管线 Agent1→2→3→4→5
+           → 下潜 Tier3 A1→A2 → 下潜 Tier4 A3→A4  */
+  function runFlow() {
+    busy = true;
+    /* 数据流行进约 9 秒，期间点击是被有意忽略的（避免动画叠在一起）。
+       给现场讲解者一个明确提示，否则连点无反应会被当成卡死。 */
+    progress.textContent = '7 / ' + LAST_CH + ' · 播放中';
+    var t1 = stage.querySelector('[data-tier="t1"]');
+    var t2 = stage.querySelector('[data-tier="t2"]');
+    var t3 = stage.querySelector('[data-tier="t3"]');
+    var t4 = stage.querySelector('[data-tier="t4"]');
+    var n1 = stage.querySelector('[data-node="n1"]');
+    var n2 = stage.querySelector('[data-node="n2"]');
+    var n3 = stage.querySelector('[data-node="n3"]');
+    var n4 = stage.querySelector('[data-node="n4"]');
+    var n5 = stage.querySelector('[data-node="n5"]');
+    var a1 = stage.querySelector('[data-node="a1"]');
+    var a2 = stage.querySelector('[data-node="a2"]');
+    var a3 = stage.querySelector('[data-node="a3"]');
+    var a4 = stage.querySelector('[data-node="a4"]');
+    var b1Card = t1 ? t1.querySelectorAll('.card')[0] : null;   /* Agent B1：顾客侧入口 */
+
+    /* 起点：Tier1 顾客专属管家（B1）；若无则退回 Tier1 中心 */
+    var p0 = b1Card ? centerOf(b1Card) : centerOf(t1);
+    var p1 = centerOf(n1);
+
+    orb.classList.add('on');
+    orb.style.transition = 'none';
+    orb.style.transform = 'translate(' + p0.x + 'px,' + p0.y + 'px)';
+
+    return wait(340)
+      /* ① 交互层点亮 → 下潜到配餐层首节点 */
+      .then(function () { glowTier(t1); return flash(b1Card, 560); })
+      .then(function () { return moveOrb(p1.x, p1.y, 900); })
+      .then(function () { glowTier(t2); return flash(n1, 620); })
+
+      /* ② 横穿 Tier2 管线：Agent 1 → 2 → 3 → 4 → 5 */
+      .then(function () { return step(n2); })
+      .then(function () { return step(n3); })
+      .then(function () { return step(n4); })
+      .then(function () { return step(n5); })
+
+      /* ③ 下潜 Tier3：A1 → A2 */
+      .then(function () { var c = centerOf(a1); return moveOrb(c.x, c.y, 820); })
+      .then(function () { glowTier(t3); return flash(a1, 640); })
+      .then(function () { return step(a2); })
+
+      /* ④ 下潜 Tier4：A3 → A4 */
+      .then(function () { var c = centerOf(a3); return moveOrb(c.x, c.y, 800); })
+      .then(function () { glowTier(t4); return flash(a3, 640); })
+      .then(function () { return step(a4); })
+
+      /* ⑤ 收束 */
+      .then(function () { return wait(420); })
+      .then(function () {
+        orb.style.transition = 'opacity 420ms ease';
+        orb.classList.remove('on');
+        busy = false;
+        progress.textContent = '7 / ' + LAST_CH;
+      });
+
+    function step(el) {
+      var c = centerOf(el);
+      return moveOrb(c.x, c.y, 430).then(function () { return flash(el, 480); });
+    }
+  }
+
+  /* ================= 第 8 章：右侧回流闭环画线 =================
+     几何计算与动画分离：几何只算一次（buildLoop），
+     自动播放走动画、直达某章（instant）瞬时呈现——两条路径共用同一份几何，
+     避免出现「补录时文案没定位」这类只有一条路径才对的情况。 */
+  var GUTTER_X = 1852;   /* 右侧竖向走线位置（层级框右缘为 1824，互不压叠） */
+
+  function buildLoop() {
+    var s = stage.getBoundingClientRect();
+    var k = STAGE_W / s.width;
+    function edge(el) {
+      var r = el.getBoundingClientRect();
+      return {
+        x: (r.left - s.left + r.width) * k,
+        y: ((r.top - s.top) + r.height / 2) * k
+      };
+    }
+    var t2 = stage.querySelector('[data-tier="t2"]');
+    var t4 = stage.querySelector('[data-tier="t4"]');
+    if (!t2 || !t4) return null;
+
+    var from = edge(t4);   /* 起点：Tier4 右缘 */
+    var to = edge(t2);     /* 终点：Tier2 右缘（箭头指回配餐层） */
+
+    /* 路径：Tier4 右缘 → 右侧竖线上行 → 左折指回 Tier2 */
+    var d = 'M ' + from.x + ' ' + from.y +
+            ' L ' + GUTTER_X + ' ' + from.y +
+            ' L ' + GUTTER_X + ' ' + to.y +
+            ' L ' + (to.x + 4) + ' ' + to.y;
+
+    /* 左下向箭头（落在 Tier2 右缘） */
+    var hx = to.x + 4, hy = to.y;
+    var arrow = 'M ' + hx + ' ' + hy +
+                ' L ' + (hx + 13) + ' ' + (hy - 8) +
+                ' L ' + (hx + 13) + ' ' + (hy + 8) + ' Z';
+
+    return { d: d, arrow: arrow, top: Math.min(to.y, from.y), height: Math.abs(from.y - to.y) };
+  }
+
+  function runLoop(instant) {
+    var g = buildLoop();
+    if (!g) return Promise.resolve();
+
+    loopPath.setAttribute('d', g.d);
+    loopHead.setAttribute('d', g.arrow);
+    loopPath.style.setProperty('--len', loopPath.getTotalLength());
+
+    /* 竖排文案覆盖同一回流区间，居中显示 */
+    var label = stage.querySelector('.loop-label');
+    label.style.top = g.top + 'px';
+    label.style.height = g.height + 'px';
+
+    if (instant) {
+      loopPath.classList.add('noanim', 'on');
+      loopHead.setAttribute('opacity', '1');
+      requestAnimationFrame(function () { loopPath.classList.remove('noanim'); });
+      return Promise.resolve();
+    }
+
+    loopPath.classList.remove('on');
+    void loopPath.getBoundingClientRect();   /* 强制回流，保证从「未画」状态起播 */
+    return wait(60).then(function () {
+      loopPath.classList.add('on');
+      loopHead.setAttribute('opacity', '1');
+      return wait(1750);
+    });
+  }
+
+  /* ================= 第 9 章：13 个智能体收敛 ================= */
+  function runFinale(instant) {
+    var tiers = ['t1', 't2', 't3', 't4'];
+    var counts = stage.querySelectorAll('.tier-cnt');
+    var cards = stage.querySelectorAll('.card');
+    var i;
+
+    /* 直达某章时（instant），卡片本身还在淡入（最慢约 1.15s），
+       故收敛脉冲要排在其后，否则静帧会拍到「半透明卡片」。 */
+    var T_PULSE = instant ? 700 : 1000;
+    var T_GLOW  = instant ? 1200 : 1900;
+    var T_CLEAR = instant ? 3000 : 3600;
+
+    /* ① 各层 Agent 数量依次点亮：4 → 5 → 2 → 2 */
+    for (i = 0; i < counts.length; i++) {
+      (function (el, idx) {
+        setTimeout(function () { el.classList.add('lit'); }, instant ? 0 : 220 * idx);
+      })(counts[i], i);
+    }
+
+    /* ② 13 张卡片依次脉冲（错峰 90ms） */
+    setTimeout(function () {
+      for (i = 0; i < cards.length; i++) {
+        cards[i].style.setProperty('--fd', (i * 90) + 'ms');
+        cards[i].classList.add('finale');
+      }
+    }, T_PULSE);
+
+    /* ③ 四层外框同步辉光，强调「4 层」结构 */
+    setTimeout(function () {
+      for (i = 0; i < tiers.length; i++) {
+        glowTier(stage.querySelector('[data-tier="' + tiers[i] + '"]'));
+      }
+    }, T_GLOW);
+
+    /* ④ 收束：让数量标签与卡片回到常态，
+          使「最终静止帧」与原始静态架构图完全一致（PPT 里前后页衔接不突兀） */
+    setTimeout(function () {
+      for (i = 0; i < counts.length; i++) counts[i].classList.remove('lit');
+      for (i = 0; i < cards.length; i++) cards[i].classList.remove('finale');
+    }, T_CLEAR);
+
+    return wait(instant ? 0 : 2600);
+  }
+
+  /* ================= 单章执行 ================= */
+  function enterChapter(n) {
+    setChapter(n);
+    if (n === 7) return runFlow();
+    if (n === 8) return runLoop();
+    if (n === 9) return runFinale();
+    return wait(0);
+  }
+
+  function next() {
+    if (busy || current >= LAST_CH) return;
+    enterChapter(current + 1);
+  }
+
+  function prev() {
+    if (busy || current <= 0) return;
+    stopAuto();
+    /* 回退到上一章：第 7/8/9 章有副作用，需整体复位后重放前几章 */
+    var target = current - 1;
+    if (target >= 6) {
+      resetAll();
+      replayTo(target);
+      return;
+    }
+    /* 清掉后续章节的副作用 */
+    if (current >= 7) {
+      orb.classList.remove('on');
+      var lab = stage.querySelector('.loop-label');
+      lab.classList.remove('on');
+      loopPath.classList.remove('on');
+      loopHead.setAttribute('opacity', '0');
+      var fx = stage.querySelectorAll('.pulse, .flow, .lit, .finale');
+      for (var i = 0; i < fx.length; i++) fx[i].classList.remove('pulse', 'flow', 'lit', 'finale');
+    }
+    stage.classList.add('resetting');
+    setChapter(target);
+    void stage.offsetWidth;
+    requestAnimationFrame(function () { stage.classList.remove('resetting'); });
+  }
+
+  /** 复位后快速重放到第 n 章（用于回退到数据流之后的章节） */
+  function replayTo(n) {
+    var seq = [];
+    for (var i = 1; i <= n; i++) seq.push(i);
+    var idx = 0;
+    function tick() {
+      if (idx >= seq.length) return;
+      var ch = seq[idx++];
+      if (ch === 7) {
+        /* 回退场景下不做完整数据流，直接让粒子消隐 */
+        setChapter(7);
+        orb.classList.remove('on');
+        tick();
+        return;
+      }
+      if (ch === 8) {
+        setChapter(8);
+        runLoop(true);
+        tick();
+        return;
+      }
+      if (ch === 9) {
+        setChapter(9);
+        runFinale(true);
+        return;
+      }
+      enterChapter(ch);
+      setTimeout(tick, 60);
+    }
+    tick();
+  }
+
+  /* ================= 自动播放 ================= */
+  function startAuto() {
+    if (autoPlaying) return;
+    /* 从头开始，保证录屏内容完整 */
+    resetAll();
+    autoPlaying = true;
+    document.getElementById('btnAuto').textContent = '⏸ 暂停';
+    autoTimer = setTimeout(function () {
+      function tick() {
+        if (!autoPlaying) return;
+        if (current >= LAST_CH) { stopAuto(true); return; }
+        var n = current + 1;
+        var p = enterChapter(n);
+        var hold = CHAPTER_MS[n] || 1200;
+        Promise.resolve(p).then(function () {
+          if (!autoPlaying) return;
+          autoTimer = setTimeout(tick, hold);
+        });
+      }
+      tick();
+    }, LEAD_IN);
+  }
+  function stopAuto(finished) {
+    autoPlaying = false;
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    document.getElementById('btnAuto').textContent = finished ? '↻ 重播' : '▶ 自动播放';
+  }
+
+  /* ================= 事件绑定 ================= */
+  document.getElementById('btnNext').addEventListener('click', function (e) { e.stopPropagation(); stopAuto(); next(); });
+  document.getElementById('btnPrev').addEventListener('click', function (e) { e.stopPropagation(); prev(); });
+  document.getElementById('btnReset').addEventListener('click', function (e) { e.stopPropagation(); rewind(); });
+  document.getElementById('btnAuto').addEventListener('click', function (e) { e.stopPropagation(); startAuto(); });
+  document.getElementById('btnHud').addEventListener('click', function (e) { e.stopPropagation(); toggleHud(); });
+
+  function toggleHud() { hud.classList.toggle('hide'); }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); stopAuto(); next(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+    else if (e.key === 'a' || e.key === 'A') { startAuto(); }
+    else if (e.key === 'r' || e.key === 'R') { rewind(); }
+    else if (e.key === 'h' || e.key === 'H') { toggleHud(); }
+    else if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen();
+    }
+  });
+
+  /* 页面任意处单击 = 下一步（点击操作条时已 stopPropagation） */
+  document.addEventListener('click', function () { stopAuto(); next(); });
+
+  /* ================= 录屏/调试入口 ================= */
+  window.__anim = {
+    play: startAuto,
+    reset: resetAll,
+    goto: function (n) { resetAll(); replayTo(Math.max(1, Math.min(LAST_CH, n))); },
+    last: LAST_CH,
+    /* 整片时长：导入 + 各章动画 + 各章停留 + 收尾留白。
+       录制脚本按此值决定何时停止，避免「早停截断」或「多录一大段静止画面」。 */
+    totalMs: (function () {
+      var t = LEAD_IN + TAIL;
+      for (var k = 1; k <= LAST_CH; k++) t += (CHAPTER_MS[k] || 1200) + (ANIM_MS[k] || 0);
+      return t;
+    })()
+  };
+
+  /* URL 参数直达 */
+  if (HUD_OFF) hud.classList.add('hide');
+  var jump = parseInt(params.get('ch'), 10);
+  if (jump > 0) {
+    setTimeout(function () { window.__anim.goto(jump); }, 120);
+  } else if (AUTO_ON) {
+    setTimeout(startAuto, 100);
+  } else {
+    setChapter(1);   /* 手动演示：停在标题页，点一下才开始依次展开 */
+  }
+})();
+</script>
+</body>
+</html>

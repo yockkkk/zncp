@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 品牌深绿（取自 docs/branding 的品牌色 #163E32），与整套物料一致。 -->
+<resources>
+    <color name="ic_launcher_background">#163E32</color>
+</resources>

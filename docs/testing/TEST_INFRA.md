@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # E2E Test Infra: 餐饮AI多智能体控制系统 (Restaurant AI Control System)
 
 ## Test Philosophy

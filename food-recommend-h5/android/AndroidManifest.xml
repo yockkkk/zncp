@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  智味AI Android 壳 —— 清单
+
+  约束：
+    * 无 Gradle、无 AndroidX、无 support library。构建只有 aapt + android.jar(API 30)，
+      R.java 由 aapt 生成，任何依赖坐标都不存在 —— 所以不能用 FileProvider / AppCompat。
+    * 包名 site.hynu.zhiwei 一旦发布就冻结：换包名 = 与已装壳并存（桌面两个「智味AI」）
+      + 覆盖安装失效。versionCode / versionName 由 build_apk.sh 用 sed 注入到 build 副本，
+      仓库里这份只是默认值，构建时不要手改。
+    * 编译基准 android.jar = API 30：31+ 才有的符号（POST_NOTIFICATIONS 等）在编译期
+      就不存在，权限判定一律用 checkSelfPermission(String) 写字面量。
+    * 图标只用本工程自己的资源。引用 @android:drawable/... 这类框架图标时 aapt 编包
+      只给 warning，但 `aapt dump badging` 会以退出码 1 结束，导致构建脚本第 8 步
+      误判成构建失败（本地图标的坑，另一个项目已踩过）。
+    * 不放开明文流量：H5 与接口都是 HTTPS（h5.hynu.site，Let's Encrypt 签发，
+      Android 7.1.1+ 信任），因此不写 usesCleartextTraffic，
+      并用 network_security_config 显式声明 cleartextTrafficPermitted="false"。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="site.hynu.zhiwei"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+
+    <!-- minSdk 26(Android 8.0)：自适应图标自 API 26 起原生支持，因此无需再维护
+         mipmap-{mdpi..xxxhdpi} 的 PNG 兜底（本机无 PIL，也不想引入二进制资源）。
+         targetSdk 30(Android 11)：与编译基准 android.jar 一致，避免运行时行为与编译期
+         可见符号错位。 -->
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
+
+    <!-- ===== 权限 ===== -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 语音点餐：H5 用 getUserMedia 录音 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 系统音频设置：WebRTC 音频流/AEC/降噪路由配置 -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 新单/清台提醒的振动（由 NativeBridge.vibrate 触发） -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 拍照写原图：API ≤28 上往 MediaStore 插入占位行需要它；29+ 分区存储后不再需要，
+         故用 maxSdkVersion 收窄，避免在新系统上申请无谓的存储权限。 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- 不声明 CAMERA：拍照是 Intent 唤起**系统相机应用**，用的是它自己的权限。
+         声明 required=false 以免在无相机设备上被应用商店过滤。 -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/AppTheme"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:networkSecurityConfig="@xml/network_security_config">
+
+        <!-- H5 地址：build_apk.sh 用 sed 改写 value；MainActivity.h5Url() 读它，
+             缺失/为空时回退 MainActivity.DEFAULT_H5_URL。
+             ⚠️ 这一行的属性写法被脚本按字面量匹配，改动会打断注入。 -->
+        <meta-data android:name="zhiwei.h5_url" android:value="https://h5.hynu.site/" />
+
+        <!-- 壳：WebView 全屏承载云端 H5（不内嵌 assets）。
+             configChanges 那一长串是有意的：不写的话转屏/切深色模式会重建 Activity，
+             WebView 重载 = 购物车、Copilot 对话、录音态全丢。
+             singleTask：从通知/其它入口再进来时不新开一个壳。 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 录音与环境诊断自检页：支持手机浏览器通过 zhiwei://diag Scheme 一键唤起 -->
+        <activity
+            android:name=".DiagActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/AppTheme"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection|uiMode|density|fontScale"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zhiwei" android:host="diag" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

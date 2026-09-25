@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-*/
+dist-ssr
+*.local
+.DS_Store
+.vite
+
+# Android 壳：构建中间产物与 APK 不提交（APK 可重新构建，
+# 且每次构建都变；对外通过 https://h5.hynu.site/zhiwei.apk 分发）。
+# 签名密钥保存在服务器 /opt/zhiwei/keys/，绝不进仓库。
+android/build/
+android/gen/
+android/dist/
+*.keystore
+*.jks

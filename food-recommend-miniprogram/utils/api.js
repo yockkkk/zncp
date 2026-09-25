@@ -23,6 +23,17 @@ function isCustomerPath(cleanPath) {
   return cleanPath.indexOf('/customer/') === 0
 }
 
+/**
+ * 给错误对象附加业务码（如 429 限流），供调用方按错误类型分支处理。
+ * 仅新增附加属性，不改变既有 err.message 用法，向后兼容。
+ */
+function withCode(err, code) {
+  if (code !== undefined && code !== null) {
+    err.code = code
+  }
+  return err
+}
+
 function getCustomerToken() {
   return typeof customerIdentity.getCustomerToken === 'function'
     ? (customerIdentity.getCustomerToken() || '')
@@ -78,13 +89,14 @@ function send(method, cleanPath, data) {
           return
         }
         if (res.statusCode === 403) {
-          reject(new Error('权限不足'))
+          reject(withCode(new Error('权限不足'), 403))
           return
         }
         if (res.data.code === 200) {
           resolve(res.data.data)
         } else {
-          reject(new Error(res.data.message || '请求失败'))
+          // 透传后端业务码（如 429 限流），调用方据此区分错误类型
+          reject(withCode(new Error(res.data.message || '请求失败'), res.data.code))
         }
       },
       fail(err) {

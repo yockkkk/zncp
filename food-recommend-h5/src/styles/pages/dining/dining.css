@@ -1,0 +1,4482 @@
+/* 由 mini-styles/pages/dining/dining.wxss 自动转换生成，请勿手改。
+   重跑：node scripts/convert-wxss.mjs
+   作用域：.page-dining（视图根元素需带上该类） */
+
+/* 顾客端页面主容器 */
+.page-dining .dining-page {
+  min-height: 100%;
+  padding: 10px 12px 70px;
+  box-sizing: border-box;
+  background: #0b1120;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+}
+/* 顶部状态与导航条 */
+.page-dining .top-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(15, 23, 42, 0.95);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+
+}
+.page-dining .nav-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+
+}
+.page-dining .nav-icon {
+  font-size: 16px;
+
+}
+.page-dining .nav-text {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+
+}
+.page-dining .nav-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .nav-action-history {
+  position: relative;
+  background: rgba(56, 189, 248, 0.12);
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 7px;
+  padding: 3px 7px;
+  box-shadow: 0 1px 4px rgba(56, 189, 248, 0.15);
+  transition: all 0.2s ease;
+
+}
+.page-dining .nav-action-history:active {
+  transform: scale(0.96);
+  background: rgba(56, 189, 248, 0.22);
+
+}
+.page-dining .nav-action-history .nav-text {
+  color: #38bdf8;
+  font-weight: 600;
+
+}
+.page-dining .nav-center {
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+}
+.page-dining .nav-table-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: #38bdf8;
+  letter-spacing: 0.5px;
+
+}
+.page-dining .nav-table-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+
+}
+/* 三 Tab 切换栏 */
+.page-dining .tab-segments {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  background: rgba(30, 41, 59, 0.7);
+  border-radius: 8px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border: 0.5px solid rgba(148, 163, 184, 0.15);
+
+}
+.page-dining .tab-item {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+
+}
+.page-dining .tab-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #94a3b8;
+  transition: all 0.2s ease;
+
+}
+.page-dining .tab-item.active .tab-title {
+  color: #38bdf8;
+  font-size: 15px;
+
+}
+.page-dining .tab-badge {
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 49.5px;
+  line-height: 1.2;
+
+}
+.page-dining .tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 25%;
+  width: 50%;
+  height: 2px;
+  background: #38bdf8;
+  border-radius: 1px;
+
+}
+/* ==================== Tab 1: 自主选菜 ==================== */
+.page-dining .menu-layout {
+  display: flex;
+  height: calc(100% - 135px);
+  background: rgba(15, 23, 42, 0.8);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 0.5px solid rgba(148, 163, 184, 0.15);
+
+}
+.page-dining .category-sidebar {
+  width: 85px;
+  height: 100%;
+  background: rgba(30, 41, 59, 0.4);
+  border-right: 0.5px solid rgba(148, 163, 184, 0.12);
+
+}
+.page-dining .cat-item {
+  padding: 14px 6px;
+  text-align: center;
+  border-left: 3px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+}
+.page-dining .cat-item.active {
+  background: rgba(56, 189, 248, 0.12);
+  border-left-color: #38bdf8;
+
+}
+.page-dining .cat-name {
+  font-size: 13px;
+  color: #cbd5e1;
+  font-weight: 600;
+
+}
+.page-dining .cat-item.active .cat-name {
+  color: #38bdf8;
+  font-weight: 800;
+
+}
+.page-dining .cat-count {
+  font-size: 10px;
+  color: #64748b;
+  margin-top: 2px;
+
+}
+.page-dining .dish-scroll-area {
+  flex: 1;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+
+}
+.page-dining .dish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+}
+.page-dining .dish-card {
+  display: flex;
+  background: rgba(30, 41, 59, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.12);
+  border-radius: 7px;
+  padding: 7px;
+  gap: 8px;
+
+}
+.page-dining .dish-cover-box {
+  width: 65px;
+  height: 65px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.9);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+}
+.page-dining .dish-cover {
+  width: 100%;
+  height: 100%;
+
+}
+.page-dining .dish-placeholder {
+  font-size: 28px;
+
+}
+.page-dining .dish-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+
+}
+.page-dining .dish-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+
+}
+.page-dining .dish-desc {
+  font-size: 11px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+
+  line-clamp: 1;
+  -webkit-box-orient: vertical;
+  margin-top: 2px;
+
+}
+.page-dining .dish-tags-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+
+}
+.page-dining .tag-pill {
+  font-size: 10px;
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+  padding: 1px 4px;
+  border-radius: 3px;
+
+}
+.page-dining .tag-pill.sales {
+  color: #64748b;
+  background: transparent;
+
+}
+.page-dining .dish-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+
+}
+.page-dining .dish-price-box {
+  display: flex;
+  align-items: baseline;
+  color: #38bdf8;
+
+}
+.page-dining .currency {
+  font-size: 11px;
+  font-weight: 700;
+
+}
+.page-dining .price-val {
+  font-size: 16px;
+  font-weight: 800;
+  margin-left: 1px;
+
+}
+/* 步进器 */
+.page-dining .stepper-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .step-btn {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+
+}
+.page-dining .step-btn.plus {
+  background: #38bdf8;
+  color: #041325;
+
+}
+.page-dining .step-btn.minus {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+
+}
+.page-dining .step-num {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  min-width: 16px;
+  text-align: center;
+
+}
+/* ==================== Tab 2: AI 智能配餐 (优化重构) ==================== */
+.page-dining .tab-content.ai-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+}
+/* 1. 生成中动效卡片 */
+.page-dining .ai-generating-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  padding: 14px 12px;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.12);
+
+}
+.page-dining .gen-pulse-halo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  animation: haloPulse__dining 1.8s ease-in-out infinite;
+
+}
+.page-dining .gen-halo-icon {
+  font-size: 20px;
+
+}
+@keyframes haloPulse__dining {
+0% {
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4);
+  
+}
+50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 10px 4px rgba(56, 189, 248, 0.25);
+  
+}
+100% {
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  
+}
+
+}
+.page-dining .gen-info-box {
+  flex: 1;
+
+}
+.page-dining .gen-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .gen-desc {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 3px;
+  line-height: 1.4;
+
+}
+/* 1. 顶置对话与就餐意图录入舱 (Hero Chat & Input Card) */
+.page-dining .hero-chat-card {
+  background: rgba(15, 23, 42, 0.94);
+  border: 0.5px solid rgba(56, 189, 248, 0.28);
+  border-radius: 11px;
+  padding: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+}
+.page-dining .hero-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+}
+.page-dining .hero-chat-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .hero-ai-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  box-shadow: 0 2px 6px rgba(56, 189, 248, 0.3);
+
+}
+.page-dining .hero-chat-titles {
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .hero-chat-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.25px;
+
+}
+.page-dining .hero-chat-sub {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 1px;
+
+}
+/* 快捷灵感标签横向滑动池 */
+.page-dining .ai-quick-chips-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 3px;
+  margin-bottom: 4px;
+
+}
+.page-dining .quick-chips-label {
+  font-size: 10px;
+  color: #94a3b8;
+  flex-shrink: 0;
+  font-weight: 700;
+  line-height: 26px;
+
+}
+.page-dining .ai-chips-scroll {
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 26px;
+  line-height: 26px;
+  box-sizing: border-box;
+
+}
+.page-dining .ai-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+  border: 0.5px solid rgba(56, 189, 248, 0.25);
+  border-radius: 10px;
+  padding: 2px 7px;
+  font-weight: 600;
+  margin-right: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
+
+}
+.page-dining .ai-quick-chip:active {
+  background: rgba(56, 189, 248, 0.25);
+  transform: scale(0.96);
+
+}
+/* 2. 抽屉式精细偏好定制卡片 (Collapsible Matrix Drawer) */
+.page-dining .matrix-card {
+  background: rgba(15, 23, 42, 0.92);
+  border: 0.5px solid rgba(56, 189, 248, 0.22);
+  border-radius: 11px;
+  padding: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+}
+.page-dining .collapsible-matrix-card {
+  padding: 9px 10px;
+  gap: 8px;
+
+}
+.page-dining .collapsible-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+  cursor: pointer;
+
+}
+.page-dining .collapsible-header-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+}
+.page-dining .collapsible-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .collapsible-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .drawer-toggle-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  padding: 1px 7px;
+  border-radius: 10px;
+  transition: all 0.2s ease;
+
+}
+.page-dining .drawer-toggle-badge.is-open {
+  background: rgba(56, 189, 248, 0.25);
+  color: #bae6fd;
+
+}
+.page-dining .mini-summary-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+}
+.page-dining .mini-pill {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.7);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  padding: 2px 6px;
+  border-radius: 4px;
+
+}
+.page-dining .mini-pill.scene {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.28);
+  background: rgba(56, 189, 248, 0.08);
+
+}
+.page-dining .mini-pill.budget {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.08);
+
+}
+.page-dining .mini-pill.danger {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.28);
+  background: rgba(239, 68, 68, 0.08);
+
+}
+.page-dining .matrix-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 7px;
+  border-top: 0.5px dashed rgba(148, 163, 184, 0.2);
+
+}
+.page-dining .matrix-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+
+}
+.page-dining .matrix-title-group {
+  flex: 1;
+
+}
+.page-dining .matrix-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: 0.25px;
+
+}
+.page-dining .matrix-sub {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+
+}
+.page-dining .matrix-reset-btn {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.1);
+  border: 0.5px solid rgba(239, 68, 68, 0.25);
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+
+}
+.page-dining .matrix-reset-btn:active {
+  background: rgba(239, 68, 68, 0.25);
+
+}
+.page-dining .matrix-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+}
+.page-dining .section-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .section-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #041424;
+  font-size: 10px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+}
+.page-dining .section-badge.danger {
+  background: linear-gradient(135deg, #ef4444, #f87171);
+  color: #ffffff;
+
+}
+.page-dining .section-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #e2e8f0;
+
+}
+.page-dining .section-current {
+  font-size: 10px;
+  color: #38bdf8;
+  margin-left: auto;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.1);
+  padding: 1px 6px;
+  border-radius: 3px;
+
+}
+/* 1. 就餐人数分段器 */
+.page-dining .people-segmented-bar {
+  display: flex;
+  background: rgba(2, 6, 23, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.15);
+  border-radius: 7px;
+  padding: 3px;
+  gap: 3px;
+
+}
+.page-dining .people-segment-item {
+  flex: 1;
+  text-align: center;
+  padding: 7px 0;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #94a3b8;
+  transition: all 0.2s ease;
+
+}
+.page-dining .people-segment-item:active {
+  transform: scale(0.96);
+
+}
+.page-dining .people-segment-item.active {
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
+  color: #031524;
+  font-weight: 900;
+  box-shadow: 0 2px 7px rgba(56, 189, 248, 0.3);
+
+}
+/* 2. 就餐场景卡片网格 */
+.page-dining .scene-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+
+}
+.page-dining .scene-grid-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 0.5px solid rgba(148, 163, 184, 0.18);
+  border-radius: 7px;
+  padding: 7px 8px;
+  transition: all 0.2s ease;
+
+}
+.page-dining .scene-grid-item:active {
+  transform: scale(0.97);
+
+}
+.page-dining .scene-grid-item.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+
+}
+.page-dining .scene-item-icon {
+  font-size: 18px;
+  flex-shrink: 0;
+
+}
+.page-dining .scene-item-text {
+  flex: 1;
+
+}
+.page-dining .scene-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .scene-grid-item.active .scene-name {
+  color: #38bdf8;
+
+}
+.page-dining .scene-desc {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 1px;
+  display: block;
+
+}
+.page-dining .scene-check {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+/* 3. 预算定位选项卡 */
+.page-dining .budget-capsule-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+
+}
+.page-dining .budget-capsule-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 0.5px solid rgba(148, 163, 184, 0.18);
+  border-radius: 7px;
+  padding: 7px 8px;
+  transition: all 0.2s ease;
+
+}
+.page-dining .budget-capsule-item:active {
+  transform: scale(0.97);
+
+}
+.page-dining .budget-capsule-item.active {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+
+}
+.page-dining .budget-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+
+}
+.page-dining .budget-meta {
+  flex: 1;
+
+}
+.page-dining .budget-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .budget-capsule-item.active .budget-title {
+  color: #38bdf8;
+
+}
+.page-dining .budget-sub {
+  font-size: 10px;
+  color: #94a3b8;
+  display: block;
+  margin-top: 1px;
+
+}
+/* 自定义预算输入框 */
+.page-dining .custom-budget-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+
+}
+.page-dining .custom-budget-hint {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 600;
+  flex-shrink: 0;
+
+}
+.page-dining .custom-budget-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: rgba(2, 6, 23, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.25);
+  border-radius: 6px;
+  padding: 0 8px;
+  height: 30px;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+
+}
+.page-dining .custom-budget-field.has-val,
+.page-dining .custom-budget-field.is-focused {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.25);
+}
+.page-dining .budget-currency-prefix {
+  font-size: 12px;
+  font-weight: 800;
+  color: #38bdf8;
+  margin-right: 4px;
+
+}
+.page-dining .custom-budget-input {
+  flex: 1;
+  font-size: 11px;
+  color: #f8fafc;
+  height: 100%;
+
+}
+.page-dining .budget-placeholder {
+  font-size: 10px;
+  color: #64748b;
+
+}
+.page-dining .budget-clear-btn {
+  font-size: 11px;
+  color: #94a3b8;
+  padding: 2px 4px;
+
+}
+/* 4 & 5. 多选流式气泡 */
+.page-dining .multi-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+
+}
+.page-dining .filter-chip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.65);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+  transition: all 0.15s ease;
+
+}
+.page-dining .filter-chip-item:active {
+  transform: scale(0.95);
+
+}
+.page-dining .filter-chip-item.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: 800;
+  box-shadow: 0 1px 5px rgba(56, 189, 248, 0.2);
+
+}
+.page-dining .filter-chip-item.avoid-chip.active {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #f87171;
+  color: #fca5a5;
+  font-weight: 800;
+  box-shadow: 0 1px 5px rgba(239, 68, 68, 0.25);
+
+}
+.page-dining .chip-check {
+  font-size: 9px;
+  font-weight: 900;
+
+}
+.page-dining .chip-name {
+  font-size: 11px;
+
+}
+/* 抽屉底部收起按钮 */
+.page-dining .drawer-collapse-bar {
+  display: flex;
+  justify-content: center;
+  padding-top: 7px;
+  margin-top: 4px;
+  border-top: 0.5px dashed rgba(148, 163, 184, 0.15);
+
+}
+.page-dining .drawer-collapse-btn {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.6);
+  transition: all 0.15s ease;
+
+}
+.page-dining .drawer-collapse-btn:active {
+  background: rgba(30, 41, 59, 0.9);
+  color: #38bdf8;
+
+}
+/* 6. 折叠式个性化补充舱 */
+.page-dining .custom-note-drawer {
+  background: rgba(2, 6, 23, 0.5);
+  border: 0.5px dashed rgba(148, 163, 184, 0.25);
+  border-radius: 7px;
+  overflow: hidden;
+  transition: all 0.2s ease;
+
+}
+.page-dining .drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+
+}
+.page-dining .drawer-header-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .drawer-icon {
+  font-size: 12px;
+
+}
+.page-dining .drawer-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+
+}
+.page-dining .drawer-arrow {
+  font-size: 11px;
+  color: #38bdf8;
+  font-weight: 700;
+
+}
+.page-dining .drawer-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+
+}
+/* 语音交互栏 */
+.page-dining .ai-voice-section {
+  margin-top: 2px;
+
+}
+.page-dining .ai-voice-btn {
+  width: 100%;
+  height: 40px;
+  margin: 0;
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.22) 0%, rgba(56, 189, 248, 0.12) 100%);
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+
+}
+.page-dining .ai-voice-btn:active {
+  transform: scale(0.98);
+  background: linear-gradient(135deg, rgba(2, 132, 199, 0.35) 0%, rgba(56, 189, 248, 0.25) 100%);
+
+}
+.page-dining .ai-voice-btn.is-listening {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  border-color: #f87171;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
+
+}
+.page-dining .ai-mic-icon {
+  font-size: 14px;
+
+}
+.page-dining .ai-voice-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #38bdf8;
+
+}
+.page-dining .ai-voice-btn.is-listening .ai-voice-label {
+  color: #ffffff;
+
+}
+/* 声波律动动画 */
+.page-dining .ai-soundwave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+
+}
+.page-dining .wave-col {
+  width: 2px;
+  background: #ffffff;
+  border-radius: 1px;
+
+}
+.page-dining .wave-col.w1 { height: 8px; animation: waveJump 0.8s ease-in-out infinite 0.1s; 
+}
+.page-dining .wave-col.w2 { height: 13px; animation: waveJump 0.8s ease-in-out infinite 0.3s; 
+}
+.page-dining .wave-col.w3 { height: 17px; animation: waveJump 0.8s ease-in-out infinite 0.5s; 
+}
+.page-dining .wave-col.w4 { height: 10px; animation: waveJump 0.8s ease-in-out infinite 0.2s; 
+}
+@keyframes waveJump__dining {
+0%, 100% { transform: scaleY(0.4); 
+}
+50% { transform: scaleY(1.2); 
+}
+
+}
+/* 文本输入框 */
+.page-dining .ai-input-wrapper {
+  position: relative;
+  background: rgba(2, 6, 23, 0.65);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 7px;
+  padding: 8px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease;
+
+}
+.page-dining .ai-input-wrapper:focus-within {
+  border-color: rgba(56, 189, 248, 0.5);
+
+}
+.page-dining .ai-textarea {
+  width: 100%;
+  height: 55px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #f1f5f9;
+
+}
+.page-dining .ai-placeholder {
+  color: #64748b;
+  font-size: 11px;
+
+}
+.page-dining .ai-char-count {
+  position: absolute;
+  right: 7px;
+  bottom: 5px;
+  font-size: 10px;
+  color: #64748b;
+
+}
+/* 操作按钮行 */
+.page-dining .ai-action-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+
+}
+.page-dining .ai-ghost-btn {
+  margin: 0 !important;
+  width: auto !important;
+  min-width: unset !important;
+  max-width: unset !important;
+  min-height: unset !important;
+  height: 29px !important;
+  line-height: 29px !important;
+  background: rgba(30, 41, 59, 0.6) !important;
+  border: 0.5px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 7px !important;
+  color: #94a3b8 !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 0 11px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  box-sizing: border-box !important;
+
+}
+.page-dining .ai-ghost-btn::after {
+  display: none !important;
+  border: none !important;
+
+}
+.page-dining .ai-ghost-btn[disabled] {
+  opacity: 0.45 !important;
+  background: rgba(30, 41, 59, 0.3) !important;
+  color: #64748b !important;
+  border-color: rgba(148, 163, 184, 0.15) !important;
+
+}
+.page-dining .ai-submit-btn {
+  margin: 0 !important;
+  width: auto !important;
+  min-width: unset !important;
+  max-width: unset !important;
+  min-height: unset !important;
+  height: 29px !important;
+  line-height: 29px !important;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%) !important;
+  border: none !important;
+  border-radius: 7px !important;
+  color: #031524 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  padding: 0 14px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  box-shadow: 0 2px 7px rgba(56, 189, 248, 0.28) !important;
+  box-sizing: border-box !important;
+
+}
+.page-dining .ai-submit-btn::after {
+  display: none !important;
+  border: none !important;
+
+}
+.page-dining .ai-submit-btn.btn-disabled, .page-dining .ai-submit-btn[disabled] {
+  background: rgba(30, 41, 59, 0.6) !important;
+  color: #64748b !important;
+  border: 0.5px solid rgba(148, 163, 184, 0.15) !important;
+  box-shadow: none !important;
+  opacity: 0.6 !important;
+
+}
+.page-dining .btn-icon {
+  font-size: 11px;
+
+}
+/* CTA状态徽标栏 */
+.page-dining .cta-summary-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+
+}
+.page-dining .cta-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 0.5px solid rgba(56, 189, 248, 0.25);
+  color: #bae6fd;
+
+}
+.page-dining .cta-pill.highlight {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: 800;
+
+}
+.page-dining .cta-pill.taste {
+  background: rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: #fcd34d;
+
+}
+/* 4. 核心决策区：生成专属菜单呼出卡 (Primary Action CTA) */
+.page-dining .ai-cta-card {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95) 0%, rgba(30, 41, 59, 0.9) 100%);
+  border: 0.5px solid rgba(56, 189, 248, 0.28);
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 2px 12px rgba(56, 189, 248, 0.1);
+
+}
+.page-dining .cta-info {
+  margin-bottom: 8px;
+
+}
+.page-dining .cta-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .cta-subtitle {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 3px;
+  line-height: 1.4;
+
+}
+.page-dining .cta-primary-btn {
+  margin: 0;
+  width: 100%;
+  height: 42px;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 50%, #6366f1 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 3px 12px rgba(56, 189, 248, 0.35);
+  letter-spacing: 0.5px;
+  transition: all 0.2s ease;
+
+}
+.page-dining .cta-primary-btn:active {
+  transform: scale(0.98);
+  opacity: 0.95;
+
+}
+.page-dining .cta-btn-icon {
+  font-size: 14px;
+
+}
+.page-dining .cta-btn-txt {
+  font-size: 15px;
+  font-weight: 800;
+
+}
+/* 5. 推荐结果展示区 (AI Sommelier Result) */
+.page-dining .ai-result-section {
+  background: rgba(15, 23, 42, 0.92);
+  border: 0.5px solid rgba(56, 189, 248, 0.2);
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+
+}
+.page-dining .result-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+
+}
+.page-dining .result-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .result-section-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .result-count-tag {
+  font-size: 10px;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border: 0.5px solid rgba(56, 189, 248, 0.28);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-weight: 700;
+
+}
+.page-dining .result-adopt-all-btn {
+  margin: 0;
+  background: linear-gradient(135deg, #0284c7 0%, #38bdf8 100%);
+  color: #031524;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 15px;
+  padding: 4px 11px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  box-shadow: 0 2px 6px rgba(56, 189, 248, 0.25);
+
+}
+.page-dining .result-adopt-all-btn:active {
+  transform: scale(0.96);
+
+}
+/* 主厨语录卡 */
+.page-dining .sommelier-quote-card {
+  position: relative;
+  background: rgba(56, 189, 248, 0.08);
+  border-left: 3px solid #38bdf8;
+  border-radius: 0 6px 6px 0;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+
+}
+.page-dining .quote-mark {
+  font-size: 16px;
+  font-weight: 900;
+  color: #38bdf8;
+  line-height: 1;
+
+}
+.page-dining .quote-content {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #bae6fd;
+  font-style: italic;
+  margin: 0 3px;
+
+}
+/* 菜品列表 */
+.page-dining .ai-dish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+}
+.page-dining .ai-dish-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.16);
+  border-radius: 8px;
+  padding: 9px;
+  transition: all 0.2s ease;
+
+}
+.page-dining .ai-dish-card:active {
+  background: rgba(30, 41, 59, 0.85);
+
+}
+.page-dining .dish-main-info {
+  flex: 1;
+  padding-right: 8px;
+
+}
+.page-dining .dish-name-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+
+}
+.page-dining .dish-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .dish-price-tag {
+  display: flex;
+  align-items: baseline;
+  color: #38bdf8;
+
+}
+.page-dining .dish-price-tag .currency {
+  font-size: 10px;
+  font-weight: 700;
+
+}
+.page-dining .dish-price-tag .price-val {
+  font-size: 15px;
+  font-weight: 900;
+  margin-left: 1px;
+
+}
+.page-dining .dish-reason-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  margin-top: 3px;
+
+}
+.page-dining .reason-icon {
+  font-size: 10px;
+  flex-shrink: 0;
+  margin-top: 1px;
+
+}
+.page-dining .dish-reason-txt {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+
+}
+.page-dining .dish-meta-row {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+
+}
+.page-dining .dish-score-badge {
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.12);
+  color: #38bdf8;
+  border: 0.5px solid rgba(56, 189, 248, 0.25);
+  padding: 1px 5px;
+  border-radius: 3px;
+
+}
+.page-dining .dish-cal-badge {
+  font-size: 9px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border: 0.5px solid rgba(245, 158, 11, 0.25);
+  padding: 1px 5px;
+  border-radius: 3px;
+
+}
+.page-dining .dish-action-col {
+  flex-shrink: 0;
+
+}
+.page-dining .dish-adopt-btn {
+  margin: 0;
+  background: #38bdf8;
+  color: #031524;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 15px;
+  padding: 4px 12px;
+  border: 0.5px solid transparent;
+  transition: all 0.15s ease;
+
+}
+.page-dining .dish-adopt-btn:active {
+  transform: scale(0.95);
+
+}
+.page-dining .dish-adopt-btn.is-in-cart {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: #38bdf8;
+  color: #38bdf8;
+
+}
+/* 底部防遮挡垫高区 */
+.page-dining .ai-bottom-spacer {
+  height: 90px;
+
+}
+/* ==================== Tab 3: 我的桌单 ==================== */
+.page-dining .empty-order-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.8);
+  border: 0.5px dashed rgba(148, 163, 184, 0.3);
+  border-radius: 10px;
+  padding: 40px 20px;
+  text-align: center;
+
+}
+.page-dining .empty-icon {
+  font-size: 40px;
+  margin-bottom: 10px;
+
+}
+.page-dining .empty-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .empty-desc {
+  font-size: 12px;
+  color: #94a3b8;
+  margin: 6px 0 16px;
+  line-height: 1.5;
+
+}
+/* 上菜时间轴 */
+.page-dining .stage-timeline-card {
+  background: rgba(15, 23, 42, 0.9);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+
+}
+.page-dining .timeline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+
+}
+.page-dining .stage-badge {
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 49.5px;
+
+}
+.page-dining .stage-PENDING {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+
+}
+.page-dining .stage-COOKING {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+
+}
+.page-dining .stage-SERVED {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+
+}
+.page-dining .refresh-link {
+  font-size: 12px;
+  color: #38bdf8;
+  font-weight: 600;
+
+}
+.page-dining .stepper-track {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+
+}
+.page-dining .stepper-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+
+}
+.page-dining .step-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #334155;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+
+}
+.page-dining .step-label {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+
+}
+.page-dining .step-done .step-circle {
+  background: #38bdf8;
+  color: #031524;
+
+}
+.page-dining .step-done .step-label {
+  color: #38bdf8;
+  font-weight: 700;
+
+}
+.page-dining .stepper-line {
+  flex: 1;
+  height: 2px;
+  background: #334155;
+  margin: 0 6px -14px;
+
+}
+.page-dining .line-done {
+  background: #38bdf8;
+
+}
+/* 快捷操作 */
+.page-dining .order-quick-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+
+}
+.page-dining .action-card-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 0;
+  border-radius: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+
+}
+.page-dining .action-card-btn.add-btn {
+  background: #0284c7;
+  color: #fff;
+
+}
+.page-dining .action-card-btn.call-btn {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 0.5px solid rgba(245, 158, 11, 0.3);
+
+}
+.page-dining .order-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 0.5px solid rgba(148, 163, 184, 0.18);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+
+}
+.page-dining .order-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0.5px solid rgba(148, 163, 184, 0.12);
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+
+}
+.page-dining .order-batch-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f1f5f9;
+
+}
+.page-dining .order-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 3px;
+
+}
+.page-dining .status-PENDING {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+
+}
+.page-dining .status-CONFIRMED {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+
+}
+.page-dining .status-SERVED {
+  background: rgba(34, 197, 94, 0.15);
+  color: #4ade80;
+
+}
+.page-dining .order-item-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+}
+.page-dining .order-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+
+}
+.page-dining .order-dish-name {
+  flex: 1;
+  color: #cbd5e1;
+
+}
+.page-dining .order-dish-qty {
+  color: #94a3b8;
+  margin: 0 10px;
+
+}
+.page-dining .order-dish-price {
+  color: #f8fafc;
+  font-weight: 700;
+
+}
+.page-dining .order-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 0.5px dashed rgba(148, 163, 184, 0.12);
+  padding-top: 6px;
+  margin-top: 7px;
+
+}
+.page-dining .order-time {
+  font-size: 10px;
+  color: #64748b;
+
+}
+.page-dining .order-batch-total {
+  font-size: 13px;
+  font-weight: 800;
+  color: #38bdf8;
+
+}
+.page-dining .grand-total-card {
+  background: rgba(30, 41, 59, 0.8);
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+}
+.page-dining .grand-total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+
+}
+.page-dining .grand-label {
+  font-size: 13px;
+  color: #94a3b8;
+
+}
+.page-dining .grand-qty {
+  font-size: 14px;
+  color: #f1f5f9;
+  font-weight: 700;
+
+}
+.page-dining .grand-amount {
+  font-size: 20px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+/* ==================== 统一底部悬浮购物车 ==================== */
+.page-dining .floating-cart-bar {
+  position: fixed;
+  bottom: 15px;
+  left: 12px;
+  right: 12px;
+  height: 48px;
+  background: #1e293b;
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 14px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+  z-index: 99;
+
+}
+.page-dining .cart-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+
+}
+.page-dining .cart-icon-wrapper {
+  position: relative;
+
+}
+.page-dining .cart-icon {
+  font-size: 22px;
+
+}
+.page-dining .cart-count-badge {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+}
+.page-dining .cart-amount-box {
+  display: flex;
+  align-items: baseline;
+  color: #38bdf8;
+
+}
+.page-dining .cart-currency {
+  font-size: 12px;
+  font-weight: 700;
+
+}
+.page-dining .cart-total-price {
+  font-size: 18px;
+  font-weight: 900;
+  margin-left: 1px;
+
+}
+.page-dining .cart-detail-tip {
+  font-size: 10px;
+  color: #64748b;
+  margin-left: 4px;
+
+}
+.page-dining .cart-submit-btn {
+  background: #38bdf8;
+  color: #031524;
+  font-size: 14px;
+  font-weight: 900;
+  border-radius: 20px;
+  padding: 7px 16px;
+  margin: 0;
+
+}
+/* ==================== 购物车弹窗详情 ==================== */
+.page-dining .cart-popup-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 101;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+
+}
+.page-dining .cart-popup-content {
+  background: #0f172a;
+  border-radius: 15px 15px 0 0;
+  border-top: 0.5px solid rgba(148, 163, 184, 0.2);
+  padding: 14px 16px 30px;
+  max-height: 70vh;
+
+}
+.page-dining .cart-popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0.5px solid rgba(148, 163, 184, 0.15);
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+
+}
+.page-dining .popup-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .clear-cart-btn {
+  font-size: 12px;
+  color: #94a3b8;
+
+}
+.page-dining .cart-popup-list {
+  max-height: 45vh;
+
+}
+.page-dining .cart-popup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 0.5px solid rgba(148, 163, 184, 0.08);
+
+}
+.page-dining .popup-item-name {
+  flex: 1;
+  font-size: 14px;
+  color: #cbd5e1;
+  font-weight: 600;
+
+}
+.page-dining .popup-item-price {
+  font-size: 14px;
+  font-weight: 800;
+  color: #38bdf8;
+  margin: 0 12px;
+
+}
+.page-dining .cart-popup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 0.5px solid rgba(148, 163, 184, 0.15);
+
+}
+.page-dining .popup-total-box {
+  font-size: 13px;
+  color: #cbd5e1;
+
+}
+.page-dining .popup-price {
+  font-size: 18px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+.page-dining .popup-submit-btn {
+  background: #38bdf8;
+  color: #031524;
+  font-size: 14px;
+  font-weight: 900;
+  border-radius: 49.5px;
+  padding: 7px 20px;
+  margin: 0;
+
+}
+.page-dining .bottom-padding {
+  height: 60px;
+
+}
+/* ==================== 结账买单按钮与核对浮层 (R3) ==================== */
+.page-dining .checkout-btn {
+  margin-top: 8px;
+  width: 100%;
+  height: 42px;
+  background: rgba(56, 189, 248, 0.15);
+  border: 0.5px solid rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 21px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.3s ease;
+
+}
+.page-dining .checkout-btn.checkout-btn-highlight {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border: none;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.4);
+
+}
+.page-dining .checkout-btn[disabled] {
+  opacity: 0.5;
+  background: rgba(148, 163, 184, 0.1);
+  color: #64748b;
+  border-color: rgba(148, 163, 184, 0.2);
+
+}
+.page-dining .checkout-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  -webkit-backdrop-filter: blur(8px);
+
+  backdrop-filter: blur(8px);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+
+}
+.page-dining .checkout-modal-card {
+  width: 100%;
+  max-height: 85vh;
+  background: #0f172a;
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+  border-top: 0.5px solid rgba(56, 189, 248, 0.25);
+  padding: 16px 15px 24px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .checkout-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+
+}
+.page-dining .modal-title-box {
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .modal-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .modal-subtitle {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 2px;
+
+}
+.page-dining .modal-close-btn {
+  font-size: 18px;
+  color: #64748b;
+  padding: 4px 8px;
+
+}
+.page-dining .bill-item-scroll {
+  max-height: 35vh;
+  margin-bottom: 10px;
+  background: rgba(2, 6, 23, 0.4);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+
+}
+.page-dining .bill-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 0.5px solid rgba(148, 163, 184, 0.08);
+
+}
+.page-dining .bill-item-row.header {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+  border-bottom: 0.5px solid rgba(148, 163, 184, 0.15);
+
+}
+.page-dining .col-name {
+  flex: 2;
+  color: #e2e8f0;
+  font-weight: 500;
+
+}
+.page-dining .col-qty {
+  flex: 1;
+  text-align: center;
+  color: #94a3b8;
+
+}
+.page-dining .col-price {
+  flex: 1;
+  text-align: right;
+  color: #94a3b8;
+
+}
+.page-dining .col-subtotal {
+  flex: 1.2;
+  text-align: right;
+  color: #38bdf8;
+  font-weight: 700;
+
+}
+.page-dining .bill-item-empty {
+  text-align: center;
+  color: #64748b;
+  padding: 15px 0;
+  font-size: 13px;
+
+}
+.page-dining .bill-summary-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 0.5px dashed rgba(148, 163, 184, 0.2);
+  margin-bottom: 10px;
+
+}
+.page-dining .summary-label {
+  font-size: 13px;
+  color: #cbd5e1;
+
+}
+.page-dining .summary-amount {
+  font-size: 22px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+.page-dining .pay-method-section {
+  margin-bottom: 14px;
+
+}
+.page-dining .pay-section-title {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 7px;
+  display: block;
+
+}
+.page-dining .pay-options {
+  display: flex;
+  gap: 8px;
+
+}
+.page-dining .pay-option-item {
+  flex: 1;
+  background: rgba(30, 41, 59, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  transition: all 0.2s ease;
+
+}
+.page-dining .pay-option-item.selected {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.1);
+
+}
+.page-dining .pay-icon {
+  font-size: 18px;
+
+}
+.page-dining .pay-meta {
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .pay-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f1f5f9;
+
+}
+.page-dining .pay-desc {
+  font-size: 10px;
+  color: #64748b;
+
+}
+.page-dining .pay-check {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  color: #38bdf8;
+  font-weight: 900;
+  font-size: 13px;
+
+}
+.page-dining .checkout-modal-actions {
+  display: flex;
+  gap: 8px;
+
+}
+.page-dining .btn-cancel-checkout {
+  flex: 1;
+  background: rgba(148, 163, 184, 0.1);
+  color: #94a3b8;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 22px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+}
+.page-dining .btn-confirm-checkout {
+  flex: 2;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 22px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.4);
+
+}
+/* 顶部桌台与顾客留资小药丸 */
+.page-dining .nav-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .customer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  padding: 2px 7px;
+  border-radius: 49.5px;
+
+}
+.page-dining .pill-name {
+  font-size: 10px;
+  color: #38bdf8;
+  font-weight: 600;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+}
+.page-dining .pill-edit {
+  font-size: 9px;
+  color: #7dd3fc;
+
+}
+/* 结账买单按钮各种状态 */
+.page-dining .checkout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 22px;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 8px;
+  transition: all 0.25s ease;
+
+}
+.page-dining .checkout-btn-highlight {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.4);
+
+}
+.page-dining .checkout-btn-disabled {
+  background: rgba(148, 163, 184, 0.15) !important;
+  color: #94a3b8 !important;
+  border: 0.5px dashed rgba(148, 163, 184, 0.3) !important;
+
+}
+.page-dining .checkout-btn-paid {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #34d399 !important;
+  border: 0.5px solid rgba(16, 185, 129, 0.3) !important;
+
+}
+.page-dining .checkout-btn-icon {
+  font-size: 16px;
+
+}
+.page-dining .checkout-btn-text {
+  letter-spacing: 0.25px;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 1.4;
+
+}
+/* 顾客就餐实名留资模态浮层 */
+.page-dining .profile-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(8px);
+
+  backdrop-filter: blur(8px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+
+}
+.page-dining .profile-modal-card {
+  width: 100%;
+  max-width: 310px;
+  background: #0f172a;
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
+  padding: 20px 18px;
+  box-sizing: border-box;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), 0 0 15px rgba(56, 189, 248, 0.15);
+
+}
+.page-dining .profile-modal-header {
+  text-align: center;
+  margin-bottom: 16px;
+
+}
+.page-dining .profile-badge-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+
+}
+.page-dining .profile-badge-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.15);
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  padding: 2px 8px;
+  border-radius: 49.5px;
+
+}
+.page-dining .profile-modal-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 900;
+  color: #f8fafc;
+  margin-bottom: 4px;
+
+}
+.page-dining .profile-modal-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+  display: block;
+
+}
+.page-dining .profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin-bottom: 18px;
+
+}
+.page-dining .profile-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+}
+.page-dining .profile-form-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+
+}
+.page-dining .req-star {
+  color: #f43f5e;
+  font-weight: 900;
+
+}
+.page-dining .profile-form-input {
+  background: rgba(30, 41, 59, 0.8);
+  border: 0.5px solid rgba(148, 163, 184, 0.25);
+  border-radius: 8px;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+  color: #f1f5f9;
+  box-sizing: border-box;
+
+}
+.page-dining .quick-count-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+
+}
+.page-dining .quick-count-chip {
+  padding: 4px 10px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 0.5px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  font-size: 12px;
+  color: #cbd5e1;
+  transition: all 0.2s;
+
+}
+.page-dining .quick-count-chip.active {
+  background: rgba(2, 132, 199, 0.35);
+  border-color: #38bdf8;
+  color: #38bdf8;
+  font-weight: bold;
+
+}
+.page-dining .counter-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+}
+.page-dining .stepper-btn {
+  width: 36px;
+  height: 36px;
+  background: rgba(51, 65, 85, 0.8);
+  border: 0.5px solid rgba(148, 163, 184, 0.3);
+  border-radius: 8px;
+  color: #f1f5f9;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+
+}
+.page-dining .stepper-btn:active {
+  background: #0284c7;
+
+}
+.page-dining .count-input {
+  width: 70px;
+  text-align: center;
+
+}
+.page-dining .count-input-unit {
+  font-size: 13px;
+  color: #94a3b8;
+
+}
+.page-dining .profile-modal-actions {
+  display: flex;
+
+}
+.page-dining .confirm-profile-btn {
+  width: 100%;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 800;
+  border-radius: 22px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.4);
+
+}
+/* ==================== 4. AI 专属管家 Copilot 样式 ==================== */
+.page-dining .copilot-fab {
+  position: fixed;
+  right: 14px;
+  bottom: 90px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+
+}
+.page-dining .copilot-avatar-circle {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 5px 14px rgba(56, 189, 248, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+
+}
+.page-dining .copilot-fab-icon {
+  font-size: 26px;
+
+}
+.page-dining .copilot-pulse-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 1.5px solid #ffffff;
+
+}
+.page-dining .copilot-fab-txt {
+  font-size: 10px;
+  font-weight: 800;
+  color: #38bdf8;
+  margin-top: 3px;
+  background: rgba(15, 23, 42, 0.75);
+  padding: 1px 5px;
+  border-radius: 6px;
+
+}
+/* ==========================================================================
+   智味 AI 专属管家 现代纯白/浅灰卡片抽屉视觉规范 (1:1 对标参考图二)
+   ========================================================================== */
+/* 1. 抽屉背景遮罩 (Soft Translucent Modal Mask) */
+.page-dining .copilot-modal-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+
+}
+/* 2. 抽屉主体容器 (Light Gray Body Container) */
+.page-dining .copilot-drawer {
+  background: #f8fafc;
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+  border-top: 0.5px solid rgba(226, 232, 240, 0.8);
+  /* 底部安全区留白由输入栏的 margin-bottom 统一承担，避免双重叠加导致底部空隙过大 */
+  padding: 8px 14px 0;
+  /* 固定高度 + 纵向 flex：消息区自动占满剩余空间，替代原先 max-height 挤压式布局 */
+  height: 84vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.08);
+
+}
+/* 3. 顶部极简浅灰拉动手柄 (Centered Minimalist Light Gray Drag Handle) */
+.page-dining .copilot-drag-handle {
+  width: 40px;
+  height: 4px;
+  background: #d1d5db;
+  border-radius: 499.5px;
+  margin: 3px auto 9px;
+  opacity: 0.85;
+
+}
+/* 4. 头部区域 (Dark Charcoal Title, Status Dot, Slate Subtitle, Slate Icons) */
+.page-dining .copilot-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0.5px solid #eef2f6;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+
+}
+.page-dining .copilot-header-left {
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .copilot-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .copilot-badge {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.25px;
+
+}
+.page-dining .copilot-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 5px rgba(16, 185, 129, 0.5);
+  animation: dotPulse__dining 2s infinite ease-in-out;
+
+}
+@keyframes dotPulse__dining {
+0%, 100% {
+    transform: scale(1);
+    opacity: 0.85;
+    box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);
+  
+}
+50% {
+    transform: scale(1.25);
+    opacity: 1;
+    box-shadow: 0 0 7px rgba(16, 185, 129, 0.8);
+  
+}
+
+}
+.page-dining .copilot-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+
+}
+.page-dining .copilot-header-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-dining .copilot-gear-btn {
+  font-size: 17px;
+  color: #64748b;
+  padding: 4px 6px;
+  transition: transform 0.3s;
+
+}
+.page-dining .copilot-gear-btn:active {
+  transform: rotate(45deg);
+  color: #0f172a;
+
+}
+.page-dining .copilot-close-btn {
+  font-size: 18px;
+  color: #64748b;
+  padding: 4px 7px;
+
+}
+.page-dining .copilot-close-btn:active {
+  color: #0f172a;
+
+}
+/* 5. 消息流滚动列表 */
+.page-dining .copilot-msg-list {
+  /* flex:1 + min-height:0 占满抽屉剩余高度（去掉固定 max-height:48vh，纵向空间分配更合理） */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 6px;
+  padding: 2px 1px;
+
+}
+.page-dining .copilot-msg-item {
+  display: flex;
+  margin-bottom: 8px;
+
+}
+.page-dining .copilot-msg-item.user {
+  justify-content: flex-end;
+
+}
+.page-dining .copilot-msg-item.assistant {
+  justify-content: flex-start;
+  align-items: flex-start;
+
+}
+/* 6. 清新绿色圆形助手头像 (Fresh Green Circular Assistant Avatar with Glowing Clover Core) */
+.page-dining .copilot-msg-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #0d2818;
+  box-shadow: 0 2px 7px rgba(34, 197, 94, 0.32);
+  flex-shrink: 0;
+  margin-right: 9px;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+
+}
+.page-dining .copilot-orb-inner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #bef264 0%, #22c55e 50%, #15803d 100%);
+  box-shadow: 0 0 5px rgba(190, 242, 100, 0.8);
+
+}
+.page-dining .copilot-msg-content-wrap {
+  flex: 1;
+  max-width: 86%;
+  display: flex;
+  flex-direction: column;
+
+}
+/* 7. 聊天气泡与纯白卡片容器 (Independent Pure White Assistant Card Bubbles) */
+.page-dining .copilot-msg-bubble {
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: break-word;
+  box-sizing: border-box;
+
+}
+.page-dining .copilot-msg-item.user .copilot-msg-bubble {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-weight: 500;
+  border-bottom-right-radius: 3px;
+  box-shadow: 0 2px 7px rgba(16, 185, 129, 0.22);
+  max-width: 82%;
+
+}
+.page-dining .copilot-msg-item.assistant .copilot-msg-bubble {
+  background: #ffffff;
+  color: #1e293b;
+  border: 0.5px solid #edf2f7;
+  border-bottom-left-radius: 3px;
+  box-shadow: 0 2px 9px rgba(0, 0, 0, 0.04);
+
+}
+/* 8. 结构化内嵌卡片：浅灰底衬 + 鲜明方块徽章 + 深色标题 + 详细元数据 (Structured Card Item) */
+.page-dining .copilot-structured-card {
+  display: flex;
+  align-items: center;
+  background: #f8fafc;
+  border: 0.5px solid #e2e8f0;
+  border-radius: 9px;
+  padding: 9px 10px;
+  margin-top: 7px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+
+}
+.page-dining .copilot-structured-card:active {
+  background: #f1f5f9;
+  transform: scale(0.99);
+
+}
+.page-dining .structured-card-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 9px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.25);
+
+}
+.page-dining .structured-card-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+}
+.page-dining .structured-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  line-height: 1.4;
+
+}
+.page-dining .structured-card-meta {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 3px;
+  line-height: 1.4;
+
+}
+/* 9. 具身执行步骤跟踪 (Action Trace Steps in Pure White Cards) */
+.page-dining .copilot-action-trace {
+  background: #ffffff;
+  border: 0.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-top: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+
+}
+.page-dining .trace-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+
+}
+.page-dining .trace-header-tag {
+  font-size: 11px;
+  font-weight: 800;
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 0.5px solid #bae6fd;
+  padding: 2px 7px;
+  border-radius: 6px;
+  letter-spacing: 0.25px;
+
+}
+.page-dining .trace-step {
+  display: flex;
+  align-items: flex-start;
+  padding: 6px 0;
+  border-bottom: 0.5px dashed #e2e8f0;
+
+}
+.page-dining .trace-step:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+
+}
+.page-dining .step-icon-wrap {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 12px;
+  margin-right: 7px;
+  margin-top: 1px;
+  flex-shrink: 0;
+
+}
+.page-dining .step-body {
+  flex: 1;
+
+}
+.page-dining .step-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+}
+.page-dining .step-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+
+}
+.page-dining .step-status-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #059669;
+  background: #ecfdf5;
+  border: 0.5px solid #a7f3d0;
+  padding: 1px 6px;
+  border-radius: 5px;
+
+}
+.page-dining .trace-step.pending .step-status-tag {
+  color: #d97706;
+  background: #fffbeb;
+  border-color: #fde68a;
+
+}
+.page-dining .step-desc {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.4;
+
+}
+/* 10. 自动下单成功后的 Order Batch Status Card 批次卡片 */
+.page-dining .copilot-order-batch-card {
+  background: #ffffff;
+  border: 0.5px solid #a7f3d0;
+  border-top: 3px solid #10b981;
+  border-radius: 11px;
+  padding: 11px;
+  margin-top: 7px;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.08);
+
+}
+.page-dining .batch-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 0.5px dashed #e2e8f0;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+
+}
+.page-dining .batch-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-dining .batch-card-icon {
+  font-size: 14px;
+
+}
+.page-dining .batch-card-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #065f46;
+
+}
+.page-dining .batch-card-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #059669;
+  background: #ecfdf5;
+  border: 0.5px solid #a7f3d0;
+  padding: 2px 7px;
+  border-radius: 10px;
+
+}
+.page-dining .batch-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+}
+.page-dining .batch-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #1e293b;
+
+}
+.page-dining .batch-item-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+
+}
+.page-dining .batch-item-qty {
+  width: 40px;
+  text-align: center;
+  color: #64748b;
+
+}
+.page-dining .batch-item-price {
+  width: 55px;
+  text-align: right;
+  color: #0284c7;
+  font-weight: 700;
+
+}
+.page-dining .batch-total-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 0.5px solid #f1f5f9;
+
+}
+.page-dining .batch-total-price {
+  color: #e11d48;
+  font-size: 15px;
+
+}
+.page-dining .batch-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+
+}
+.page-dining .batch-action-btn {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 15px;
+  height: 32px;
+  line-height: 32px;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+
+}
+.page-dining .batch-action-btn.rush-btn {
+  background: #fffbeb;
+  border: 0.5px solid #fde68a;
+  color: #b45309;
+
+}
+.page-dining .batch-action-btn.rush-btn:active {
+  background: #fef3c7;
+
+}
+.page-dining .batch-action-btn.return-btn {
+  background: #f8fafc;
+  border: 0.5px solid #e2e8f0;
+  color: #64748b;
+
+}
+.page-dining .batch-action-btn.return-btn:active {
+  background: #f1f5f9;
+
+}
+/* 11. 具身服务卡片 (Service Action Card - R2 Waiter Call Support) */
+.page-dining .copilot-service-card {
+  background: #ffffff;
+  border: 0.5px solid #bae6fd;
+  border-top: 3px solid #0284c7;
+  border-radius: 11px;
+  padding: 11px;
+  margin-top: 7px;
+  box-shadow: 0 3px 10px rgba(2, 132, 199, 0.08);
+
+}
+.page-dining .service-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 0.5px dashed #e2e8f0;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+
+}
+.page-dining .service-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-dining .service-card-icon {
+  font-size: 14px;
+
+}
+.page-dining .service-card-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0369a1;
+
+}
+.page-dining .service-card-status {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 10px;
+
+}
+.page-dining .service-card-status.active {
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 0.5px solid #bae6fd;
+
+}
+.page-dining .service-card-status.cancelled {
+  color: #94a3b8;
+  background: #f1f5f9;
+  border: 0.5px solid #e2e8f0;
+
+}
+.page-dining .service-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+
+}
+.page-dining .service-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+
+}
+.page-dining .service-label {
+  color: #64748b;
+
+}
+.page-dining .service-val {
+  color: #0f172a;
+  font-weight: 600;
+
+}
+.page-dining .service-val.highlight {
+  color: #0284c7;
+  font-weight: 800;
+
+}
+.page-dining .service-tip-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  background: #f8fafc;
+  border: 0.5px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-top: 3px;
+
+}
+.page-dining .service-tip-icon {
+  font-size: 11px;
+  flex-shrink: 0;
+  margin-top: 1px;
+
+}
+.page-dining .service-tip-text {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.45;
+
+}
+.page-dining .service-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 7px;
+
+}
+.page-dining .service-cancel-btn {
+  background: #f8fafc;
+  border: 0.5px solid #e2e8f0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  height: 28px;
+  line-height: 28px;
+  border-radius: 14px;
+  padding: 0 12px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+
+}
+.page-dining .service-cancel-btn:active {
+  background: #f1f5f9;
+  color: #0f172a;
+
+}
+/* 11.5 智能推荐与健康饮食卡片 (Recommendation Card with 1-click Add to Cart) */
+.page-dining .copilot-recommendation-card {
+  background: #ffffff;
+  border: 0.5px solid #e2e8f0;
+  border-left: 4px solid #10b981;
+  border-radius: 10px;
+  padding: 10px;
+  margin-top: 7px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+
+}
+.page-dining .rec-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 0.5px dashed #e2e8f0;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+
+}
+.page-dining .rec-card-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #047857;
+  background: #ecfdf5;
+  border: 0.5px solid #a7f3d0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+
+}
+.page-dining .rec-card-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a;
+
+}
+.page-dining .rec-card-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 7px;
+
+}
+.page-dining .rec-tip-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  border-radius: 5px;
+  padding: 5px 7px;
+  font-size: 11px;
+  line-height: 1.4;
+
+}
+.page-dining .rec-tip-row.health {
+  background: #f0fdf4;
+  border: 0.5px solid #bbf7d0;
+  color: #166534;
+
+}
+.page-dining .rec-tip-row.avoid {
+  background: #fff1f2;
+  border: 0.5px solid #fecdd3;
+  color: #9f1239;
+
+}
+.page-dining .rec-tip-row .tip-icon {
+  font-size: 10px;
+  flex-shrink: 0;
+  margin-top: 1px;
+
+}
+.page-dining .rec-tip-row .tip-text {
+  flex: 1;
+
+}
+.page-dining .rec-dishes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+}
+.page-dining .rec-dish-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+  border: 0.5px solid #f1f5f9;
+  border-radius: 7px;
+  padding: 7px 8px;
+  transition: all 0.2s;
+
+}
+.page-dining .rec-dish-item:active {
+  background: #f1f5f9;
+
+}
+.page-dining .rec-dish-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  margin-right: 8px;
+
+}
+.page-dining .rec-dish-name-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .rec-dish-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+
+}
+.page-dining .rec-dish-tag {
+  font-size: 10px;
+  color: #0284c7;
+  background: #e0f2fe;
+  padding: 1px 4px;
+  border-radius: 3px;
+
+}
+.page-dining .rec-dish-reason {
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.3;
+
+}
+.page-dining .rec-dish-price {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ea580c;
+
+}
+.page-dining .rec-dish-add-btn {
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  height: 26px;
+  line-height: 26px;
+  border-radius: 13px;
+  padding: 0 10px;
+  margin: 0;
+  flex-shrink: 0;
+  border: none;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.2);
+
+}
+.page-dining .rec-dish-add-btn:active {
+  background: #0369a1;
+  transform: scale(0.96);
+
+}
+/* 12. 操作预览卡片 (Action Preview Card) */
+.page-dining .copilot-action-card {
+  background: #ffffff;
+  border: 0.5px solid #e2e8f0;
+  border-left: 4px solid #0284c7;
+  border-radius: 10px;
+  padding: 11px;
+  margin: 8px 0;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.05);
+
+}
+.page-dining .action-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0.5px dashed #e2e8f0;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+
+}
+.page-dining .card-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b45309;
+  background: #fffbeb;
+  border: 0.5px solid #fde68a;
+  padding: 2px 6px;
+  border-radius: 5px;
+
+}
+.page-dining .card-dish-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+
+}
+.page-dining .action-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+
+}
+.page-dining .action-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+
+}
+.page-dining .detail-label {
+  color: #64748b;
+
+}
+.page-dining .detail-val {
+  color: #0f172a;
+  font-weight: 600;
+
+}
+.page-dining .detail-val.delta {
+  color: #ef4444;
+  font-weight: 700;
+
+}
+.page-dining .detail-val.price {
+  color: #0284c7;
+  font-weight: 700;
+
+}
+.page-dining .detail-prompt-tip {
+  font-size: 11px;
+  color: #92400e;
+  line-height: 1.45;
+  background: #fffbeb;
+  border: 0.5px solid #fef3c7;
+  padding: 5px 7px;
+  border-radius: 5px;
+  width: 100%;
+  box-sizing: border-box;
+
+}
+.page-dining .action-card-footer {
+  display: flex;
+  gap: 8px;
+
+}
+.page-dining .action-cancel-btn {
+  flex: 1;
+  background: #f1f5f9;
+  border: 0.5px solid #e2e8f0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 15px;
+  height: 32px;
+  line-height: 32px;
+  padding: 0;
+  margin: 0;
+
+}
+.page-dining .action-confirm-btn {
+  flex: 2;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  border-radius: 15px;
+  height: 32px;
+  line-height: 32px;
+  padding: 0;
+  margin: 0;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+
+}
+/* 13. 底部横向滚动快捷胶囊芯片条 (Pure White Quick Chips Bar) */
+.page-dining .copilot-chips-bar {
+  white-space: nowrap;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  margin-bottom: 8px;
+  padding: 2px 0;
+  box-sizing: border-box;
+
+}
+.page-dining .copilot-chip-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 0.5px solid #e2e8f0;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  margin-right: 7px;
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+
+}
+.page-dining .copilot-chip-capsule:active {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  transform: scale(0.97);
+
+}
+.page-dining .chip-icon {
+  font-size: 12px;
+  line-height: 1;
+
+}
+/* 14. 现代化纯白浮动胶囊输入栏 (Pure White Floating Capsule Pill Input Bar) */
+.page-dining .copilot-input-bar {
+  display: flex;
+  align-items: center;
+  background: #ffffff;
+  border: 0.5px solid #e2e8f0;
+  border-radius: 24px;
+  padding: 4px 7px 4px 14px;
+  gap: 6px;
+  margin-bottom: calc(8px + env(safe-area-inset-bottom));
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+
+}
+.page-dining .copilot-text-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  height: 34px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #0f172a;
+
+}
+.page-dining .copilot-text-input-placeholder {
+  color: #94a3b8;
+  font-size: 12.5px;
+
+}
+.page-dining .copilot-voice-btn {
+  font-size: 17px;
+  color: #10b981;
+  padding: 4px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease-in-out;
+
+}
+.page-dining .copilot-voice-btn:active {
+  transform: scale(0.92);
+  opacity: 0.8;
+
+}
+.page-dining .copilot-send-btn {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 18px;
+  height: 32px;
+  line-height: 32px;
+  padding: 0 14px;
+  margin: 0;
+  flex-shrink: 0;
+  border: none;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+  transition: all 0.2s ease-in-out;
+
+}
+.page-dining .copilot-send-btn[disabled] {
+  background: #f1f5f9 !important;
+  color: #94a3b8 !important;
+  border: 0.5px solid #e2e8f0 !important;
+  box-shadow: none !important;
+  opacity: 0.8;
+
+}
+/* ===== 语音录制 HUD 浮层与声波动效 ===== */
+.page-dining .copilot-voice-hud {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 58px;
+  background: #ffffff;
+  border: 0.5px solid rgba(16, 185, 129, 0.25);
+  border-radius: 14px;
+  padding: 9px 12px;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.12), 0 1px 3px rgba(15, 23, 42, 0.04);
+  z-index: 100;
+  animation: hudSlideUp__dining 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+
+}
+@keyframes hudSlideUp__dining {
+from { opacity: 0; transform: translateY(8px) scale(0.96); 
+}
+to { opacity: 1; transform: translateY(0) scale(1); 
+}
+
+}
+.page-dining .voice-hud-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+
+}
+.page-dining .voice-hud-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+}
+.page-dining .voice-hud-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: recBlink__dining 1s infinite ease-in-out;
+
+}
+@keyframes recBlink__dining {
+0%, 100% { opacity: 1; transform: scale(1); 
+}
+50% { opacity: 0.3; transform: scale(0.85); 
+}
+
+}
+.page-dining .voice-hud-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+
+}
+.page-dining .voice-hud-timer {
+  font-size: 12px;
+  font-weight: 700;
+  color: #10b981;
+  background: #ecfdf5;
+  padding: 1px 7px;
+  border-radius: 499.5px;
+
+}
+.page-dining .voice-waveform {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+
+}
+.page-dining .wave-bar {
+  width: 3px;
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  border-radius: 3px;
+  animation: soundWave__dining 0.8s ease-in-out infinite alternate;
+
+}
+.page-dining .wave-bar.bar-1 { height: 8px; animation-delay: 0.0s; 
+}
+.page-dining .wave-bar.bar-2 { height: 16px; animation-delay: 0.15s; 
+}
+.page-dining .wave-bar.bar-3 { height: 22px; animation-delay: 0.3s; 
+}
+.page-dining .wave-bar.bar-4 { height: 14px; animation-delay: 0.15s; 
+}
+.page-dining .wave-bar.bar-5 { height: 9px; animation-delay: 0.0s; 
+}
+@keyframes soundWave__dining {
+0% { transform: scaleY(0.3); opacity: 0.6; 
+}
+100% { transform: scaleY(1); opacity: 1; 
+}
+
+}
+.page-dining .voice-waveform.cancelling .wave-bar {
+  background: #ef4444;
+
+}
+.page-dining .voice-hud-tip {
+  font-size: 11px;
+  color: #64748b;
+
+}
+.page-dining .voice-hud-tip .cancel-text {
+  color: #ef4444;
+  font-weight: 600;
+
+}
+.page-dining .copilot-voice-btn.recording {
+  color: #ef4444;
+  animation: voiceBtnPulse__dining 1.2s infinite ease-in-out;
+
+}
+@keyframes voiceBtnPulse__dining {
+0%, 100% { transform: scale(1); 
+}
+50% { transform: scale(1.18); 
+}
+
+}
+/* 购物车角标弹性跳动动画 (Cart Badge Bounce Animation) */
+@keyframes cartBadgeBounce__dining {
+0% { transform: scale(1); 
+}
+30% { transform: scale(1.38); 
+}
+60% { transform: scale(0.92); 
+}
+100% { transform: scale(1); 
+}
+
+}
+.page-dining .cart-bounce {
+  animation: cartBadgeBounce__dining 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+
+}
+/* 视觉联动脉冲高亮 */
+.page-dining .dish-card.highlight-pulse {
+  border: 1.5px solid #facc15 !important;
+  box-shadow: 0 0 15px rgba(250, 204, 21, 0.6) !important;
+  transition: all 0.3s ease-in-out;
+
+}
+/* ==================== 兜底桌台选择器弹窗 (R1) ==================== */
+.page-dining .table-picker-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.85);
+  -webkit-backdrop-filter: blur(10px);
+
+  backdrop-filter: blur(10px);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  box-sizing: border-box;
+
+}
+.page-dining .table-picker-card {
+  width: 100%;
+  max-width: 330px;
+  background: #0f172a;
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
+  padding: 18px 14px;
+  box-sizing: border-box;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 15px rgba(56, 189, 248, 0.15);
+
+}
+.page-dining .table-picker-header {
+  text-align: center;
+  margin-bottom: 12px;
+
+}
+.page-dining .picker-badge-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+
+}
+.page-dining .picker-badge-tag {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 10px;
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+
+}
+.page-dining .picker-modal-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 4px;
+
+}
+.page-dining .picker-modal-sub {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+
+}
+.page-dining .preset-tables-scroll {
+  max-height: 260px;
+  margin: 6px 0;
+
+}
+.page-dining .preset-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  padding: 2px;
+
+}
+.page-dining .preset-table-chip {
+  background: #1e293b;
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  transition: all 0.2s ease;
+
+}
+.page-dining .preset-table-chip:active, .page-dining .preset-table-chip.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+
+}
+.page-dining .table-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+
+}
+.page-dining .table-chip-code {
+  font-size: 16px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+.page-dining .table-chip-type {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+
+}
+.page-dining .table-chip-name {
+  font-size: 10px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+}
+.page-dining .table-picker-footer {
+  margin-top: 10px;
+  text-align: center;
+
+}
+.page-dining .table-picker-hint {
+  font-size: 10px;
+  color: #64748b;
+  line-height: 1.4;
+
+}
+/* ==================== 轻量就餐人数选择弹窗 (R3) ==================== */
+.page-dining .party-size-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(8px);
+
+  backdrop-filter: blur(8px);
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+
+}
+.page-dining .party-size-card {
+  width: 100%;
+  max-width: 300px;
+  background: #0f172a;
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+  border-radius: 16px;
+  padding: 18px 14px;
+  box-sizing: border-box;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  position: relative;
+
+}
+.page-dining .party-size-header {
+  text-align: center;
+  margin-bottom: 14px;
+  position: relative;
+
+}
+.page-dining .party-size-close {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  line-height: 26px;
+  text-align: center;
+  color: #64748b;
+  font-size: 16px;
+
+}
+.page-dining .party-size-badge-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 5px;
+
+}
+.page-dining .party-size-badge {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 8px;
+  border: 0.5px solid rgba(16, 185, 129, 0.3);
+
+}
+.page-dining .party-size-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 3px;
+
+}
+.page-dining .party-size-sub {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+
+}
+.page-dining .party-size-options {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+
+}
+.page-dining .party-size-btn {
+  background: #1e293b;
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 7px;
+  padding: 9px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+
+}
+.page-dining .party-size-btn:active, .page-dining .party-size-btn.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.3);
+
+}
+.page-dining .party-size-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+
+}
+.page-dining .party-size-btn.active .party-size-label {
+  color: #38bdf8;
+
+}
+.page-dining .party-size-desc {
+  font-size: 10px;
+  color: #94a3b8;
+  margin-top: 2px;
+
+}
+/* 实名登记弹窗辅助样式 */
+.page-dining .profile-modal-card {
+  position: relative;
+
+}
+.page-dining .profile-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  text-align: center;
+  color: #64748b;
+  font-size: 15px;
+
+}
+.page-dining .cancel-profile-btn {
+  flex: 1;
+  background: #334155;
+  color: #94a3b8;
+  font-size: 14px;
+  border-radius: 22px;
+  height: 42px;
+  line-height: 42px;
+  padding: 0;
+  margin: 0;
+
+}
+/* ==================== 强制开台模态卡片 (M1) ==================== */
+.page-dining .mandatory-bind-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+
+  backdrop-filter: blur(12px);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 15px;
+  box-sizing: border-box;
+
+}
+.page-dining .mandatory-bind-card {
+  width: 100%;
+  max-width: 340px;
+  background: #0f172a;
+  border: 0.5px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
+  padding: 18px 14px 14px;
+  box-sizing: border-box;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.8), 0 0 20px rgba(56, 189, 248, 0.15);
+  display: flex;
+  flex-direction: column;
+  max-height: 88vh;
+
+}
+.page-dining .mandatory-bind-header {
+  text-align: center;
+  margin-bottom: 10px;
+
+}
+.page-dining .mandatory-badge-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 5px;
+
+}
+.page-dining .mandatory-badge-tag {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 10px;
+  border: 0.5px solid rgba(56, 189, 248, 0.3);
+
+}
+.page-dining .mandatory-modal-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-bottom: 4px;
+
+}
+.page-dining .mandatory-modal-sub {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+
+}
+.page-dining .mandatory-bind-body {
+  flex: 1;
+  overflow-y: auto;
+  margin: 5px 0 10px;
+  max-height: 56vh;
+
+}
+.page-dining .mandatory-section {
+  margin-bottom: 12px;
+
+}
+.page-dining .mandatory-section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding: 0 2px;
+
+}
+.page-dining .mandatory-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f1f5f9;
+
+}
+.page-dining .mandatory-section-tip {
+  font-size: 10px;
+  color: #64748b;
+
+}
+.page-dining .mandatory-tables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+
+}
+.page-dining .mandatory-table-chip {
+  background: #1e293b;
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 9px;
+  padding: 8px;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+
+}
+.page-dining .mandatory-table-chip.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+
+}
+.page-dining .mandatory-table-chip.occupied, .page-dining .preset-table-chip.occupied {
+  opacity: 0.55;
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(239, 68, 68, 0.35);
+
+}
+.page-dining .mandatory-table-chip.dirty, .page-dining .preset-table-chip.dirty {
+  opacity: 0.55;
+  background: rgba(30, 41, 59, 0.45);
+  border-color: rgba(245, 158, 11, 0.35);
+
+}
+.page-dining .table-status-pill {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 49.5px;
+  margin-top: 4px;
+
+}
+.page-dining .table-status-pill.pill-free {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 0.5px solid rgba(16, 185, 129, 0.4);
+
+}
+.page-dining .table-status-pill.pill-occupied {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 0.5px solid rgba(239, 68, 68, 0.4);
+
+}
+.page-dining .table-status-pill.pill-dirty {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 0.5px solid rgba(245, 158, 11, 0.4);
+
+}
+.page-dining .mandatory-chip-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2px;
+
+}
+.page-dining .mandatory-chip-code {
+  font-size: 15px;
+  font-weight: 900;
+  color: #38bdf8;
+
+}
+.page-dining .mandatory-chip-type {
+  font-size: 9px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.15);
+  color: #94a3b8;
+
+}
+.page-dining .mandatory-chip-name {
+  font-size: 10px;
+  color: #cbd5e1;
+
+}
+.page-dining .mandatory-diners-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+
+}
+.page-dining .mandatory-diner-chip {
+  background: #1e293b;
+  border: 0.5px solid rgba(148, 163, 184, 0.2);
+  border-radius: 7px;
+  padding: 8px 0;
+  text-align: center;
+  transition: all 0.2s ease;
+
+}
+.page-dining .mandatory-diner-chip.active {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #10b981;
+  box-shadow: 0 0 7px rgba(16, 185, 129, 0.4);
+
+}
+.page-dining .mandatory-diner-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+
+}
+.page-dining .mandatory-diner-chip.active .mandatory-diner-label {
+  color: #34d399;
+
+}
+.page-dining .mandatory-bind-footer {
+  margin-top: 5px;
+
+}
+.page-dining .btn-mandatory-confirm {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 20px;
+  padding: 10px 0;
+  line-height: 1.4;
+  border: none;
+  box-shadow: 0 5px 12.5px rgba(16, 185, 129, 0.35);
+
+}
+/* 规格标记与明细包裹器 */
+.page-dining .popup-item-info, .page-dining .order-dish-info, .page-dining .batch-item-info {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-dining .item-spec-badge {
+  display: inline-block;
+  font-size: 10px;
+  color: #0284c7;
+  background: #e0f2fe;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-weight: 600;
+  vertical-align: middle;
+
+}
+/* 规格澄清药丸选项条 */
+.page-dining .copilot-clarification-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+
+}
+.page-dining .clarification-chip {
+  background: #f0fdf4;
+  color: #166534;
+  border: 0.5px solid #bbf7d0;
+  border-radius: 499.5px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+
+}
+.page-dining .clarification-chip:active {
+  background: #dcfce7;
+  transform: scale(0.96);
+
+}
+/* 异常降级服务兜底卡片 */
+.page-dining .copilot-fallback-card {
+  margin-top: 7px;
+  background: #fffbeb;
+  border: 0.5px solid #fde68a;
+  border-radius: 9px;
+  padding: 8px 10px;
+
+}
+.page-dining .fallback-card-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+
+}
+.page-dining .fallback-card-icon {
+  font-size: 14px;
+
+}
+.page-dining .fallback-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #92400e;
+
+}
+.page-dining .fallback-card-tip {
+  font-size: 11px;
+  color: #b45309;
+  line-height: 1.4;
+  display: block;
+  margin-bottom: 7px;
+
+}
+.page-dining .fallback-card-actions {
+  display: flex;
+  gap: 6px;
+
+}
+.page-dining .fallback-action-btn {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 15px;
+  height: 28px;
+  line-height: 28px;
+  padding: 0 6px;
+  margin: 0;
+  text-align: center;
+  border: 0.5px solid transparent;
+
+}
+.page-dining .fallback-action-btn.retry-btn {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fcd34d;
+
+}
+.page-dining .fallback-action-btn.menu-btn {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+
+}
+.page-dining .fallback-action-btn.waiter-btn {
+  background: #f0fdf4;
+  color: #15803d;
+  border-color: #bbf7d0;
+
+}
+.page-dining .table-status-pill.pill-my-active {
+  background: rgba(14, 165, 233, 0.2);
+  border: 0.5px solid #38bdf8;
+  color: #38bdf8;
+  font-weight: 700;
+
+}
+/* ==================== Copilot 打字机 / 思考占位气泡 / 思维链逐步点亮动效（新增） ==================== */
+/* 富文本气泡内容（rich-text 内部节点样式由 mdParser 的 inline style 控制） */
+.page-dining .copilot-rich-bubble {
+  display: block;
+  width: 100%;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #1e293b;
+
+}
+/* 打字机光标（闪烁竖线，仅 typing 期间渲染） */
+.page-dining .copilot-type-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 15px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: #10b981;
+  border-radius: 1px;
+  animation: copilotCursorBlink__dining 0.8s step-end infinite;
+
+}
+@keyframes copilotCursorBlink__dining {
+0%, 100% { opacity: 1; 
+}
+50% { opacity: 0; 
+}
+
+}
+/* 等待占位思考气泡（copilotLoading 期间展示） */
+.page-dining .copilot-thinking-row {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 8px;
+
+}
+.page-dining .copilot-thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  color: #1e293b;
+  border: 0.5px solid #edf2f7;
+  border-bottom-left-radius: 3px;
+  box-shadow: 0 2px 9px rgba(0, 0, 0, 0.04);
+  animation: traceFadeInUp__dining 0.3s ease both;
+
+}
+/* 旋转圆环 */
+.page-dining .copilot-thinking-spinner {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border: 2.5px solid #e2e8f0;
+  border-top-color: #10b981;
+  border-radius: 50%;
+  animation: copilotSpin__dining 0.8s linear infinite;
+
+}
+@keyframes copilotSpin__dining {
+to { transform: rotate(360deg); 
+}
+
+}
+/* 三连跳动圆点（错开 delay） */
+.page-dining .copilot-thinking-dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+}
+.page-dining .copilot-thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: copilotDotBounce__dining 1s infinite ease-in-out;
+
+}
+.page-dining .copilot-thinking-dot.dot-2 {
+  animation-delay: 0.15s;
+
+}
+.page-dining .copilot-thinking-dot.dot-3 {
+  animation-delay: 0.3s;
+
+}
+@keyframes copilotDotBounce__dining {
+0%, 80%, 100% { transform: translateY(0); opacity: 0.35; 
+}
+40% { transform: translateY(-4px); opacity: 1; 
+}
+
+}
+.page-dining .copilot-thinking-text {
+  font-size: 12px;
+  color: #64748b;
+
+}
+/* 思维链步骤逐条点亮入场动画 */
+.page-dining .trace-step-enter {
+  animation: traceFadeInUp__dining 0.3s ease both;
+
+}
+@keyframes traceFadeInUp__dining {
+from { opacity: 0; transform: translateY(6px); 
+}
+to { opacity: 1; transform: translateY(0); 
+}
+
+}
+/* 抽屉改为纵向 flex 后，固定高度区块不参与压缩，仅消息区弹性伸缩 */
+.page-dining .copilot-drag-handle, .page-dining .copilot-header, .page-dining .copilot-chips-bar, .page-dining .copilot-input-bar {
+  flex-shrink: 0;
+
+}

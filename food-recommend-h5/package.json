@@ -1,0 +1,32 @@
+{
+  "name": "food-recommend-h5",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "智味AI 顾客端与服务员端小程序的原样 H5 复刻（比赛展示用）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:same-origin": "vite build --mode sameorigin",
+    "preview": "vite preview",
+    "convert": "node scripts/convert-wxss.mjs",
+    "verify:prod": "node scripts/verify-prod.mjs",
+    "lint": "eslint . --ext .vue,.js,.cjs,.mjs --max-warnings 0",
+    "lint:fix": "eslint . --ext .vue,.js,.cjs,.mjs --fix",
+    "test": "node tests/wav.test.cjs && node tests/stomp.test.cjs && node tests/token.test.cjs && node tests/mdParser.test.cjs && node tests/mdParserParity.test.cjs && node tests/scope.test.cjs"
+  },
+  "dependencies": {
+    "axios": "^1.15.2",
+    "pinia": "^3.0.4",
+    "vue": "^3.5.32",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.6",
+    "@vue/eslint-config-prettier": "^10.2.0",
+    "eslint": "^10.5.0",
+    "eslint-plugin-vue": "^10.9.2",
+    "prettier": "^3.8.4",
+    "vite": "7.0.0"
+  }
+}

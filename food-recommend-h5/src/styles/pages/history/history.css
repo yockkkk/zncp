@@ -1,0 +1,559 @@
+/* 由 mini-styles/pages/history/history.wxss 自动转换生成，请勿手改。
+   重跑：node scripts/convert-wxss.mjs
+   作用域：.page-history（视图根元素需带上该类） */
+
+.page-history .container {
+  padding: 16px;
+  background-color: #f6f8fb;
+  min-height: 100%;
+  box-sizing: border-box;
+
+}
+.page-history .flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+}
+.page-history .flex-row {
+  display: flex;
+  align-items: center;
+
+}
+.page-history .flex-wrap {
+  flex-wrap: wrap;
+
+}
+.page-history .flex-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+
+}
+.page-history .text-bold {
+  font-weight: 700;
+
+}
+.page-history .mt-12 {
+  margin-top: 12px;
+
+}
+.page-history .mt-16 {
+  margin-top: 16px;
+
+}
+.page-history .mb-12 {
+  margin-bottom: 12px;
+
+}
+.page-history .mb-6 {
+  margin-bottom: 6px;
+
+}
+/* ===== 标签切换 ===== */
+.page-history .history-tabs {
+  display: flex;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 8px rgba(160, 175, 195, 0.08);
+
+}
+.page-history .history-tab-item {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  border-radius: 8px;
+  transition: all 0.2s;
+
+}
+.page-history .history-tab-item.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+
+}
+.page-history .unserved-tip {
+  font-size: 11px;
+  color: #d97706;
+  background: #fffbeb;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: 8px;
+
+}
+/* ===== 个人业绩看板 ===== */
+.page-history .performance-board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+
+}
+.page-history .p-card {
+  flex: 1;
+  min-width: 75px;
+  background-color: #ffffff;
+  border-radius: 10px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 10px rgba(160, 175, 195, 0.08);
+  border: 1px solid rgba(235, 240, 245, 0.6);
+  text-align: center;
+
+}
+.page-history .p-card.revenue-card {
+  background: linear-gradient(135deg, #fffaf3 0%, #fff6e5 100%);
+  border: 1px solid #ffe8cc;
+
+}
+.page-history .p-label {
+  font-size: 10px;
+  color: #718096;
+  margin-bottom: 4px;
+  font-weight: 500;
+
+}
+.page-history .p-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #2d3748;
+
+}
+.page-history .p-val.green { color: #22c55e; 
+}
+.page-history .p-val.blue { color: #409eff; 
+}
+.page-history .p-val.orange { color: #dd6b20; 
+}
+/* ===== 工具提示栏 ===== */
+.page-history .toolbar {
+  margin-bottom: 12px;
+
+}
+.page-history .hint {
+  font-size: 11px;
+  color: #909399;
+
+}
+/* ===== 历史卡片列表 ===== */
+.page-history .history-card {
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 15px rgba(160, 175, 195, 0.08);
+  border: 1px solid rgba(235, 240, 245, 0.6);
+  box-sizing: border-box;
+
+}
+/* ===== 空状态 ===== */
+.page-history .empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 80px 0;
+
+}
+.page-history .empty-icon {
+  font-size: 48px;
+  margin-bottom: 16px;
+
+}
+.page-history .empty-text {
+  font-size: 16px;
+  color: #606266;
+  margin-bottom: 8px;
+
+}
+.page-history .text-muted {
+  font-size: 12px;
+  color: #909399;
+
+}
+/* ===== 标签和徽章 ===== */
+.page-history .badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 10px;
+  border-radius: 4px;
+  margin-right: 6px;
+  margin-bottom: 6px;
+  font-weight: 500;
+
+}
+.page-history .badge-success { background-color: #e6fffa; color: #319795; 
+}
+.page-history .badge-completed { background-color: #f1f5f9; color: #475569; 
+}
+.page-history .badge-danger { background-color: #fff5f5; color: #e53e3e; 
+}
+.page-history .badge-warning { background-color: #fffaf0; color: #dd6b20; 
+}
+.page-history .badge-primary { background-color: #ebf8ff; color: #3182ce; 
+}
+.page-history .badge-muted { background-color: #f7fafc; color: #4a5568; 
+}
+/* ===== 详情弹窗 overlay ===== */
+.page-history .modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+
+}
+.page-history .modal-card {
+  width: 86%;
+  background-color: #ffffff;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+  animation: modalFadeIn__history 0.3s ease;
+
+}
+.page-history .detail-modal {
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+
+}
+.page-history .detail-scroll {
+  flex: 1;
+  max-height: 60vh;
+  margin-top: 10px;
+
+}
+@keyframes modalFadeIn__history {
+from { opacity: 0; transform: scale(0.9); 
+}
+to { opacity: 1; transform: scale(1); 
+}
+
+}
+.page-history .modal-header {
+  font-size: 15px;
+  font-weight: 700;
+  color: #2d3748;
+  margin-bottom: 12px;
+  text-align: center;
+
+}
+.page-history .detail-section {
+  margin-bottom: 18px;
+
+}
+.page-history .sec-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a202c;
+  margin-bottom: 8px;
+  border-left: 3px solid #409eff;
+  padding-left: 8px;
+
+}
+/* 画像表格 */
+.page-history .profile-table {
+  background-color: #f7fafc;
+  border-radius: 8px;
+  border: 1px solid #edf2f7;
+  overflow: hidden;
+
+}
+.page-history .pt-row {
+  display: flex;
+  border-bottom: 1px solid #edf2f7;
+  padding: 8px 12px;
+  font-size: 12px;
+
+}
+.page-history .pt-row:last-child {
+  border-bottom: none;
+
+}
+.page-history .pt-label {
+  width: 70px;
+  color: #718096;
+  font-weight: 500;
+
+}
+.page-history .pt-val {
+  flex: 1;
+  color: #2d3748;
+  font-weight: 600;
+
+}
+/* 各顾客明细 */
+.page-history .detail-guests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+}
+.page-history .detail-guest-item {
+  background-color: #f7fafc;
+  border: 1px solid #edf2f7;
+  border-radius: 8px;
+  padding: 10px;
+
+}
+.page-history .dg-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a3a60;
+  margin-bottom: 6px;
+
+}
+.page-history .dg-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+
+}
+/* 场景照片 */
+.page-history .detail-image {
+  width: 100%;
+  max-height: 180px;
+  border-radius: 8px;
+  background-color: #f7fafc;
+
+}
+/* 采纳时间线 */
+.page-history .timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 8px;
+
+}
+.page-history .timeline-item {
+  border-left: 2px solid #22c55e;
+  padding-left: 12px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+}
+.page-history .timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  background-color: #22c55e;
+  border-radius: 50%;
+
+}
+.page-history .timeline-time {
+  font-size: 10px;
+  color: #a0aec0;
+
+}
+.page-history .timeline-desc {
+  font-size: 12px;
+  color: #2d3748;
+
+}
+/* 推荐菜品 */
+.page-history .detail-dish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+}
+.page-history .detail-dish-card {
+  background-color: #f8fafc;
+  border: 1px solid #edf2f7;
+  border-radius: 8px;
+  padding: 10px 12px;
+
+}
+.page-history .detail-dish-card.adopted-card {
+  background-color: #f0fdf4;
+  border-color: #bbf7d0;
+
+}
+.page-history .dd-rank {
+  font-size: 18px;
+  margin-right: 6px;
+
+}
+.page-history .dd-reason {
+  display: block;
+  font-size: 11px;
+  color: #4a5568;
+  line-height: 1.5;
+  background-color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-top: 6px;
+
+}
+.page-history .detail-dish-card.adopted-card .dd-reason {
+  background-color: #ffffff;
+
+}
+/* 底部关闭按钮 */
+.page-history .modal-footer {
+  margin-top: 14px;
+
+}
+.page-history .btn-cancel {
+  background-color: #edf2f7;
+  color: #4a5568;
+  border: none;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 0;
+  border-radius: 8px;
+  line-height: 1.4;
+  margin: 0;
+
+}
+/* ===== 顶部业务线切换 Tab ===== */
+.page-history .tab-header {
+  display: flex;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 8px rgba(160, 175, 195, 0.1);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+
+}
+.page-history .tab-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  transition: all 0.2s ease;
+
+}
+.page-history .tab-btn.active {
+  background: #409eff;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(64, 158, 255, 0.25);
+
+}
+.page-history .tab-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+
+}
+.page-history .tab-btn:not(.active) .tab-badge {
+  background: #e2e8f0;
+  color: #64748b;
+
+}
+.page-history .tab-badge.secondary {
+  background: rgba(255, 255, 255, 0.25);
+
+}
+/* ===== 堂食点单服务卡片 ===== */
+.page-history .order-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(160, 175, 195, 0.08);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+
+}
+.page-history .order-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+
+}
+.page-history .order-table {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-right: 8px;
+
+}
+.page-history .order-time {
+  font-size: 11px;
+  color: #94a3b8;
+
+}
+.page-history .order-dishes {
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+
+}
+.page-history .order-dish-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 13px;
+
+}
+.page-history .dish-name {
+  color: #334155;
+  font-weight: 500;
+  flex: 1;
+
+}
+.page-history .dish-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+}
+.page-history .dish-price {
+  color: #64748b;
+  font-size: 12px;
+
+}
+.page-history .dish-qty {
+  font-weight: 700;
+  color: #409eff;
+  min-width: 32px;
+  text-align: right;
+
+}
+.page-history .order-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 12px;
+  color: #94a3b8;
+
+}
+.page-history .order-total-highlight {
+  font-size: 14px;
+  font-weight: 700;
+  color: #dd6b20;
+
+}
