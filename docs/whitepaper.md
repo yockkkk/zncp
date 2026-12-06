@@ -78,19 +78,19 @@ flowchart TD
 
 | 智能体标识 | 智能体名称 | 核心职责 | 输入载荷 | 输出产物 | 驱动引擎 / 模型 |
 |---|---|---|---|---|---|
-| **Agent 0** | 语音理解智能体 | 服务员一线语音口语化指令与偏好解析为结构化标签参数 | 微信语音录音流（Base64 / 文本） | `TagInputDTO` (人数/口味/疾病/忌口) | 单轮 LLM (阿里 DashScope Qwen / SenseVoice) + 本地关键词正则漏斗快速兜底 |
-| **Agent 1** | 视觉场景感知智能体 | 分析就餐包厢/卡座环境、聚餐氛围及商务/家庭属性 | 现场场景快照 URL | `SceneContextDTO` (环境标签/聚餐类型，容错为 null) | 单轮多模态视觉 LLM (阿里 DashScope Qwen-VL) |
+| **Agent 0** | 语音理解智能体 | 服务员一线语音口语化指令与偏好解析为结构化标签参数 | 微信语音录音流 / 文本 | `TagInputDTO` (人数/口味/疾病/忌口) | 音频转写 (DashScope `paraformer-v2`) + 单轮 LLM (`deepseek-flash`) + 本地关键词正则漏斗兜底 |
+| **Agent 1** | 视觉场景感知智能体 | 分析就餐包厢/卡座环境、聚餐氛围及商务/家庭属性 | 现场场景快照 URL | `SceneContextDTO` (环境标签/聚餐类型，容错为 null) | 单轮多模态视觉 LLM (DashScope `qwen-vl-max`) |
 | **Agent 2** | 画像动态合成智能体 | 融合多人口味偏好并集、过敏忌口交集、历史点餐记忆与当前场景合成向量检索词 | `TagInputDTO` + `SceneContextDTO` + 手机号 | `UserProfileDTO` + 向量检索 Query 文本 | 100% 确定性 Java 混合画像算法引擎（无外部 LLM 调用） |
 | **Agent 3** | 菜品知识匹配与安全防护 | 1024 维高维向量相似度初筛，内存执行**四大安全硬隔离**（清真、过敏原、三高慢性病、素食一票否决） | 检索向量 + 疾病忌口标签 + 历史反馈 | Top-20 安全无违禁候选菜品集 | DashScope `text-embedding-v3` + Qdrant 向量检索 + 确定性安全规则引擎 |
-| **Agent 4** | 收益权衡与智能重排 | 结合顾客偏好契合度与菜品毛利率动态综合调优排序 | 候选菜品列表 + 用户画像 + 菜品毛利率 | `RerankResultDTO` (Top-N 精准推荐单) | 单轮 LLM (DeepSeek `deepseek-flash` / DashScope Qwen) + 本地规则重排兜底 |
-| **Agent 5** | 场景化话术生成智能体 | 生成服务员直接口述的推介金句与菜品卖点话术（若 Agent 4 已生成则短路跳过） | 推荐菜品组合 + 顾客群体特征 | `ScriptResultDTO` (开场白 + 逐菜推介话术) | 单轮 LLM (DeepSeek `deepseek-flash` / DashScope Qwen) |
-| **Agent A1** | 评价降噪与意图过滤 | 过滤广告与无意义乱码，精准剥离服务/环境抱怨，提取纯净菜品风味评价 | 顾客提交的自然语言评论与星级 | `ReviewFilterResult` (valid, cleanedReview, rejectReason) | 双轨架构: 轻量LLM + 规则漏斗快速兜底 (`AgentA1ReviewFilter.java`) |
-| **Agent A2** | 规范标签本体抽取与对齐 | 6大维度本体对齐，双向否定语境校正，彻底杜绝虚拟哈希 ID | Agent A1 清洗后的纯净菜品评语 | `List<NormalizedTag>` (真实 tagId, 规范 tagName, 维度, 极性, 置信度) | 双轨架构: 轻量LLM + 真实MySQL dish_tag 30大本体与同义词反向索引兜底 (`AgentA2TagNormalizer.java`) |
-| **Agent A3** | 14天指数半衰期时序演化 | 执行半衰期时间衰减算法，动态聚合 `dish_tag_evolution` 权重，更新 `dish.tags` 并同步 Qdrant | 规范标签流 + 历史标签分值 + 评价时间差 | `EvolutionResult` (衰减画像、更新菜品标签、向量同步状态) | 100% 确定性数学衰减模型 + 3级冷启动门禁 (`AgentA3DynamicEvolution.java`) |
+| **Agent 4** | 收益权衡与智能重排 | 结合顾客偏好契合度与菜品毛利率动态综合调优排序，执行 $D \subseteq S$ 成员断言防幻觉 | 候选菜品列表 + 用户画像 + 菜品毛利率 | `RerankResultDTO` (Top-N 精准推荐单) | 单轮 LLM (DeepSeek `deepseek-flash`) + 本地规则重排兜底 |
+| **Agent 5** | 场景化话术生成智能体 | 生成服务员直接口述的推介金句与菜品卖点话术（若 Agent 4 已生成则短路跳过） | 推荐菜品组合 + 顾客群体特征 | `ScriptResultDTO` (开场白 + 逐菜推介话术) | 单轮 LLM (DeepSeek `deepseek-flash`) |
+| **Agent A1** | 评价降噪与意图过滤 | 过滤广告与无意义乱码，精准剥离服务/环境抱怨，提取纯净菜品风味评价 | 顾客提交的自然语言评论与星级 | `FilterResult` (isSpam, feedbackType, cleanedCulinaryText) | 双轨架构: 轻量LLM + 2500ms 超时降级本地规则漏斗 (`AgentA1ReviewFilter.java`) |
+| **Agent A2** | 规范标签本体抽取与对齐 | 6大维度本体对齐，双向否定语境校正，彻底杜绝虚拟哈希 ID | Agent A1 清洗后的纯净菜品评语 | `List<NormalizedTag>` (真实 tagId, 规范 tagName, 维度, 极性, 置信度) | 双轨架构: 轻量LLM + 真实MySQL `dish_tag` 30大本体与同义词反向索引兜底 (`AgentA2TagNormalizer.java`) |
+| **Agent A3** | 14天指数半衰期时序演化 | 执行半衰期时间衰减算法，动态聚合 `dish_tag_evolution` 权重，更新 `dish.tags` 并同步 Qdrant | 规范标签流 + 历史标签分值 + 评价时间差 | `EvolutionResult` (衰减画像、更新菜品标签、向量同步状态) | 100% 确定性数学衰减模型 + `< 3` 条冷启动门禁 (`AgentA3DynamicEvolution.java`) |
 | **Agent A4** | 菜品异常监测与主厨建议 | 监测近7天负向标签激增（>40%）、评分骤降（>=0.8星）及食安高危词，生成主厨改良建议落库 | 近7天评价与退菜流水 + 菜品历史评分 | `AdvisoryResult` (异常等级、食安信号、主厨改良建议，持久化 `dish_anomaly_log`) | 100% 确定性7天滑动窗口专家系统SOP (`AgentA4MerchantAdvisory.java`) |
-| **Agent B1** | 顾客伴随式点餐管家 | 小程序全场景业务管家，多轮意图识别、复杂购物车批量修改、后厨防卫门禁拦截 | 顾客日常提问（文本/语音） + 购物车与订单快照 | 意图识别/批量操作指令/澄清追问选项/友好导流 | 确定性 12 阶段状态机规则引擎 (1,913行) + 后厨防卫门禁 + 单轮 LLM (DeepSeek / DashScope) 意图辅助 (`AgentB1CustomerCopilotEngine.java`) |
-| **Agent B2** | 服务员实操作业 Copilot | 移动/Web 端服务员操作自动化，自主调度 9 个工具执行翻台、转台、催菜、退菜审核与绩效穿透 | 服务员自然语言指令 + 当前桌台上下文 | 多轮思考帧流推、两阶段待确认操作卡片、业务执行结果 | True Multi-turn FC Loop: 单编排器 + `WaiterToolCatalog` 9个工具 (DeepSeek `deepseek-flash`) + SSE 流式推流 (`WaiterAgentOrchestrator.java`) |
-| **Agent B3** | 店主决策 BI Copilot | 经营数据多维下钻、营业额与毛利分析、耗材溯源、图表渲染与两阶段写操作防卫 | 店主自然语言经营质询 | `OwnerCopilotChatResponse` + 动态图表卡片 | 单编排器 + BiToolCatalog 32个工具多轮 Function Calling 循环 + OwnerBiToolRegistry + DataAnalyticsMapper, 零SQL注入风险, 诚实降级 (`BiAgentOrchestrator.java`) |
+| **Agent B1** | 顾客伴随式点餐管家 | 小程序全场景业务管家，多轮意图识别、复杂购物车批量修改、后厨防卫门禁拦截 | 顾客日常提问（文本/语音） + 购物车与订单快照 | 意图识别/批量操作指令/澄清追问选项/友好导流 | 五级降级意图链 + 12 段确定性规则引擎 (`AgentB1CustomerCopilotEngine.java`, 1,962行) + 后厨防卫门禁 + 轻量 LLM 2500ms 超时降级 |
+| **Agent B2** | 服务员实操作业 Copilot | 移动/Web 端服务员操作自动化，自主调度 9 个工具执行换桌、催单、退菜审核、出餐标记与绩效穿透 | 服务员自然语言指令 + 当前桌台上下文 | 多轮思考帧流推、业务执行结果与操作回执 | Multi-turn FC Loop: 单编排器 + `WaiterToolCatalog` 9个工具 (DeepSeek `deepseek-flash`) + SSE 流式推流 (`WaiterAgentOrchestrator.java`) |
+| **Agent B3** | 店主决策 BI Copilot | 经营数据多维下钻、营业额与毛利分析、耗材溯源、图表渲染与两阶段写操作防卫 | 店主自然语言经营质询 | `OwnerCopilotChatResponse` + 动态图表卡片 | 单编排器 + `BiToolCatalog` 32个工具多轮 FC 循环 + `OwnerBiToolRegistry` + `DataAnalyticsMapper`, 零Text-to-SQL, 诚实降级 (`BiAgentOrchestrator.java`) |
 
 ---
 
@@ -121,8 +121,8 @@ sequenceDiagram
     AgentA2->>AgentA3: 提交规范化标签流并入库 dish_review_tag
     AgentA3->>AgentA3: 执行半衰期时间衰减计算 w(t)=0.5^(Δt/14)，校验三级冷启动门禁 (>=3次有效评价)
     AgentA3->>MySQL: 写入/更新 dish_tag_evolution 衰减权重画像
-    AgentA3->>MySQL: 绑定菜品，同步更新 dish.tags 与 Top-5 语义描述
-    AgentA3->>Qdrant: 同步生成 1024 维菜品语义向量 (若异常写入 feedback_index_dlq)
+    AgentA3->>MySQL: 绑定菜品，同步更新 dish.tags 与动态正向标签
+    AgentA3->>Qdrant: 同步生成 1024 维菜品语义向量 (异常时置 vector_status=0，不回滚主事务)
     AgentA3->>Owner: 实时推送标签变动通知 (店主端看板可见演化标签轨迹)
     Note over MySQL,A3: 演化标签被自动追加到向量检索 query 与 Prompt 中
     A3->>Customer: 下一位顾客偏好蒜香时，精准命中该演化标签并优先推荐
@@ -137,10 +137,10 @@ $$w(t) = 0.5^{\frac{\Delta t}{14}}$$
 $$\text{decayed\_weight} = \text{raw\_count} \times 0.5^{\frac{\Delta t}{14}}$$
 
 - $\Delta t$：评价时间距离当前日期的天数差（$\Delta t = \frac{\text{currentTime} - \text{reviewTime}}{86400000}$）。
-- **3级冷启动门禁保护**：
+- **冷启动门禁与容灾降级**：
   1. 评价数 $< 3$：系统判定处于 `ACCUMULATING`（风味积累中），绝不覆写 `dish.tags`，绝不触发高昂的 Qdrant 向量数据库远程网络写入，防止冷启动单点偏见中毒。
-  2. 评价数 $\ge 3$：系统判定进入 `ACTIVE`（演化成熟），按衰减权重排名前 5 的规范标签动态覆写至菜品标签画像（`dish.tags`），并实时生成新的 1024 维语义向量写入 Qdrant 向量库。
-  3. **服务容灾降级**：若 Qdrant 向量库断网或不可用，系统捕获异常并将 `vectorSynced` 置为 `false` 写入降级队列 `feedback_index_dlq`，本地 MySQL 数据库事务决不回滚。
+  2. 评价数 $\ge 3$：系统判定进入 `ACTIVE`（演化成熟），筛选高权重正向规范标签动态更新至菜品标签画像（`dish.tags`），并实时生成新的 1024 维语义向量写入 Qdrant 向量库。
+  3. **向量写容灾降级**：A3 演化阶段若 Qdrant 向量库断网或不可用，系统捕获异常并将 `vectorSynced` 置为 `false`、`vectorStatus` 置为 `0`，本地 MySQL 事务决不回滚；此外，在推荐采纳反馈异步索引 Qdrant 链路中（`RecommendationHistoryServiceImpl`），失败后经 `@Retryable` + `@Recover` 落入独立降级表 **`feedback_index_dlq`** 兜底。
 
 ---
 
@@ -203,7 +203,7 @@ $$\text{Gross Sales (总销售额)} = \text{Net Revenue (净营收)} + \text{Abn
 | **持久层与安全** | MyBatis Plus / Spring Security | 3.5.5 / 6.x | 极简高效 CRUD 操作，标准 JWT 无状态双角色权限隔离 |
 | **关系型数据库** | MySQL | 8.0+ | ACID 严苛事务支持，高精度 DECIMAL(10,2) 财务金额保障 |
 | **向量数据库** | Qdrant | 1.7+ | 纳秒级高性能向量检索，原生支持多条件 Payload 标量联合过滤 |
-| **大模型生态** | DeepSeek / 阿里 DashScope | deepseek-flash / deepseek-chat / qwen-vl / text-embedding-v3 / qwen-flash | 顶尖多轮 Function Calling 逻辑编排、多模态视觉环境感知、高精度中文语义向量、轻量语义抽取与超低延时推理重排 |
+| **大模型生态** | DeepSeek / 阿里 DashScope | `deepseek-flash` / `paraformer-v2` / `qwen-vl-max` / `text-embedding-v3` / `qwen-flash` | 多轮 Function Calling 逻辑编排、音频转写、多模态视觉环境感知、1024 维中文语义向量、轻量语义抽取与超低延时推理重排 |
 | **前端 Web 端** | Vue 3 + Vite + Element Plus + Pinia | 3.4+ / 5.x | 响应式 SPA 单页应用，店主大屏 ECharts 60fps 丝滑渲染 |
 | **移动微信端** | 微信小程序原生框架 | 基础库 3.x+ | 原生性能极佳，深度集成 RecorderManager 语音与悬浮动效系统 |
 | **CI/CD 与质量体系** | GitHub Actions / Maven / Jest | Actions v4 / JUnit 5 | 全自动三端代码门禁、MySQL 容器化端到端集成测试、0-Warning 策略 |
@@ -214,9 +214,9 @@ $$\text{Gross Sales (总销售额)} = \text{Net Revenue (净营收)} + \text{Abn
 
 本工程所有技术细节与研发规范已归档于 `docs/` 目录，便于团队协作与二次开发：
 
-- [系统架构总览 (docs/architecture.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/architecture.md)：包含四层 Agent 拓扑、端到端时序图、状态机与 ER 实体关系。
-- [多智能体协同系统详解 (docs/multi-agent-system.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/multi-agent-system.md)：深入阐述 13 个 Agent 的协同契约、时序衰减公式与演化触发机制。
-- [三端 Copilot 智能助手体系 (docs/copilot-system.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/copilot-system.md)：覆盖顾客、服务员、店主三端的意图矩阵、槽位规范、澄清逻辑与兜底策略。
-- [接口规范与契约参考 (docs/api.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/api.md)：囊括 10 大核心业务模块的全部 RESTful / WebSocket 接口参数与错误码定义。
-- [开发规范与本地环境搭建 (docs/dev-guide.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/dev-guide.md)：开发调试指南、CI 门禁规范与三端测试执行步骤。
-- [生产环境部署与运维手册 (docs/deployment.md)](file:///c:/Users/lenovo/Desktop/zncp/docs/deployment.md)：Nginx 配置反代、MySQL 迁移脚本及容器化部署说明。
+- [系统架构总览 (docs/architecture.md)](architecture.md)：包含四层 Agent 拓扑、端到端时序图、状态机与 ER 实体关系。
+- [多智能体协同系统详解 (docs/multi-agent-system.md)](multi-agent-system.md)：深入阐述 13 个 Agent 的协同契约、时序衰减公式与演化触发机制。
+- [三端 Copilot 智能助手体系 (docs/copilot-system.md)](copilot-system.md)：覆盖顾客、服务员、店主三端的意图矩阵、槽位规范、澄清逻辑与兜底策略。
+- [接口规范与契约参考 (docs/api.md)](api.md)：囊括核心业务模块的全部 RESTful / WebSocket 接口参数与错误码定义。
+- [开发规范与本地环境搭建 (docs/dev-guide.md)](dev-guide.md)：开发调试指南、CI 门禁规范与三端测试执行步骤。
+- [生产环境部署与运维手册 (docs/deployment.md)](deployment.md)：Nginx 配置反代、MySQL 迁移脚本及容器化部署说明。

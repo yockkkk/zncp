@@ -58,9 +58,9 @@ curl -X POST http://localhost:8080/api/auth/login \
 | POST | `/api/customer/session/bind` | 公开 | 扫码绑定桌台并建立就餐会话（**强前置校验：必须指定 1-10 人就餐人数 `partySize`**，餐桌确立为 `1 OCCUPIED`；**跨桌防呆拦截**：顾客在其他桌有进行中未结账单时拦截开台） |
 | GET | `/api/customer/session/active` | 公开 | **查询顾客当前进行中活跃就餐会话**（传入 `openid` 与 `storeId`，返回未结账会话及桌单详情，支持冷启动断点自动恢复与重进保活） |
 | POST | `/api/customer/session/voice-text` | 公开 | 提交文字偏好或语音转写文本，Agent 0 解析抽取多维标签 |
-| POST | `/api/customer/session/voice` | 公开 | 上传语音音频文件（SenseVoice 智能转写并抽取标签） |
+| POST | `/api/customer/session/voice` | 公开 | 上传语音音频文件（DashScope `paraformer-v2` 语音转写并抽取标签） |
 | POST | `/api/customer/session/tags/reset` | 公开 | 重置当前会话偏好标签，支持重新输入 |
-| POST | `/api/customer/session/recommend/trigger` | 公开 | 触发 5-Agent 推荐管线，生成个性化推荐菜单与话术 |
+| POST | `/api/customer/session/recommend/trigger` | 公开 | 触发多智能体推荐管线（Agent 1~5），生成个性化推荐菜单与话术 |
 | POST | `/api/customer/session/order/submit` | 公开 | 勾选推荐菜品后提交点单（**未绑定桌台或人数未确定时拒绝下单**，扣减库存，推送至服务员端） |
 | POST | `/api/customer/session/checkout` | 公开 | **顾客微信支付结账**（仅限微信在线付款完成实收，废除线下现金与前台码；菜品全 SERVED 后方可买单，订单支付状态更新为 `PAID`，餐桌物理持久化置为 `2 DIRTY`，广播 `TABLE_DIRTY`，清理活跃就餐单进入历史订单） |
 | GET | `/api/customer/session/status` | 公开 | 查询当前会话阶段与各批次订单进度（`ORDERING`/`PENDING`/`COOKING`/`SERVED`/`CHECKED_OUT`） |

@@ -88,14 +88,13 @@ flowchart LR
 
 | 核心分析领域 | 语义工具名称 | 生成式UI形态 (`GenerativeWidgetVO`) | 深链接导航跳转 (`DeepLinkVO`) |
 |---|---|---|---|
-| **全店营收与损失核算** | `query_store_revenue_summary` | `STAT_CARD` 指标卡（出餐总销售额 ¥1,017.00、实收净营收 ¥889.00、异常损失 ¥128.00） | 前往经营大屏 `/owner/analytics` |
-| **爆款排行与毛利率** | `query_top_dishes_by_sales` | `BAR_CHART` 条形图（出餐量 TOP 5 与品类分布占比，基于 `gross_margin`） | 前往菜品管理 `/owner/dishes`（带高亮） |
-| **顾客风味与标签演化** | `query_dish_review_evolution` | `TAG_CLOUD` 标签词云（14天半衰期衰减正负标签胶囊与真实顾客评价摘要） | 前往菜品管理查阅标签画像 |
-| **主厨改良预警** | `query_chef_advisories` | `TIMELINE` 时间线（负向激增/评分骤降预警及配方调优对策） | 前往配方调优中心 |
-| **餐桌流转与翻台率** | `query_table_panorama` | `TABLE_GRID` 餐桌全景矩阵（空闲/就餐/待清台与异常清台损失分布） | 前往餐桌全景 `/owner/tables` |
-| **员工绩效与创收贡献** | `query_waiter_performance` | `KPI_CARD` 服务员出餐排行（服务员出餐销售额与异常跑单责任归属） | 前往员工管理 `/owner/users` |
-| **诉求过于宽泛追问** | 澄清引导 | 渲染经营切入维度选择卡片 | 引导至大屏及菜品管理 |
-| **非经营外部请求拦截** | 边界兜底 | 友好礼貌拒绝并呈现经营大屏快捷入口 | 前往大屏 `/owner/analytics` |
+| **全店营收与损失核算** | `query_revenue_summary` | `STAT_CARD` / `BAR_CHART`（出餐总销售额 ¥1,017.00、实收净营收 ¥889.00、异常损失 ¥128.00） | 前往数据看板 `/owner/dashboard` |
+| **爆款排行与销售聚合** | `query_sales_aggregation` | `HBAR_CHART` / `BAR_CHART` 条形图（按菜品/分类/日期/服务员统计出餐量与销售额） | 前往菜品管理 `/owner/dishes` |
+| **顾客风味与评价检索** | `query_dish_reviews` | 评价情感明细与菜品风味标签摘要 | 前往菜品品质看板 `/owner/quality` |
+| **餐桌流转与翻台率** | `query_table_panorama` / `query_session_stats` | 餐桌全景实时状态与翻台趋势图 | 前往桌台与桌码 `/owner/tables` |
+| **员工绩效与创收贡献** | `query_waiter_performance` | 服务员出餐排行与异常责任统计 | 前往顾客与消费溯源 `/owner/customers` |
+| **诉求过于宽泛追问** | `reply_directly` 澄清引导 | 渲染经营切入维度建议 | 引导至看板 `/owner/dashboard` |
+| **非经营外部请求拦截** | `reply_directly` 边界兜底 | 友好礼貌拒绝并呈现经营看板快捷入口 | 前往数据看板 `/owner/dashboard` |
 
 ---
 
@@ -128,14 +127,14 @@ flowchart TD
 
 - **官方微信凭据**：
   - `wx.appid`: `wxccfa9c28c40e97e7`
-  - `wx.secret`: `8a2e3bbbefeb418ee39815f3381fb696`
+  - `wx.secret`: `<your-wx-secret>`（通过环境变量 `WX_SECRET` 注入，严禁在文档/仓库硬编码）
 - **后端统一注入规范 (`application.yml`)**：
   ```yaml
   wx:
     appid: ${WX_APPID:wxccfa9c28c40e97e7}
-    secret: ${WX_SECRET:8a2e3bbbefeb418ee39815f3381fb696}
+    secret: ${WX_SECRET:}
   ```
-  环境变量覆盖支持：优先读取 `WX_APPID` 与 `WX_SECRET` 环境变量，未设置时默认 fallback 到系统基线凭据。
+  环境变量覆盖支持：优先读取 `WX_APPID` 与 `WX_SECRET` 环境变量，未配置 `WX_SECRET` 时仅在非生产环境回退到开发测试模式。
 - **小程序客户端配置 (`project.config.json`)**：
   ```json
   "appid": "wxccfa9c28c40e97e7"
@@ -147,7 +146,7 @@ flowchart TD
 
 ### 6.2 三端现代卡片式抽屉视觉规范 (3-Terminal Modern Card Drawer UI Spec)
 
-设计规范深度对齐行业最新具身 AI 界面标准（视觉参考基准：`微信图片_20260918214716_10785_48.jpg`），以圆角卡片化容器、顶部轻量抓手、发光能量球态助手头像、结构化方形徽标卡片、底部滑动快捷胶囊条与胶囊浮层输入栏构建三端协同体验：
+设计规范深度对齐现代化具身 AI 交互界面标准，以圆角卡片化容器、顶部轻量抓手、发光能量球态助手头像、结构化方形徽标卡片、底部滑动快捷胶囊条与胶囊浮层输入栏构建三端协同体验：
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -312,8 +311,8 @@ sequenceDiagram
 
 ## 7. 纯净浅色现代卡片体系与服务呼叫真链路闭环 (Milestone 1 & Milestone 2)
 
-### 7.1 图二 1:1 纯净白现代卡片与伪功能剥离 (Milestone 1)
-针对上一版本深暗色调与生硬霓虹边框，系统在 Milestone 1 全面切换为对标设计参考图（图二）的**纯净白/浅灰色系现代卡片抽屉视觉规范**：
+### 7.1 纯净白现代卡片与伪功能剥离 (Milestone 1)
+针对早期版本深暗色调与生硬霓虹边框，系统在 Milestone 1 全面切换为**纯净白/浅灰色系现代卡片抽屉视觉规范**：
 1. **纯净白独立卡片与浅灰底衬**：
    - 消息气泡（`.copilot-msg-bubble`）与各类信息卡片采用纯白 `#ffffff` 独立容器，边框精致为 `1rpx solid #edf2f7`，配备极轻微柔弥散阴影（`box-shadow: 0 4rpx 18rpx rgba(0, 0, 0, 0.04)`）；
    - 抽屉整体底色切换为清爽浅灰 `#f8fafc`，顶部圆角弧度 `border-top-left-radius: 40rpx`、`border-top-right-radius: 40rpx`，柔和上边缘阴影 `0 -10rpx 40rpx rgba(0, 0, 0, 0.08)`；

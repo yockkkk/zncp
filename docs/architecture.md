@@ -15,21 +15,21 @@ flowchart TD
 
   subgraph Service_Core_Layer["后端核心服务层 (Spring Boot 3.2.5 + Java 17)"]
     Gateway["Spring Security + JWT 鉴权 / RBAC 权限隔离"]
-    CopilotHub["三端 Copilot 智能中枢<br/>• Agent B1 顾客管家 (意图/槽位/后厨防卫)<br/>• Agent B2 服务员调度 (换桌/催单/清台)<br/>• Agent B3 店主BI (6个零SQL工具/生成式UI)"]
-    MultiAgentEngine["推荐决策多智能体管线<br/>• Agent 0: 语音理解与标签抽取<br/>• Agent 1: 视觉多模态场景感知<br/>• Agent 2: 向量知识库召回<br/>• Agent 3: 毛利加权与重排序<br/>• Agent 4: 个性化营销话术生成"]
+    CopilotHub["三端 Copilot 智能中枢<br/>• Agent B1 顾客管家 (五级降级链/12段规则/后厨防卫)<br/>• Agent B2 服务员助手 (WaiterAgentOrchestrator + 9工具/SSE)<br/>• Agent B3 店主BI (BiAgentOrchestrator + 32工具/生成式UI)"]
+    MultiAgentEngine["推荐决策多智能体管线<br/>• Agent 0: 语音理解与标签抽取<br/>• Agent 1: 视觉多模态场景感知<br/>• Agent 2: 顾客画像动态合成<br/>• Agent 3: Qdrant 召回与四红线一票否决<br/>• Agent 4: 毛利加权智能重排 (D⊆S校验)<br/>• Agent 5: 场景化推介话术生成"]
     EvolutionEngine["闭环动态演化智能体管线<br/>• Agent A1: 评价降噪与意图过滤<br/>• Agent A2: 规范标签本体归一抽取<br/>• Agent A3: 14天半衰期动态画像演化<br/>• Agent A4: 主厨配方调优与异常预警"]
     StateMachine["餐桌-会话-订单生命周期强一致性状态机"]
     WsHub["WebSocket STOMP 实时事件总线 (/ws/waiter)"]
   end
 
   subgraph Persistence_Layer["持久化与基础设施"]
-    MySQL[("MySQL 8.0 关系数据库<br/>• 餐桌/会话/订单/菜品<br/>• 动态标签/评价/主厨预警/异常日志")]
+    MySQL[("MySQL 8.0 关系数据库 (22张核心表)<br/>• 餐桌/会话/订单/菜品/待审批动作<br/>• 动态标签/评价/主厨预警/DLQ容灾")]
     Qdrant[("Qdrant 向量数据库<br/>1024维菜品语义向量库")]
   end
 
   subgraph External_AI_Services["外部大模型与基础设施"]
-    DashScope["阿里百炼平台<br/>• SenseVoice 语音转写<br/>• Qwen-VL-Max 视觉场景感知<br/>• text-embedding-v3 向量编码<br/>• Qwen-Flash 槽位解析"]
-    DeepSeek["DeepSeek LLM<br/>• DeepSeek-Chat 高速排序<br/>• DeepSeek-V4-Pro 深度推理与话术"]
+    DashScope["阿里百炼平台<br/>• paraformer-v2 语音转写<br/>• qwen-vl-max 视觉场景感知<br/>• text-embedding-v3 1024维向量编码<br/>• qwen-flash 评价过滤与标签抽取"]
+    DeepSeek["DeepSeek LLM<br/>• deepseek-flash JSON Mode 多轮FC编排<br/>• deepseek-flash 智能重排与话术生成"]
     WeChatAPI["微信开放平台 API<br/>jscode2session / 小程序码"]
   end
 

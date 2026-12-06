@@ -23,7 +23,7 @@ The system's 13 agents are categorized strictly according to their real backend 
    - `Agent 4` (Benefit Reranking): `AiRerankServiceImpl.java` (LLM-driven margin and preference reranking with rule-based fallback).
    - `Agent 5` (Scenario Script Generation): `ScriptGenerationServiceImpl.java` (waiter recommendation script synthesis; skipped if Agent 4 outputs script).
 3. **Deterministic Algorithm & Hybrid Rule Engines (7 Agents)**:
-   - `Agent B1` (Customer Dining Copilot): `AgentB1CustomerCopilotEngine.java` (1,913-line 12-phase deterministic state machine + Submitted Order Guard + optional single-turn LLM slot helper).
+   - `Agent B1` (Customer Dining Copilot): `AgentB1CustomerCopilotEngine.java` (1,962-line 5-tier fallback intent chain + 12-section deterministic rule engine + Submitted Order Guard + optional single-turn LLM slot helper).
    - `Agent 2` (Customer Profile Dynamic Synthesis): `UserProfileServiceImpl.java` (100% deterministic Java set merging, allergy/dietary intersection, and vector query synthesis).
    - `Agent 3` (Dish Matching & 4-Layer Safety Filters): `DishMatchingServiceImpl.java` (Qdrant vector recall + 4-layer hard safety filters: Halal, Allergens, Chronic diseases, Vegetarian + feedback boost).
    - `Agent A1` (Review Filtering & Noise Reduction): `AgentA1ReviewFilter.java` (dual-track architecture: lightweight LLM semantic extraction + deterministic rule pre-filter).

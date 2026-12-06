@@ -1,7 +1,7 @@
 # 智味AI · 开发者调试与测试指南
 
 ## 1. 本地环境一键就绪
-- **MySQL 8.0/9.0**：启动后导入 `food-recommend-backend/src/main/resources/db/schema-mysql.sql` 与 `data-mysql.sql`（详情查阅 `src/main/resources/db/README.md`）；
+- **MySQL 8.0/9.0**：启动后导入 `food-recommend-backend/src/main/resources/db/schema-mysql.sql`（22 张核心表）与 `data-mysql.sql`（154 道基准菜品与闭环业务数据，详情查阅 `food-recommend-backend/src/main/resources/db/README.md`）；
 - **系统内置认证账号**：
   - 管理员：`admin` / `admin123`（拥有店主端大屏、员工管理与密码重置、菜品与知识库权限）
   - 认证服务员（统一初始密码 `123456`）：
@@ -11,9 +11,9 @@
   - 微信顾客：微信小程序一键登录，直接以 CUSTOMER 角色进入，点餐前强制绑定餐桌并确定就餐人数（1-10人）。
 - **Qdrant 向量数据库**：`docker run -d -p 6333:6333 qdrant/qdrant`；
 - **微信小程序凭据与环境配置**：
-  - `application.yml` 已配置基线微信凭据：
+  - `application.yml` 通过环境变量注入微信凭据：
     - `wx.appid: ${WX_APPID:wxccfa9c28c40e97e7}`
-    - `wx.secret: ${WX_SECRET:8a2e3bbbefeb418ee39815f3381fb696}`
+    - `wx.secret: ${WX_SECRET:}`（生产环境请通过 `WX_SECRET` 注入，勿写入仓库）
   - 小程序端 `project.config.json` 保持一致使用 `wxccfa9c28c40e97e7`；
   - 本地测试/离线开发支持 `dev_` 或 `mock_` 前缀的免密快速凭据，无需外网微信服务器连接。
 - **后端服务**：`cd food-recommend-backend && mvn spring-boot:run`；
@@ -24,25 +24,25 @@
 
 ## 2. 自动化测试套件与全栈门禁
 
-### 2.1 后端单元与集成测试 (`food-recommend-backend`)
+### 2.1 后端单元、基准与集成测试 (`food-recommend-backend`)
 ```bash
 cd food-recommend-backend
 
-# 执行全量测试套件（497 个测试用例 100% 绿灯，0 failures, 0 errors）
-mvn test
+# 1. 执行论文与答辩离线食安/排序/延迟基准测试（5/5 全绿，无需启动 MySQL/Qdrant）
+mvn -B test -Dtest=FoodSafetyEmpiricalBenchmarkTest
 
-# 单独执行 Action Trace 具身步骤、服务呼叫持久化与微信认证增强测试集
-mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,CustomerServiceCallPersistenceTest,Milestone2ChallengerEmpiricalTest,WechatAuthChallengerEmpiricalTest,M1CopilotActionTraceStressTest"
+# 2. 执行核心智能体、食安四红线、AES-GCM 加密与餐桌自愈单测（8 个测试类 / 55 用例全绿）
+mvn -B test "-Dtest=AgentB1CustomerCopilotEngineTest,AgentA1ReviewFilterTest,AgentA2TagNormalizerTest,AgentA3DynamicEvolutionTest,AgentA4MerchantAdvisoryTest,DishMatchingServiceImplTest,PrivacyCryptoServiceTest,TableServiceImplTest"
 
-# 单独执行三端 Copilot 联动集成测试集
-mvn test "-Dtest=AgentB1CustomerCopilotEngineTest,WaiterCommandParserTest,CustomerAndOwnerCopilotIntegrationTest,CustomerServiceCallPersistenceTest"
+# 3. 执行多轮 FC 编排、两阶段审批、SSE 推流与 DLQ 容灾单测（5 个测试类 / 64 用例全绿）
+mvn -B test "-Dtest=BiAgentOrchestratorTest,CopilotActionServiceImplTest,CopilotStreamListenerTest,WaiterAgentIntegrationTest,RecommendationHistoryServiceTest"
 
-# 单独执行动态演化、餐桌自愈与订单生命周期测试集
-mvn test "-Dtest=AgentA3DynamicEvolutionTest,TableServiceImplTest,OrderLifecycleE2ETest"
+# 4. 完整构建与测试套件（共 86 个测试类；完整集成/E2E 用例需本地 MySQL/Qdrant 或 CI 环境）
+mvn -B verify
 ```
-测试用例覆盖率：
-- **497 个单元与集成测试用例** 100% 绿灯通过；
-- 覆盖：Agent B1 具身 Action Trace 步骤生成、WAITER_CALL 呼叫事件入库与 Outbox 隔离、WebSocket 广播分发、服务撤回取消接口（`/api/customer/copilot/service/cancel`）、微信官方登录凭据与 Mock 回退矩阵、餐桌活跃状态双向自愈对齐、三端 Copilots B1~B3 交互与安全边界拦截。
+核心验证覆盖：
+- **食安离线基准 (`FoodSafetyEmpiricalBenchmarkTest`)**：154 道在架菜品 / 139 道配料标注菜品全量验证，310 例受限对抗探针零漏放，`D ⊆ S` 污染输出拦截 6/6，`buildRuleBasedFallback` P50 耗时 `0.0445 ms`；
+- **三端 Copilot 与演化引擎**：覆盖 `BiAgentOrchestrator`（32 工具）、`WaiterAgentOrchestrator`（9 工具）、`AgentB1CustomerCopilotEngine`（五级降级链 + 12 段规则）、A1-A4 演化闭环、`CopilotActionService` 两阶段确认与 `feedback_index_dlq` 降级。
 
 ### 2.2 Web 前端代码检查、格式化与测试构建 (`food-recommend-frontend`)
 ```bash
@@ -51,19 +51,15 @@ cd food-recommend-frontend
 # 1. 静态语法与代码规范检查 (0 warnings, 0 errors)
 npm run lint
 
-# 2. Prettier 代码风格合规检查
-npx prettier --check "src/**/*.{js,vue}" tests/*.cjs
+# 2. Web Speech API 语音识别与生命周期自动化测试（77 + 687 项断言全部通过）
+npm test
 
-# 3. Web Speech API 语音识别与生命周期自动化测试 (77/77 全部通过)
-node tests/copilot_speech_recognition.test.cjs
-
-# 4. Vite 生产环境生产打包编译构建
+# 3. Vite 生产环境打包编译构建
 npm run build
 ```
-- 严格遵循 ESLint 0 警告 / 0 错误准则；
-- 77 项语音识别测试覆盖：类探测（标准与 webkit 前缀）、不支持浏览器降级、话筒权限拒绝拦截、W3C 单次使用生命周期守卫、抽屉折叠/组件卸载资源回收、指令自动发送；
-- 包含店主端 `OwnerCopilotDrawer.vue` 与服务员端 `WaiterCopilotDrawer.vue` 现代圆角卡片抽屉组件；
-- 产物构建在 `dist/` 目录下，零打包构建报错。
+- 严格遵循 ESLint `--max-warnings 0` 准则（0 警告 0 错误）；
+- `npm test` 串联执行 `tests/copilot_speech_recognition.test.cjs`（77 项用例）与 `tests/copilot_speech_stress.test.cjs`（687 项压力断言），覆盖 W3C 单次使用生命周期守卫、不支持浏览器降级、权限拒绝拦截、抽屉折叠/卸载资源回收；
+- 包含店主端 `OwnerCopilotDrawer.vue`、服务员端 `WaiterCopilotDrawer.vue` 与 `GenerativeChartWidget.vue`，Vite 生产构建产物输出至 `dist/`。
 
 ### 2.3 微信小程序代码检查与全量测试套件 (`food-recommend-miniprogram`)
 ```bash
@@ -72,39 +68,26 @@ cd food-recommend-miniprogram
 # 1. ESLint 代码静态检查 (0 warnings, 0 errors)
 npm run lint
 
-# 2. 全量自动化测试套件 (6 大套件, 56 个测试全部通过)
+# 2. 全量自动化测试套件 (17 个测试文件 / 195 条用例全部通过)
 npm test
-
-# 3. 语音录制手势与生命周期压力测试 (10/10 全部通过)
-node pages/dining/dining_voice_lifecycle_stress.test.cjs
-
-# 4. 服务呼叫卡片与取消闭环对抗验证测试 (15/15 全部通过)
-node pages/dining/service_card_lifecycle_adversarial.test.cjs
 ```
-- **6 大测试套件共 56 个自动化测试用例全绿通过**：
-  1. `utils/waiterSocket.test.cjs` (3/3 pass)
-  2. `utils/customerIdentity.test.cjs` (4/4 pass)
-  3. `pages/dining/dining.test.cjs` (23/23 pass)
-  4. `pages/dining/dining_action_trace.test.cjs` (5/5 pass)
-  5. `pages/dining/service_card_lifecycle_adversarial.test.cjs` (15/15 pass)
-  6. `pages/index/index.test.cjs` (6/6 pass)
-- ESLint 代码静态检查 0 错误、0 警告（严格遵守 `--max-warnings 0`）；
-- 深度覆盖：Customer Copilot 纯白现代卡片抽屉交互、Action Trace 具身步骤动态格式化与渲染、按住录音手势与 400ms 虚假 tap 防碰撞消抖、空闲取消自愈、服务卡片渲染与双向取消撤回。
+- **17 个测试文件 / 195 条自动化用例全绿通过**：覆盖 `utils/mdParser.test.cjs`、`utils/waiterSocket.test.cjs`、`utils/customerIdentity.test.cjs`、`pages/dining/dining.test.cjs`、`dining_action_trace.test.cjs`、`dining_typing_animation.test.cjs`、`dining_health_advisory.test.cjs`、`service_card_lifecycle_adversarial.test.cjs`、`dining_m1_features.test.cjs`、`dining_m1_stress_challenger.test.cjs`、`dining_checkout_navigation_cache.test.cjs`、`dining_adversarial_review.test.cjs`、`pages/index/index.test.cjs`、`pages/order-history/order_history.test.cjs`、`order_history_adversarial.test.cjs`、`pages/review/review.test.cjs`、`review.adversarial.test.cjs`；
+- ESLint 代码静态检查 0 错误、0 警告（严格遵守 `--max-warnings 0`）。
 
 ---
 
 ## 3. GitHub Actions CI/CD 流水线守护
 项目在 `.github/workflows/ci.yml` 中建立了云端自动化门禁：
-1. **`backend-test`**：基于 Temurin JDK 17、MySQL 8.0 与 Qdrant 服务容器，自动初始化 `schema-mysql.sql` 与 `data-mysql.sql`，执行 `mvn -B verify`。
-2. **`frontend-build`**：Node.js 20 环境下执行 `npm ci` -> `npm run lint` -> `npm run build`。
+1. **`backend-test`**：Temurin JDK 17 环境下拷贝 `application-template.yml` 为 `application.yml`，执行 `mvn -B verify` 并归档 Surefire 报告；
+2. **`frontend-build`**：Node.js 20 环境下执行 `npm ci` -> `npm run lint` -> `npm run build`；
 3. **`miniprogram-lint`**：Node.js 20 环境下执行 `npm install` -> `npm run lint` -> `npm test`。
 
 ---
 
 ## 4. 核心业务与财务对账核验
-在项目根目录运行对账核验：
 ```bash
-python scratch/test_e2e_reconciliation.py
+cd food-recommend-backend
+mvn -B test -Dtest=DataAnalyticsMapperH2AdversarialTest,OwnerAnalyticsControllerTest
 ```
 核验项目包含：
 1. **管理端核心营收等式**：已出餐总流水 `¥1,017.00` = 实收净营业额 `¥889.00` + 跑单损失 `¥128.00`；
@@ -194,8 +177,9 @@ const getSpeechRecognitionClass = () => {
 ```javascript
 // food-recommend-frontend/vite.config.js
 export default defineConfig({
+  base: '/admin/',
   server: {
-    port: 3000,
+    port: 5173,
     proxy: {
       '/api': {
         target: 'http://localhost:8080',
@@ -212,7 +196,7 @@ export default defineConfig({
 
 ### 7.2 端到端通信链路与握手流程
 1. **协议协商**：
-   - 浏览器客户端发起请求：`GET http://localhost:3000/ws/websocket`；
+   - 浏览器客户端发起请求：`GET http://localhost:5173/ws/websocket`；
    - Vite 代理通过 `ws: true` 向后端 `http://localhost:8080/ws/websocket` 发起 Upgrade 协商，返回 `HTTP/101 Switching Protocols`，建立全双工 TCP 通道；
 2. **零外部依赖原生 STOMP 客户端 (`WaiterCopilotDrawer.vue`)**：
    - 组件挂载（`onMounted`）时通过 `new WebSocket(wsUrl)` 直连建立连接；
